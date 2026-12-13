@@ -2538,3 +2538,61 @@ struct LineOfSightWorkspaceConfigurationTests {
     }
   }
 }
+
+// MARK: - Typed Height and Repeater Picker Tests
+
+@Suite("Typed height entry")
+struct TypedHeightEntryTests {
+  @Test
+  func `parses feet into meters`() throws {
+    let meters = try #require(TypedHeightField.parseMeters("100", unit: .feet))
+    #expect(abs(meters - 30.48) < 0.0001)
+  }
+
+  @Test
+  func `parses meters unchanged and accepts a comma decimal`() {
+    #expect(TypedHeightField.parseMeters("12.5", unit: .meters) == 12.5)
+    #expect(TypedHeightField.parseMeters("12,5", unit: .meters) == 12.5)
+  }
+
+  @Test
+  func `rejects empty, negative and non-numeric input`() {
+    #expect(TypedHeightField.parseMeters("", unit: .feet) == nil)
+    #expect(TypedHeightField.parseMeters("-3", unit: .feet) == nil)
+    #expect(TypedHeightField.parseMeters("abc", unit: .feet) == nil)
+  }
+
+  @Test
+  func `typed feet round-trip to the same text`() throws {
+    let meters = try #require(TypedHeightField.parseMeters("85", unit: .feet))
+    #expect(TypedHeightField.editingString(meters: meters, unit: .feet) == "85")
+  }
+}
+
+@Suite("Pick point by repeater name")
+@MainActor
+struct PickPointByNameTests {
+  @Test
+  func `setPoint puts the repeater in the slot asked for`() {
+    let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
+    let repeater = createTestContact(name: "Twin Peaks", latitude: 37.7544, longitude: -122.4477, type: .repeater)
+
+    viewModel.setPoint(.pointB, to: repeater)
+
+    #expect(viewModel.pointA == nil)
+    #expect(viewModel.pointB?.contact?.id == repeater.id)
+    #expect(viewModel.pointB?.coordinate.latitude == 37.7544)
+  }
+
+  @Test
+  func `setPoint replaces an existing point`() {
+    let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
+    let first = createTestContact(name: "Oakland", latitude: 37.8044, longitude: -122.2712, type: .repeater)
+    let second = createTestContact(name: "North Ridge", latitude: 37.8716, longitude: -122.2727, type: .repeater)
+
+    viewModel.setPoint(.pointA, to: first)
+    viewModel.setPoint(.pointA, to: second)
+
+    #expect(viewModel.pointA?.contact?.id == second.id)
+  }
+}

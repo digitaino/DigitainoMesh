@@ -11,6 +11,8 @@ struct PointRowView: View {
   let onRelocate: () -> Void
   let onClear: () -> Void
 
+  @State private var isPickingRepeater = false
+
   private var isEditing: Bool {
     editingPoint == pointID
   }
@@ -72,6 +74,15 @@ struct PointRowView: View {
             .foregroundStyle(.secondary)
 
           Spacer()
+
+          Button {
+            isPickingRepeater = true
+          } label: {
+            Label(L10n.Tools.Tools.LineOfSight.findRepeater, systemImage: "magnifyingglass")
+          }
+          .liquidGlassSecondaryButtonStyle()
+          .controlSize(.small)
+          .disabled(viewModel.relocatingPoint != nil)
         }
       }
 
@@ -84,5 +95,8 @@ struct PointRowView: View {
     }
     .padding(12)
     .animation(.easeInOut(duration: 0.2), value: isEditing)
+    .sheet(isPresented: $isPickingRepeater) {
+      LOSRepeaterPickerView(viewModel: viewModel, pointID: pointID)
+    }
   }
 }

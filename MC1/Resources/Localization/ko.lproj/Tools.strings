@@ -358,6 +358,18 @@
 /* Location: LineOfSightView.swift - Not selected placeholder */
 "tools.lineOfSight.notSelected" = "선택되지 않음";
 
+/* Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.findRepeater" = "리피터 찾기";
+
+/* Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.repeaterNamePrompt" = "리피터 이름";
+
+/* Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.noRepeatersWithLocation" = "위치가 있는 리피터 없음";
+
 /* Location: LineOfSightView.swift - Loading elevation status */
 "tools.lineOfSight.loadingElevation" = "고도 불러오는 중...";
 
@@ -873,3 +885,67 @@
 
 /* Location: SendAdvertIntent.swift - App Intents parameter summary shown in the shortcut editor; ${reach} is the framework parameter token */
 "Send a ${reach} advert" = "${reach} 애드버트 보내기";
+
+/* Location: CoverageSectionView.swift - Coverage section header */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.title" = "A 기준 커버리지";
+
+/* Location: CoverageSectionView.swift - Coverage radius picker label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.radius" = "반경";
+
+/* Location: CoverageSectionView.swift - Receiver antenna height label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.receiverHeight" = "수신기 높이";
+
+/* Location: CoverageSectionView.swift - Button that computes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.show" = "커버리지 표시";
+
+/* Location: CoverageSectionView.swift - Button that removes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.hide" = "숨기기";
+
+/* Location: CoverageSectionView.swift - Progress before tile count is known */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loadingStart" = "지형 불러오는 중…";
+
+/* Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total) */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loading" = "지형 불러오는 중 %d/%d";
+
+/* Location: CoverageSectionView.swift - Progress while the coverage is computed */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.computing" = "커버리지 계산 중…";
+
+/* Location: CoverageSectionView.swift - Legend: clear line of sight */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendClear" = "가시선 확보";
+
+/* Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendPartial" = "가시선 있음, 프레넬 영역 일부 차단";
+
+/* Location: CoverageSectionView.swift - Summary, %@ is a percentage */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.visibleShare" = "지역의 %@가 A와 가시선이 있음";
+
+/* Location: CoverageSectionView.swift - Header for repeaters that can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.repeatersInView" = "A에서 보이는 리피터";
+
+/* Location: CoverageSectionView.swift - Shown when no known repeater can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.noRepeatersInView" = "보이는 알려진 리피터 없음";
+
+/* Location: CoverageSectionView.swift - Accessibility hint on a repeater row */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.setAsPointB" = "이 리피터를 B 지점으로 설정합니다";
+
+/* Location: CoverageSectionView.swift - Caveat under the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.bareEarthNote" = "지표 지형 기준: 건물과 나무는 포함되지 않습니다.";
+
+/* Location: CoverageSectionView.swift - Error when terrain could not be loaded */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.failed" = "지형을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.";

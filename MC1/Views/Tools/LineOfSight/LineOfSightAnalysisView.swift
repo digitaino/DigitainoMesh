@@ -54,6 +54,10 @@ struct LineOfSightAnalysisView: View {
           }
         )
       }
+
+      if viewModel.pointA != nil, viewModel.relocatingPoint == nil {
+        CoverageSectionView(viewModel: viewModel)
+      }
     }
     .padding()
     .controlSize(.small)

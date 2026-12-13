@@ -29,6 +29,7 @@ struct LineOfSightMapView: View {
       MC1MapView(
         points: viewModel.mapPoints,
         lines: viewModel.mapLines,
+        overlays: viewModel.coverage.overlays,
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,

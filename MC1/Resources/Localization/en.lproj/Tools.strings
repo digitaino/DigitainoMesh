@@ -358,6 +358,15 @@
 /* Location: LineOfSightView.swift - Not selected placeholder */
 "tools.lineOfSight.notSelected" = "Not selected";
 
+/* Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name */
+"tools.lineOfSight.findRepeater" = "Find repeater";
+
+/* Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker */
+"tools.lineOfSight.repeaterNamePrompt" = "Repeater name";
+
+/* Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location */
+"tools.lineOfSight.noRepeatersWithLocation" = "No repeaters with a location";
+
 /* Location: LineOfSightView.swift - Loading elevation status */
 "tools.lineOfSight.loadingElevation" = "Loading elevation...";
 
@@ -1539,3 +1548,51 @@
 "tools.signalMapper.survey.summary.hexagons" = "Hexagons touched";
 /* Location: SignalMapperSessionSummarySheet.swift - Distinct repeaters heard directly on the ride */
 "tools.signalMapper.survey.summary.repeatersHeard" = "Repeaters heard directly";
+
+/* Location: CoverageSectionView.swift - Coverage section header */
+"tools.lineOfSight.coverage.title" = "Coverage from A";
+
+/* Location: CoverageSectionView.swift - Coverage radius picker label */
+"tools.lineOfSight.coverage.radius" = "Radius";
+
+/* Location: CoverageSectionView.swift - Receiver antenna height label */
+"tools.lineOfSight.coverage.receiverHeight" = "Receiver height";
+
+/* Location: CoverageSectionView.swift - Button that computes the coverage map */
+"tools.lineOfSight.coverage.show" = "Show coverage";
+
+/* Location: CoverageSectionView.swift - Button that removes the coverage map */
+"tools.lineOfSight.coverage.hide" = "Hide";
+
+/* Location: CoverageSectionView.swift - Progress before tile count is known */
+"tools.lineOfSight.coverage.loadingStart" = "Loading terrain…";
+
+/* Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total) */
+"tools.lineOfSight.coverage.loading" = "Loading terrain %d of %d";
+
+/* Location: CoverageSectionView.swift - Progress while the coverage is computed */
+"tools.lineOfSight.coverage.computing" = "Calculating coverage…";
+
+/* Location: CoverageSectionView.swift - Legend: clear line of sight */
+"tools.lineOfSight.coverage.legendClear" = "Clear line of sight";
+
+/* Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked */
+"tools.lineOfSight.coverage.legendPartial" = "Line of sight, Fresnel zone partly blocked";
+
+/* Location: CoverageSectionView.swift - Summary, %@ is a percentage */
+"tools.lineOfSight.coverage.visibleShare" = "%@ of the area has line of sight to A";
+
+/* Location: CoverageSectionView.swift - Header for repeaters that can see point A */
+"tools.lineOfSight.coverage.repeatersInView" = "Repeaters in view of A";
+
+/* Location: CoverageSectionView.swift - Shown when no known repeater can see point A */
+"tools.lineOfSight.coverage.noRepeatersInView" = "No known repeaters in view";
+
+/* Location: CoverageSectionView.swift - Accessibility hint on a repeater row */
+"tools.lineOfSight.coverage.setAsPointB" = "Sets this repeater as point B";
+
+/* Location: CoverageSectionView.swift - Caveat under the coverage map */
+"tools.lineOfSight.coverage.bareEarthNote" = "Bare-earth terrain: buildings and trees are not included.";
+
+/* Location: CoverageSectionView.swift - Error when terrain could not be loaded */
+"tools.lineOfSight.coverage.failed" = "Couldn't load terrain. Check your connection and try again.";

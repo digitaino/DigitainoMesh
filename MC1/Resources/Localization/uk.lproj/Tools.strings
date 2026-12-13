@@ -358,6 +358,18 @@
 /* Location: LineOfSightView.swift - Not selected placeholder */
 "tools.lineOfSight.notSelected" = "Не вибрано";
 
+/* Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.findRepeater" = "Знайти ретранслятор";
+
+/* Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.repeaterNamePrompt" = "Назва ретранслятора";
+
+/* Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.noRepeatersWithLocation" = "Немає ретрансляторів із розташуванням";
+
 /* Location: LineOfSightView.swift - Loading elevation status */
 "tools.lineOfSight.loadingElevation" = "Завантаження висоти...";
 
@@ -1516,3 +1528,67 @@
 "tools.signalMapper.survey.summary.hexagons" = "Пройдено шестикутників";
 /* Location: SignalMapperSessionSummarySheet.swift - Distinct repeaters heard directly on the ride */
 "tools.signalMapper.survey.summary.repeatersHeard" = "Ретранслятори, почуті напряму";
+
+/* Location: CoverageSectionView.swift - Coverage section header */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.title" = "Покриття від A";
+
+/* Location: CoverageSectionView.swift - Coverage radius picker label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.radius" = "Радіус";
+
+/* Location: CoverageSectionView.swift - Receiver antenna height label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.receiverHeight" = "Висота приймача";
+
+/* Location: CoverageSectionView.swift - Button that computes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.show" = "Показати покриття";
+
+/* Location: CoverageSectionView.swift - Button that removes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.hide" = "Сховати";
+
+/* Location: CoverageSectionView.swift - Progress before tile count is known */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loadingStart" = "Завантаження рельєфу…";
+
+/* Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total) */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loading" = "Завантаження рельєфу: %d з %d";
+
+/* Location: CoverageSectionView.swift - Progress while the coverage is computed */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.computing" = "Обчислення покриття…";
+
+/* Location: CoverageSectionView.swift - Legend: clear line of sight */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendClear" = "Чиста пряма видимість";
+
+/* Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendPartial" = "Пряма видимість, зона Френеля частково перекрита";
+
+/* Location: CoverageSectionView.swift - Summary, %@ is a percentage */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.visibleShare" = "%@ площі має пряму видимість з A";
+
+/* Location: CoverageSectionView.swift - Header for repeaters that can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.repeatersInView" = "Ретранслятори в зоні видимості A";
+
+/* Location: CoverageSectionView.swift - Shown when no known repeater can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.noRepeatersInView" = "Немає відомих ретрансляторів у зоні видимості";
+
+/* Location: CoverageSectionView.swift - Accessibility hint on a repeater row */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.setAsPointB" = "Призначає цей ретранслятор точкою B";
+
+/* Location: CoverageSectionView.swift - Caveat under the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.bareEarthNote" = "Лише рельєф: будівлі та дерева не враховуються.";
+
+/* Location: CoverageSectionView.swift - Error when terrain could not be loaded */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.failed" = "Не вдалося завантажити рельєф. Перевірте підключення та спробуйте ще раз.";

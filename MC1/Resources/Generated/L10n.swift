@@ -7719,6 +7719,8 @@ public enum L10n {
         public static let elevationAttribution = L10n.tr("Tools", "tools.lineOfSight.elevationAttribution", fallback: "Elevation data: Copernicus DEM GLO-90 via Open-Meteo")
         /// Location: LineOfSightView.swift - Elevation unavailable warning
         public static let elevationUnavailable = L10n.tr("Tools", "tools.lineOfSight.elevationUnavailable", fallback: "Elevation data unavailable. Using sea level (0m) as approximation.")
+        /// Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name
+        public static let findRepeater = L10n.tr("Tools", "tools.lineOfSight.findRepeater", fallback: "Find repeater")
         /// Location: ResultsCardView.swift - Free space loss label
         public static let freeSpaceLoss = L10n.tr("Tools", "tools.lineOfSight.freeSpaceLoss", fallback: "Free space loss")
         /// Location: LineOfSightView.swift - Frequency label
@@ -7737,6 +7739,8 @@ public enum L10n {
         public static let mhz = L10n.tr("Tools", "tools.lineOfSight.mhz", fallback: "MHz")
         /// Location: TerrainProfileCanvas.swift - Empty state title
         public static let noData = L10n.tr("Tools", "tools.lineOfSight.noData", fallback: "No Data")
+        /// Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location
+        public static let noRepeatersWithLocation = L10n.tr("Tools", "tools.lineOfSight.noRepeatersWithLocation", fallback: "No repeaters with a location")
         /// Location: LineOfSightView.swift - Not selected placeholder
         public static let notSelected = L10n.tr("Tools", "tools.lineOfSight.notSelected", fallback: "Not selected")
         /// Location: ResultsCardView.swift - Obstructions found label
@@ -7763,6 +7767,8 @@ public enum L10n {
         public static let repeater = L10n.tr("Tools", "tools.lineOfSight.repeater", fallback: "Repeater")
         /// Location: LineOfSightView.swift - Repeater location map item name
         public static let repeaterLocation = L10n.tr("Tools", "tools.lineOfSight.repeaterLocation", fallback: "Repeater Location")
+        /// Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker
+        public static let repeaterNamePrompt = L10n.tr("Tools", "tools.lineOfSight.repeaterNamePrompt", fallback: "Repeater name")
         /// Location: ResultsCardView.swift - Section title
         public static let results = L10n.tr("Tools", "tools.lineOfSight.results", fallback: "Results")
         /// Location: LineOfSightView.swift - Retry button
@@ -7787,6 +7793,44 @@ public enum L10n {
         public static let totalHeight = L10n.tr("Tools", "tools.lineOfSight.totalHeight", fallback: "Total height")
         /// Location: ResultsCardView.swift - Worst clearance short label
         public static let worstClearanceShort = L10n.tr("Tools", "tools.lineOfSight.worstClearanceShort", fallback: "Worst clearance")
+        public enum Coverage {
+          /// Location: CoverageSectionView.swift - Caveat under the coverage map
+          public static let bareEarthNote = L10n.tr("Tools", "tools.lineOfSight.coverage.bareEarthNote", fallback: "Bare-earth terrain: buildings and trees are not included.")
+          /// Location: CoverageSectionView.swift - Progress while the coverage is computed
+          public static let computing = L10n.tr("Tools", "tools.lineOfSight.coverage.computing", fallback: "Calculating coverage…")
+          /// Location: CoverageSectionView.swift - Error when terrain could not be loaded
+          public static let failed = L10n.tr("Tools", "tools.lineOfSight.coverage.failed", fallback: "Couldn't load terrain. Check your connection and try again.")
+          /// Location: CoverageSectionView.swift - Button that removes the coverage map
+          public static let hide = L10n.tr("Tools", "tools.lineOfSight.coverage.hide", fallback: "Hide")
+          /// Location: CoverageSectionView.swift - Legend: clear line of sight
+          public static let legendClear = L10n.tr("Tools", "tools.lineOfSight.coverage.legendClear", fallback: "Clear line of sight")
+          /// Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked
+          public static let legendPartial = L10n.tr("Tools", "tools.lineOfSight.coverage.legendPartial", fallback: "Line of sight, Fresnel zone partly blocked")
+          /// Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total)
+          public static func loading(_ p1: Int, _ p2: Int) -> String {
+            return L10n.tr("Tools", "tools.lineOfSight.coverage.loading", p1, p2, fallback: "Loading terrain %d of %d")
+          }
+          /// Location: CoverageSectionView.swift - Progress before tile count is known
+          public static let loadingStart = L10n.tr("Tools", "tools.lineOfSight.coverage.loadingStart", fallback: "Loading terrain…")
+          /// Location: CoverageSectionView.swift - Shown when no known repeater can see point A
+          public static let noRepeatersInView = L10n.tr("Tools", "tools.lineOfSight.coverage.noRepeatersInView", fallback: "No known repeaters in view")
+          /// Location: CoverageSectionView.swift - Coverage radius picker label
+          public static let radius = L10n.tr("Tools", "tools.lineOfSight.coverage.radius", fallback: "Radius")
+          /// Location: CoverageSectionView.swift - Receiver antenna height label
+          public static let receiverHeight = L10n.tr("Tools", "tools.lineOfSight.coverage.receiverHeight", fallback: "Receiver height")
+          /// Location: CoverageSectionView.swift - Header for repeaters that can see point A
+          public static let repeatersInView = L10n.tr("Tools", "tools.lineOfSight.coverage.repeatersInView", fallback: "Repeaters in view of A")
+          /// Location: CoverageSectionView.swift - Accessibility hint on a repeater row
+          public static let setAsPointB = L10n.tr("Tools", "tools.lineOfSight.coverage.setAsPointB", fallback: "Sets this repeater as point B")
+          /// Location: CoverageSectionView.swift - Button that computes the coverage map
+          public static let show = L10n.tr("Tools", "tools.lineOfSight.coverage.show", fallback: "Show coverage")
+          /// Location: CoverageSectionView.swift - Coverage section header
+          public static let title = L10n.tr("Tools", "tools.lineOfSight.coverage.title", fallback: "Coverage from A")
+          /// Location: CoverageSectionView.swift - Summary, %@ is a percentage
+          public static func visibleShare(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.lineOfSight.coverage.visibleShare", String(describing: p1), fallback: "%@ of the area has line of sight to A")
+          }
+        }
         public enum Legend {
           /// Location: TerrainProfileCanvas.swift - Legend: clear
           public static let clear = L10n.tr("Tools", "tools.lineOfSight.legend.clear", fallback: "Clear")

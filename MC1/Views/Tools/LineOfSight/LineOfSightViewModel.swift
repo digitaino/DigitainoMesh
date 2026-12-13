@@ -135,8 +135,17 @@ final class LineOfSightViewModel {
   // MARK: - Point Selection State
 
   var pointA: SelectedPoint? {
-    didSet { rebuildSelectionState() }
+    didSet {
+      rebuildSelectionState()
+      // Coverage is drawn from A: a new A, or a new antenna height there, makes it stale.
+      if oldValue?.id != pointA?.id || oldValue?.additionalHeight != pointA?.additionalHeight {
+        coverage.clear()
+      }
+    }
   }
+
+  /// Terrain coverage from point A, drawn as an overlay on the map.
+  let coverage = LOSCoverageModel()
 
   var pointB: SelectedPoint? {
     didSet { rebuildSelectionState() }
@@ -169,6 +178,7 @@ final class LineOfSightViewModel {
   var refractionK: Double = 1.0 {
     didSet {
       if oldValue != refractionK {
+        coverage.clear()
         reanalyzeWithCachedProfileIfNeeded()
       }
     }
@@ -177,6 +187,7 @@ final class LineOfSightViewModel {
   /// Commits frequency change and triggers re-analysis with cached profile
   func commitFrequencyChange() {
     hasSeededFrequency = true
+    coverage.clear()
     reanalyzeWithCachedProfileIfNeeded()
   }
 
@@ -717,6 +728,40 @@ final class LineOfSightViewModel {
 
     // Auto-assign using existing logic
     selectPoint(at: coordinate, from: contact)
+  }
+
+  // MARK: - Coverage
+
+  /// Sweeps terrain around point A and frames the result on the map.
+  func showCoverage() {
+    guard let pointA else { return }
+    coverage.run(
+      origin: pointA.coordinate,
+      originHeightAboveGround: pointA.additionalHeight,
+      frequencyMHz: frequencyMHz,
+      refractionK: refractionK,
+      repeaters: repeatersWithLocation,
+      excluding: pointA.contact?.id
+    ) { [weak self] result in
+      let span = result.parameters.radiusMeters * 2.3
+      self?.setCameraRegion(MKCoordinateRegion(
+        center: result.parameters.origin,
+        latitudinalMeters: span,
+        longitudinalMeters: span
+      ))
+    }
+  }
+
+  /// Puts a repeater picked by name into a specific slot (A or B), replacing what was there.
+  func setPoint(_ point: PointID, to contact: ContactDTO) {
+    switch point {
+    case .pointA:
+      setPointA(coordinate: contact.coordinate, contact: contact)
+    case .pointB:
+      setPointB(coordinate: contact.coordinate, contact: contact)
+    case .repeater:
+      return
+    }
   }
 
   // MARK: - Clear Methods
