@@ -2576,7 +2576,7 @@
 "packetScope.server" = "Servidor";
 "packetScope.observerCounts" = "Mostrar o número de observadores nas mensagens";
 "packetScope.observerCountsFooter" = "Mostra também, em cada mensagem que envia, quantos observadores a ouviram, consultando automaticamente as suas mensagens enviadas enquanto uma conversa está aberta.";
-"packetScope.footer" = "Adiciona uma vista de rede às ações de uma mensagem, mostrando que observadores da malha ouviram o seu pacote e com que nível de sinal. A consulta envia o identificador do pacote (nunca o conteúdo) ao servidor abaixo pela ligação à internet do telefone. A cobertura depende da rede de observadores do servidor.";
+"packetScope.footer" = "Adiciona uma vista de rede às ações de uma mensagem, mostrando que observadores da malha ouviram o seu pacote e com que nível de sinal. A consulta envia o identificador do pacote (nunca o conteúdo) ao servidor abaixo pela ligação à internet do telefone. A cobertura depende da rede de observadores do servidor. Os nomes das cidades vêm da Apple, que recebe as localizações publicadas de repetidores e observadores, nunca a sua.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

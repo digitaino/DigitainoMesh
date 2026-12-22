@@ -35,7 +35,6 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
   public var discoverySortOrder: String?
   public var nodesSortOrder: String?
   public var tracePathViewMode: String?
-  public var packetScopeGrouping: String?
   public var linkPreviewsEnabled: Bool?
   public var linkPreviewsAutoResolveDM: Bool?
   public var linkPreviewsAutoResolveChannels: Bool?
@@ -45,7 +44,6 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
   public var frequentEmojis: [String]?
   public var recentEmojis: [String]?
   public var hasSeenRepeaterDragHint: Bool?
-  public var hasSeenPacketScopeFocusHint: Bool?
   public var signalMapperCardExpanded: Bool?
   public var translationTargetLanguage: String?
   public var useDefaultTranslationApp: Bool?
@@ -164,7 +162,6 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
     (\.packetScopeObserverCountsEnabled, AppStorageKey.packetScopeObserverCountsEnabled.rawValue),
     (\.showMapPreviewThumbnails, AppStorageKey.showMapPreviewThumbnails.rawValue),
     (\.hasSeenRepeaterDragHint, AppStorageKey.hasSeenRepeaterDragHint.rawValue),
-    (\.hasSeenPacketScopeFocusHint, AppStorageKey.hasSeenPacketScopeFocusHint.rawValue),
     (\.signalMapperCardExpanded, AppStorageKey.signalMapperCardExpanded.rawValue),
     (\.useDefaultTranslationApp, AppStorageKey.useDefaultTranslationApp.rawValue),
     (\.translationOffersEnabled, AppStorageKey.translationOffersEnabled.rawValue),
@@ -199,7 +196,6 @@ public struct BackupUserDefaults: Codable, Sendable, Equatable {
     (\.discoverySortOrder, AppStorageKey.discoverySortOrder.rawValue),
     (\.nodesSortOrder, AppStorageKey.nodesSortOrder.rawValue),
     (\.tracePathViewMode, AppStorageKey.tracePathViewMode.rawValue),
-    (\.packetScopeGrouping, AppStorageKey.packetScopeGrouping.rawValue),
     (\.translationTargetLanguage, AppStorageKey.translationTargetLanguage.rawValue),
     (\.selectedThemeID, PersistenceKeys.selectedThemeID),
     (\.appColorSchemePreference, PersistenceKeys.appColorSchemePreference),

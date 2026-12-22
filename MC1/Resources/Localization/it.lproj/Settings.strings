@@ -2748,7 +2748,7 @@
 "packetScope.server" = "Server";
 "packetScope.observerCounts" = "Mostra il numero di osservatori sui messaggi";
 "packetScope.observerCountsFooter" = "Mostra inoltre, su ogni messaggio che invii, quanti osservatori lo hanno ricevuto, consultando automaticamente i tuoi messaggi inviati mentre una chat è aperta.";
-"packetScope.footer" = "Aggiunge alle azioni di un messaggio una vista di rete che mostra quali osservatori della mesh hanno ricevuto il suo pacchetto e con quale livello di segnale. La consultazione invia l'identificatore del pacchetto (mai il contenuto) al server indicato sotto tramite la connessione internet del telefono. La copertura dipende dalla rete di osservatori del server.";
+"packetScope.footer" = "Aggiunge alle azioni di un messaggio una vista di rete che mostra quali osservatori della mesh hanno ricevuto il suo pacchetto e con quale livello di segnale. La consultazione invia l'identificatore del pacchetto (mai il contenuto) al server indicato sotto tramite la connessione internet del telefono. La copertura dipende dalla rete di osservatori del server. I nomi delle località arrivano da Apple, che riceve le posizioni pubblicate di ripetitori e osservatori, mai la tua.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

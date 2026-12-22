@@ -856,94 +856,62 @@
 "packetScope.title" = "Netwerkweergave";
 "packetScope.refresh" = "Vernieuwen";
 "packetScope.loading" = "Waarnemers controleren…";
-"packetScope.observerCount" = "Waarnemers (%d)";
 "packetScope.notObserved" = "Geen waarnemer heeft dit pakket gehoord";
 "packetScope.notObservedFooter" = "Het pakket heeft het waarnemersnetwerk niet bereikt — het kan toch op de mesh zijn bezorgd. Waarnemers dekken alleen hun eigen regio.";
 "packetScope.coverageFooter" = "De dekking toont alleen het geconfigureerde waarnemersnetwerk. Een bericht kan bezorgd zijn zonder waargenomen te zijn.";
-"packetScope.signalFooter" = "Een signaalwaarde verschijnt alleen waar een waarnemer de radio van de afzender rechtstreeks hoorde. Via een repeater meet hij de verbinding van de repeater.";
-"packetScope.heardDirectly" = "Rechtstreeks gehoord";
-"packetScope.via" = "via %@";
 "packetScope.error.disabled" = "Packet Scope is uitgeschakeld in Instellingen.";
 "packetScope.error.invalidBaseUrl" = "Het serveradres van Packet Scope is geen geldige HTTPS-URL.";
 "packetScope.error.invalidResponse" = "De waarnemersserver stuurde een antwoord dat de app niet kon lezen.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
-"packetScope.bestSignal" = "Beste directe signaal";
-"packetScope.shortestRoute" = "Kortste route";
 "packetScope.direct" = "Direct, zonder repeaters";
 "packetScope.hopCount" = "%d hops";
-"packetScope.propagation" = "Voortplanting";
-"packetScope.spreadSeconds" = "%@ s door de mesh";
-"packetScope.receptions" = "Totaal ontvangen";
-"packetScope.timesHeard" = "×%d";
 
 /* Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat */
 "packetScope.error.unreadableHash" = "De pakket-ID van dit bericht is onleesbaar, er is niets opgezocht.";
 "packetScope.retriedFooter" = "%d× verzonden; elke poging is een apart pakket. Dit is het eerst gehoorde.";
 
-/* Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place */
-"packetScope.observerNotOnMap" = "Geen locatie";
 
 /* Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder */
-"packetScope.heardBy" = "Gehoord door %d";
-"packetScope.best" = "beste direct %@";
-"packetScope.shortest" = "kortste %@";
 "packetScope.stillArriving" = "nog binnenkomend";
-"packetScope.settled" = "afgerond";
-"packetScope.settledIn" = "afgerond in %@ s";
 "packetScope.hopOne" = "1 hop";
-"packetScope.sort" = "Sorteren";
-"packetScope.sortFewestHops" = "Minste hops";
-"packetScope.sortMostObservers" = "Meeste waarnemers";
-"packetScope.sortFirstHeard" = "Eerst gehoord";
-"packetScope.new" = "Nieuw";
 "packetScope.showAll" = "Alles tonen";
 
 /* Packet Scope: focus (route / observer selection on the map) */
-"packetScope.filterAll" = "Alle";
-"packetScope.tapHint" = "Tik op een pad en dan op een waarnemer om het op de kaart te volgen";
 "packetScope.hintRoute" = "Toont deze route op de kaart";
-"packetScope.hintPath" = "Toont elke waarnemer die het via dit pad hoorde";
-"packetScope.notOnMapRoute" = "Deze route kan niet op de kaart worden getekend";
-"packetScope.notOnMapPath" = "Dit pad kan niet op de kaart worden getekend";
-"packetScope.notOnMapObserver" = "Deze waarnemer publiceert geen locatie en geen van zijn repeaters kon worden geplaatst";
 "packetScope.hopNotOnMap" = "Niet op de kaart";
-"packetScope.tailUnknown" = "+%d hops niet op de kaart";
-"packetScope.sameDrawnPath" = "%d routes tekenen hetzelfde pad";
-"packetScope.rssiBest" = "Directe RSSI %@ dBm";
-"packetScope.heardOffset" = "+%@ s";
-"packetScope.heardDirectlyInline" = "direct gehoord";
-"packetScope.lowerBound" = "≥ %@";
-"packetScope.farthest" = "verste %@";
-"packetScope.directCount" = "%d direct gehoord";
-"packetScope.sortFarthest" = "Verste";
-"packetScope.drawn" = "%@ getekend";
-"packetScope.routeCount" = "%d routes";
-"packetScope.previousRoute" = "Vorige route";
-"packetScope.nextRoute" = "Volgende route";
-"packetScope.showObservers" = "Waarnemers tonen";
-"packetScope.hideObservers" = "Waarnemers verbergen";
 "packetScope.copySummary" = "Samenvatting kopiëren";
-"packetScope.a11yExpanded" = "Uitgeklapt";
-"packetScope.a11yCollapsed" = "Ingeklapt";
-"packetScope.a11yNotDrawable" = "Niet op de kaart getoond";
-"packetScope.a11yShowingRoute" = "Toont de route naar %1$@ via %2$@";
-"packetScope.a11yShowingObserver" = "Toont %1$d routes naar %2$@";
-"packetScope.a11yShowingAll" = "Toont alle waarnemers";
-"packetScope.routeOne" = "1 route";
-"packetScope.pathObserverOne" = "1 waarnemer";
-"packetScope.pathObservers" = "%d waarnemers";
-"packetScope.tailUnknownOne" = "+1 hop niet op de kaart";
-"packetScope.a11yShowingObserverOne" = "Toont 1 route naar %@";
-"packetScope.a11yShowingPathOne" = "Toont 1 waarnemer die het via %@ hoorde";
-"packetScope.a11yShowingPath" = "Toont %1$d waarnemers die het via %2$@ hoorden";
-"packetScope.a11yShowingDirect" = "Toont de directe ontvangst bij %@";
 
-/* Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer */
-"packetScope.groupBy" = "Groeperen op";
-"packetScope.groupByPath" = "Op pad";
-"packetScope.groupByObserver" = "Op waarnemer";
-"packetScope.sortMostRoutes" = "Meeste routes";
-"packetScope.hintObserver" = "Toont de routes van deze waarnemer op de kaart";
-"packetScope.tapHintObserver" = "Tik op een waarnemer en dan op een route om die op de kaart te volgen";
 
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.error.serverStarting" = "De waarnemersserver is net gestart en heeft zijn pakketten nog niet geladen. Probeer het over een minuut opnieuw.";
+"packetScope.reachedAreas" = "%1$d gebieden bereikt: %2$@";
+"packetScope.reachedList" = "Bereikt: %@";
+"packetScope.north" = "noordelijk tot %@";
+"packetScope.west" = "westelijk tot %@";
+"packetScope.south" = "zuidelijk tot %@";
+"packetScope.east" = "oostelijk tot %@";
+"packetScope.reportedBy" = "Gemeld door %1$d van %2$d waarnemers online";
+"packetScope.reportedByCount" = "Gemeld door %d waarnemers";
+"packetScope.farthestDistance" = "Verst: %@";
+"packetScope.firstRepeater" = "Eerste repeater";
+"packetScope.probably" = "Waarschijnlijk %@";
+"packetScope.unknownRepeater" = "Onbekend, ID %@";
+"packetScope.guessOnlyMatch" = "Veel repeaters kunnen de ID %@ delen. Dit is de enige die deze telefoon kent.";
+"packetScope.guessOthers" = "De ID %1$@ past ook bij %2$@.";
+"packetScope.inReports" = "In %1$d van %2$d meldingen";
+"packetScope.heardDirectlyBy" = "Zonder repeater gehoord door %@";
+"packetScope.shortIDs" = "Dit bericht gebruikte korte repeater-ID’s. De repeaters zijn een gok en tellen daarom niet als gebied.";
+"packetScope.unknownStart" = "De locatie van de afzender is onbekend, dus er zijn geen afstanden.";
+"packetScope.findingTowns" = "Plaatsnamen opzoeken: %1$d van %2$d";
+"packetScope.noLocationSection" = "Gemeld, maar zonder locatie";
+"packetScope.noReport" = "Geen melding";
+"packetScope.noReportFooter" = "Deze waarnemers waren online maar meldden het niet. Het kan er toch zijn aangekomen.";
+"packetScope.offline" = "Offline";
+"packetScope.lastSeen" = "Laatst gezien: %@";
+"packetScope.howItGotThere" = "Hoe het er kwam";
+"packetScope.otherPaths" = "Andere paden (%d)";
+"packetScope.sentBy" = "Verzonden door";
+"packetScope.heardAt" = "Gehoord door";
+"packetScope.relayedBy" = "Doorgestuurd door";
+"packetScope.allAreas" = "Alle gebieden";

@@ -21,6 +21,9 @@ enum PinSpriteRenderer {
   static let repeaterDotSpriteName = "pin-repeater-dot"
   static let selectedRepeaterDotSpriteName = "pin-repeater-dot-selected"
   static let radioDotSpriteName = "pin-radio-dot"
+  static let areaDotDiameter: CGFloat = 16
+  static let areaReachedSpriteName = "pin-area-reached"
+  static let areaSilentSpriteName = "pin-area-silent"
 
   /// Number of recency buckets a location trail's dots are graded into. Five reads
   /// as a clear directional gradient without banding into noise at dot size.
@@ -63,6 +66,7 @@ enum PinSpriteRenderer {
     case .repeaterDot: repeaterDotDiameter / 2 + 4
     case .repeaterDotSelected: selectedRepeaterDotDiameter / 2 + 4
     case .radioDot: radioDotDiameter / 2 + 4
+    case .areaReached, .areaSilent: areaDotDiameter / 2 + 4
     default: standardHeight
     }
   }
@@ -132,6 +136,13 @@ enum PinSpriteRenderer {
     }
     rendered[radioDotSpriteName] = renderDot(
       diameter: radioDotDiameter, fill: .systemBlue, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+    )
+    rendered[areaReachedSpriteName] = renderDot(
+      diameter: areaDotDiameter, fill: .systemBlue, casing: casing, casingWidth: dotCasingWidth, hasShadow: true
+    )
+    // A ring, not a pale dot: "no report" has to differ in shape as well as colour.
+    rendered[areaSilentSpriteName] = renderDot(
+      diameter: areaDotDiameter, fill: .clear, casing: .systemGray, casingWidth: dotCasingWidth + 1, hasShadow: false
     )
     rendered["pin-badge"] = UIGraphicsImageRenderer(
       size: CGSize(width: 1, height: 1), format: .preferred()

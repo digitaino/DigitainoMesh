@@ -80,15 +80,6 @@ public enum AppStorageKey: String {
   /// Whether this iPhone keeps each node's private key in the Keychain, so a new radio can be
   /// set up as that node (`IdentityKeyVault`, docs/RADIO_SWAP.md R5).
   case keepNodeKeysOnPhone
-  /// Whether the Network View's "tap an observer, then a route" hint has been
-  /// obeyed once. The hint teaches the panel's focus model; once the model has
-  /// been used, the line is only costing the observer list a row.
-  case hasSeenPacketScopeFocusHint
-  /// Whether the Network View's list is grouped by repeater chain or by
-  /// observer. Raw value of `PacketScopeGrouping`; the chain-major list is the
-  /// default, and the observer-major one answers "which paths reached each
-  /// observer".
-  case packetScopeGrouping
   /// In-bubble Translate target. `"app"` follows the app locale; `"overlay"` is
   /// the system Translate sheet; any other value is a language subtag (`da`, `zh`).
   case translationTargetLanguage
@@ -160,9 +151,6 @@ public enum AppStorageKey: String {
   /// Raw value of `AppColorSchemePreference.system` — basemap only, not app chrome.
   public static let defaultMapColorSchemePreference: String = "system"
   public static let defaultHasSeenRepeaterDragHint: Bool = false
-  public static let defaultHasSeenPacketScopeFocusHint: Bool = false
-  /// Raw value of `PacketScopeGrouping.path`.
-  public static let defaultPacketScopeGrouping: String = "path"
   /// Sentinel: in-bubble Translate follows the app locale.
   public static let defaultTranslationTargetLanguage: String = "app"
   public static let defaultUseDefaultTranslationApp: Bool = false

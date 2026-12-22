@@ -677,6 +677,9 @@ struct MessagePathMapCanvas: View {
   /// One sentence describing what the map is showing, read by VoiceOver in
   /// place of a map it cannot otherwise describe. Nil leaves the map silent.
   var accessibilitySummary: String?
+  /// The blue "you are here" dot. A map about where a message went hides it: beside the message's
+  /// own places it reads as one of them.
+  var showsUserPuck = true
 
   /// How long after a focus fit the host's panel has finished resizing. The
   /// fit reads `cameraBottomPadding` as it was when the version bumped,
@@ -740,7 +743,7 @@ struct MessagePathMapCanvas: View {
         // when the puck is enabled while status is undetermined, and opening a
         // message's path hasn't earned a system dialog. The explicit locate tap
         // below is where prompting belongs; a grant there flips this on.
-        showsUserLocation: appState.locationService.isAuthorized,
+        showsUserLocation: showsUserPuck && appState.locationService.isAuthorized,
         isInteractive: true,
         showsScale: true,
         isNorthLocked: isNorthLocked,

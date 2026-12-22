@@ -35,10 +35,13 @@ struct MapPoint: Identifiable, Equatable {
     case repeaterDotSelected
     /// This radio on the Live Map: a center-anchored cyan dot, no teardrop.
     case radioDot
+    /// Network View: an area the message reached, and a station there that did not report it.
+    case areaReached
+    case areaSilent
 
     var isCenterAnchored: Bool {
       switch self {
-      case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected, .radioDot:
+      case .crosshair, .obstruction, .locationFix, .repeaterDot, .repeaterDotSelected, .radioDot, .areaReached, .areaSilent:
         true
       default:
         false
@@ -48,7 +51,7 @@ struct MapPoint: Identifiable, Equatable {
     /// Small center-anchored markers whose visual size is under 44 pt still select from a tap within that target.
     var usesExpandedHitTarget: Bool {
       switch self {
-      case .locationFix, .repeaterDot, .repeaterDotSelected:
+      case .locationFix, .repeaterDot, .repeaterDotSelected, .areaReached, .areaSilent:
         true
       default:
         false

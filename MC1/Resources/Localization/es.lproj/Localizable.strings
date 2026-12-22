@@ -849,94 +849,62 @@
 "packetScope.title" = "Vista de red";
 "packetScope.refresh" = "Actualizar";
 "packetScope.loading" = "Comprobando observadores…";
-"packetScope.observerCount" = "Observadores (%d)";
 "packetScope.notObserved" = "Ningún observador oyó este paquete";
 "packetScope.notObservedFooter" = "El paquete no llegó a la red de observadores; aun así puede haberse entregado en la malla. Los observadores solo cubren su propia región.";
 "packetScope.coverageFooter" = "La cobertura refleja solo la red de observadores configurada. Un mensaje puede entregarse sin ser observado.";
-"packetScope.signalFooter" = "Solo aparece un valor de señal donde un observador escuchó directamente la radio del remitente. A través de un repetidor mide el enlace del repetidor.";
-"packetScope.heardDirectly" = "Oído directamente";
-"packetScope.via" = "vía %@";
 "packetScope.error.disabled" = "Packet Scope está desactivado en Ajustes.";
 "packetScope.error.invalidBaseUrl" = "La dirección del servidor de Packet Scope no es una URL HTTPS válida.";
 "packetScope.error.invalidResponse" = "El servidor de observadores envió una respuesta que la app no pudo leer.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
-"packetScope.bestSignal" = "Mejor señal directa";
-"packetScope.shortestRoute" = "Ruta más corta";
 "packetScope.direct" = "Directo, sin repetidores";
 "packetScope.hopCount" = "%d saltos";
-"packetScope.propagation" = "Propagación";
-"packetScope.spreadSeconds" = "%@ s por la malla";
-"packetScope.receptions" = "Recepciones totales";
-"packetScope.timesHeard" = "×%d";
 
 /* Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat */
 "packetScope.error.unreadableHash" = "El identificador de paquete de este mensaje es ilegible, no se consultó nada.";
 "packetScope.retriedFooter" = "Enviado %d veces; cada intento es un paquete distinto. Se muestra el que se oyó primero.";
 
-/* Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place */
-"packetScope.observerNotOnMap" = "Sin ubicación";
 
 /* Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder */
-"packetScope.heardBy" = "Oído por %d";
-"packetScope.best" = "mejor directa %@";
-"packetScope.shortest" = "más corta %@";
 "packetScope.stillArriving" = "aún llegando";
-"packetScope.settled" = "finalizado";
-"packetScope.settledIn" = "finalizado en %@ s";
 "packetScope.hopOne" = "1 salto";
-"packetScope.sort" = "Ordenar";
-"packetScope.sortFewestHops" = "Menos saltos";
-"packetScope.sortMostObservers" = "Más observadores";
-"packetScope.sortFirstHeard" = "Oído primero";
-"packetScope.new" = "Nuevo";
 "packetScope.showAll" = "Mostrar todo";
 
 /* Packet Scope: focus (route / observer selection on the map) */
-"packetScope.filterAll" = "Todos";
-"packetScope.tapHint" = "Toca una ruta y luego un observador para trazarla en el mapa";
 "packetScope.hintRoute" = "Muestra esta ruta en el mapa";
-"packetScope.hintPath" = "Muestra todos los observadores que la oyeron por esta ruta";
-"packetScope.notOnMapRoute" = "Esta ruta no se puede dibujar en el mapa";
-"packetScope.notOnMapPath" = "Esta ruta no se puede dibujar en el mapa";
-"packetScope.notOnMapObserver" = "Este observador no publica ubicación y ninguno de sus repetidores pudo ubicarse";
 "packetScope.hopNotOnMap" = "No está en el mapa";
-"packetScope.tailUnknown" = "+%d saltos fuera del mapa";
-"packetScope.sameDrawnPath" = "%d rutas dibujan este mismo trazado";
-"packetScope.rssiBest" = "RSSI directo %@ dBm";
-"packetScope.heardOffset" = "+%@ s";
-"packetScope.heardDirectlyInline" = "oído directamente";
-"packetScope.lowerBound" = "≥ %@";
-"packetScope.farthest" = "más lejano %@";
-"packetScope.directCount" = "%d oídos directamente";
-"packetScope.sortFarthest" = "Más lejano";
-"packetScope.drawn" = "%@ dibujados";
-"packetScope.routeCount" = "%d rutas";
-"packetScope.previousRoute" = "Ruta anterior";
-"packetScope.nextRoute" = "Ruta siguiente";
-"packetScope.showObservers" = "Mostrar observadores";
-"packetScope.hideObservers" = "Ocultar observadores";
 "packetScope.copySummary" = "Copiar resumen";
-"packetScope.a11yExpanded" = "Expandido";
-"packetScope.a11yCollapsed" = "Contraído";
-"packetScope.a11yNotDrawable" = "No se muestra en el mapa";
-"packetScope.a11yShowingRoute" = "Mostrando la ruta a %1$@ vía %2$@";
-"packetScope.a11yShowingObserver" = "Mostrando %1$d rutas a %2$@";
-"packetScope.a11yShowingAll" = "Mostrando todos los observadores";
-"packetScope.routeOne" = "1 ruta";
-"packetScope.pathObserverOne" = "1 observador";
-"packetScope.pathObservers" = "%d observadores";
-"packetScope.tailUnknownOne" = "+1 salto fuera del mapa";
-"packetScope.a11yShowingObserverOne" = "Mostrando 1 ruta a %@";
-"packetScope.a11yShowingPathOne" = "Mostrando 1 observador que la oyó vía %@";
-"packetScope.a11yShowingPath" = "Mostrando %1$d observadores que la oyeron vía %2$@";
-"packetScope.a11yShowingDirect" = "Mostrando la recepción directa en %@";
 
-/* Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer */
-"packetScope.groupBy" = "Agrupar por";
-"packetScope.groupByPath" = "Por ruta";
-"packetScope.groupByObserver" = "Por observador";
-"packetScope.sortMostRoutes" = "Más rutas";
-"packetScope.hintObserver" = "Muestra las rutas de este observador en el mapa";
-"packetScope.tapHintObserver" = "Toca un observador y luego una ruta para trazarla en el mapa";
 
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.error.serverStarting" = "El servidor de observadores acaba de arrancar y aún no ha cargado sus paquetes. Inténtalo de nuevo en un minuto.";
+"packetScope.reachedAreas" = "Llegó a %1$d zonas: %2$@";
+"packetScope.reachedList" = "Llegó a %@";
+"packetScope.north" = "al norte hasta %@";
+"packetScope.west" = "al oeste hasta %@";
+"packetScope.south" = "al sur hasta %@";
+"packetScope.east" = "al este hasta %@";
+"packetScope.reportedBy" = "Lo informaron %1$d de %2$d observadores en línea";
+"packetScope.reportedByCount" = "Lo informaron %d observadores";
+"packetScope.farthestDistance" = "Más lejos: %@";
+"packetScope.firstRepeater" = "Primer repetidor";
+"packetScope.probably" = "Probablemente %@";
+"packetScope.unknownRepeater" = "Desconocido, ID %@";
+"packetScope.guessOnlyMatch" = "Muchos repetidores pueden compartir el ID %@. Este es el único que conoce este teléfono.";
+"packetScope.guessOthers" = "El ID %1$@ también coincide con %2$@.";
+"packetScope.inReports" = "En %1$d de %2$d informes";
+"packetScope.heardDirectlyBy" = "Oído sin repetidor por %@";
+"packetScope.shortIDs" = "Este mensaje usó ID de repetidor cortos. Sus repetidores son suposiciones, así que no suman zonas.";
+"packetScope.unknownStart" = "No se conoce la ubicación del remitente, por eso no se muestran distancias.";
+"packetScope.findingTowns" = "Buscando nombres de lugares: %1$d de %2$d";
+"packetScope.noLocationSection" = "Lo informaron, pero no publican su ubicación";
+"packetScope.noReport" = "Sin informe";
+"packetScope.noReportFooter" = "Estos observadores estaban en línea pero no lo informaron. Aun así pudo llegar allí.";
+"packetScope.offline" = "Sin conexión";
+"packetScope.lastSeen" = "Visto por última vez: %@";
+"packetScope.howItGotThere" = "Cómo llegó hasta allí";
+"packetScope.otherPaths" = "Otras rutas (%d)";
+"packetScope.sentBy" = "Enviado por";
+"packetScope.heardAt" = "Oído por";
+"packetScope.relayedBy" = "Retransmitido por";
+"packetScope.allAreas" = "Todas las zonas";

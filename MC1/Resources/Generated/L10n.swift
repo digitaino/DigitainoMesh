@@ -3280,89 +3280,43 @@ public enum L10n {
       }
     }
     public enum PacketScope {
-      /// Collapsed
-      public static let a11yCollapsed = L10n.tr("Localizable", "packetScope.a11yCollapsed", fallback: "Collapsed")
-      /// Expanded
-      public static let a11yExpanded = L10n.tr("Localizable", "packetScope.a11yExpanded", fallback: "Expanded")
-      /// Not shown on the map
-      public static let a11yNotDrawable = L10n.tr("Localizable", "packetScope.a11yNotDrawable", fallback: "Not shown on the map")
-      /// Showing every observer
-      public static let a11yShowingAll = L10n.tr("Localizable", "packetScope.a11yShowingAll", fallback: "Showing every observer")
-      /// Showing the direct reception at %@
-      public static func a11yShowingDirect(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingDirect", String(describing: p1), fallback: "Showing the direct reception at %@")
-      }
-      /// Showing %1$d routes to %2$@
-      public static func a11yShowingObserver(_ p1: Int, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingObserver", p1, String(describing: p2), fallback: "Showing %1$d routes to %2$@")
-      }
-      /// Showing 1 route to %@
-      public static func a11yShowingObserverOne(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingObserverOne", String(describing: p1), fallback: "Showing 1 route to %@")
-      }
-      /// Showing %1$d observers that heard it via %2$@
-      public static func a11yShowingPath(_ p1: Int, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingPath", p1, String(describing: p2), fallback: "Showing %1$d observers that heard it via %2$@")
-      }
-      /// Showing 1 observer that heard it via %@
-      public static func a11yShowingPathOne(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingPathOne", String(describing: p1), fallback: "Showing 1 observer that heard it via %@")
-      }
-      /// Showing the route to %1$@ via %2$@
-      public static func a11yShowingRoute(_ p1: Any, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingRoute", String(describing: p1), String(describing: p2), fallback: "Showing the route to %1$@ via %2$@")
-      }
-      /// best direct %@
-      public static func best(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.best", String(describing: p1), fallback: "best direct %@")
-      }
-      /// Location: PacketScopeDetailView.swift - propagation summary and per-observer detail
-      public static let bestSignal = L10n.tr("Localizable", "packetScope.bestSignal", fallback: "Best direct signal")
+      /// All areas
+      public static let allAreas = L10n.tr("Localizable", "packetScope.allAreas", fallback: "All areas")
       /// Copy summary
       public static let copySummary = L10n.tr("Localizable", "packetScope.copySummary", fallback: "Copy summary")
       /// Coverage reflects only the configured observer network. A message can be delivered without being observed.
       public static let coverageFooter = L10n.tr("Localizable", "packetScope.coverageFooter", fallback: "Coverage reflects only the configured observer network. A message can be delivered without being observed.")
-      /// Direct, no repeaters
+      /// Location: PacketScopeDetailView.swift - propagation summary and per-observer detail
       public static let direct = L10n.tr("Localizable", "packetScope.direct", fallback: "Direct, no repeaters")
-      /// %d heard directly
-      public static func directCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.directCount", p1, fallback: "%d heard directly")
+      /// east to %@
+      public static func east(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.east", String(describing: p1), fallback: "east to %@")
       }
-      /// %@ drawn
-      public static func drawn(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.drawn", String(describing: p1), fallback: "%@ drawn")
+      /// Farthest %@
+      public static func farthestDistance(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.farthestDistance", String(describing: p1), fallback: "Farthest %@")
       }
-      /// farthest %@
-      public static func farthest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.farthest", String(describing: p1), fallback: "farthest %@")
+      /// Looking up town names: %1$d of %2$d
+      public static func findingTowns(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.findingTowns", p1, p2, fallback: "Looking up town names: %1$d of %2$d")
+      }
+      /// First repeater
+      public static let firstRepeater = L10n.tr("Localizable", "packetScope.firstRepeater", fallback: "First repeater")
+      /// Many repeaters can share the ID %@. This is the only one this phone knows.
+      public static func guessOnlyMatch(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.guessOnlyMatch", String(describing: p1), fallback: "Many repeaters can share the ID %@. This is the only one this phone knows.")
+      }
+      /// The ID %1$@ also matches %2$@.
+      public static func guessOthers(_ p1: Any, _ p2: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.guessOthers", String(describing: p1), String(describing: p2), fallback: "The ID %1$@ also matches %2$@.")
+      }
+      /// Heard by
+      public static let heardAt = L10n.tr("Localizable", "packetScope.heardAt", fallback: "Heard by")
+      /// Heard without a repeater by %@
+      public static func heardDirectlyBy(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.heardDirectlyBy", String(describing: p1), fallback: "Heard without a repeater by %@")
       }
       /// Packet Scope: focus (route / observer selection on the map)
-      public static let filterAll = L10n.tr("Localizable", "packetScope.filterAll", fallback: "All")
-      /// Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer
-      public static let groupBy = L10n.tr("Localizable", "packetScope.groupBy", fallback: "Group by")
-      /// By observer
-      public static let groupByObserver = L10n.tr("Localizable", "packetScope.groupByObserver", fallback: "By observer")
-      /// By path
-      public static let groupByPath = L10n.tr("Localizable", "packetScope.groupByPath", fallback: "By path")
-      /// Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder
-      public static func heardBy(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.heardBy", p1, fallback: "Heard by %d")
-      }
-      /// Heard directly
-      public static let heardDirectly = L10n.tr("Localizable", "packetScope.heardDirectly", fallback: "Heard directly")
-      /// heard directly
-      public static let heardDirectlyInline = L10n.tr("Localizable", "packetScope.heardDirectlyInline", fallback: "heard directly")
-      /// +%@ s
-      public static func heardOffset(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.heardOffset", String(describing: p1), fallback: "+%@ s")
-      }
-      /// Hide observers
-      public static let hideObservers = L10n.tr("Localizable", "packetScope.hideObservers", fallback: "Hide observers")
-      /// Shows this observer’s routes on the map
-      public static let hintObserver = L10n.tr("Localizable", "packetScope.hintObserver", fallback: "Shows this observer’s routes on the map")
-      /// Shows every observer that heard it by this path
-      public static let hintPath = L10n.tr("Localizable", "packetScope.hintPath", fallback: "Shows every observer that heard it by this path")
-      /// Shows this route on the map
       public static let hintRoute = L10n.tr("Localizable", "packetScope.hintRoute", fallback: "Shows this route on the map")
       /// %d hops
       public static func hopCount(_ p1: Int) -> String {
@@ -3372,119 +3326,89 @@ public enum L10n {
       public static let hopNotOnMap = L10n.tr("Localizable", "packetScope.hopNotOnMap", fallback: "Not on the map")
       /// 1 hop
       public static let hopOne = L10n.tr("Localizable", "packetScope.hopOne", fallback: "1 hop")
+      /// How it got there
+      public static let howItGotThere = L10n.tr("Localizable", "packetScope.howItGotThere", fallback: "How it got there")
+      /// In %1$d of %2$d reports
+      public static func inReports(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.inReports", p1, p2, fallback: "In %1$d of %2$d reports")
+      }
+      /// Last seen %@
+      public static func lastSeen(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.lastSeen", String(describing: p1), fallback: "Last seen %@")
+      }
       /// Checking observers…
       public static let loading = L10n.tr("Localizable", "packetScope.loading", fallback: "Checking observers…")
-      /// ≥ %@
-      public static func lowerBound(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.lowerBound", String(describing: p1), fallback: "≥ %@")
+      /// Reported, but publishes no location
+      public static let noLocationSection = L10n.tr("Localizable", "packetScope.noLocationSection", fallback: "Reported, but publishes no location")
+      /// No report
+      public static let noReport = L10n.tr("Localizable", "packetScope.noReport", fallback: "No report")
+      /// These observers were online but didn’t report it. It may still have arrived there.
+      public static let noReportFooter = L10n.tr("Localizable", "packetScope.noReportFooter", fallback: "These observers were online but didn’t report it. It may still have arrived there.")
+      /// north to %@
+      public static func north(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.north", String(describing: p1), fallback: "north to %@")
       }
-      /// New
-      public static let new = L10n.tr("Localizable", "packetScope.new", fallback: "New")
-      /// Next route
-      public static let nextRoute = L10n.tr("Localizable", "packetScope.nextRoute", fallback: "Next route")
       /// No observer heard this packet
       public static let notObserved = L10n.tr("Localizable", "packetScope.notObserved", fallback: "No observer heard this packet")
       /// The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.
       public static let notObservedFooter = L10n.tr("Localizable", "packetScope.notObservedFooter", fallback: "The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.")
-      /// This observer publishes no location, and none of its repeaters could be placed
-      public static let notOnMapObserver = L10n.tr("Localizable", "packetScope.notOnMapObserver", fallback: "This observer publishes no location, and none of its repeaters could be placed")
-      /// This path can't be drawn on the map
-      public static let notOnMapPath = L10n.tr("Localizable", "packetScope.notOnMapPath", fallback: "This path can't be drawn on the map")
-      /// This route can't be drawn on the map
-      public static let notOnMapRoute = L10n.tr("Localizable", "packetScope.notOnMapRoute", fallback: "This route can't be drawn on the map")
-      /// Observers (%d)
-      public static func observerCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.observerCount", p1, fallback: "Observers (%d)")
+      /// Offline
+      public static let offline = L10n.tr("Localizable", "packetScope.offline", fallback: "Offline")
+      /// Other paths (%d)
+      public static func otherPaths(_ p1: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.otherPaths", p1, fallback: "Other paths (%d)")
       }
-      /// Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place
-      public static let observerNotOnMap = L10n.tr("Localizable", "packetScope.observerNotOnMap", fallback: "No location")
-      /// 1 observer
-      public static let pathObserverOne = L10n.tr("Localizable", "packetScope.pathObserverOne", fallback: "1 observer")
-      /// %d observers
-      public static func pathObservers(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.pathObservers", p1, fallback: "%d observers")
+      /// Probably %@
+      public static func probably(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.probably", String(describing: p1), fallback: "Probably %@")
       }
-      /// Previous route
-      public static let previousRoute = L10n.tr("Localizable", "packetScope.previousRoute", fallback: "Previous route")
-      /// Propagation
-      public static let propagation = L10n.tr("Localizable", "packetScope.propagation", fallback: "Propagation")
-      /// Total receptions
-      public static let receptions = L10n.tr("Localizable", "packetScope.receptions", fallback: "Total receptions")
+      /// Reached %1$d areas: %2$@
+      public static func reachedAreas(_ p1: Int, _ p2: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.reachedAreas", p1, String(describing: p2), fallback: "Reached %1$d areas: %2$@")
+      }
+      /// Reached %@
+      public static func reachedList(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.reachedList", String(describing: p1), fallback: "Reached %@")
+      }
       /// Refresh
       public static let refresh = L10n.tr("Localizable", "packetScope.refresh", fallback: "Refresh")
+      /// Relayed by
+      public static let relayedBy = L10n.tr("Localizable", "packetScope.relayedBy", fallback: "Relayed by")
+      /// Reported by %1$d of %2$d online observers
+      public static func reportedBy(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.reportedBy", p1, p2, fallback: "Reported by %1$d of %2$d online observers")
+      }
+      /// Reported by %d observers
+      public static func reportedByCount(_ p1: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.reportedByCount", p1, fallback: "Reported by %d observers")
+      }
       /// Sent %d times; each attempt is a separate packet. This shows the one an observer heard first.
       public static func retriedFooter(_ p1: Int) -> String {
         return L10n.tr("Localizable", "packetScope.retriedFooter", p1, fallback: "Sent %d times; each attempt is a separate packet. This shows the one an observer heard first.")
       }
-      /// %d routes
-      public static func routeCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.routeCount", p1, fallback: "%d routes")
-      }
-      /// 1 route
-      public static let routeOne = L10n.tr("Localizable", "packetScope.routeOne", fallback: "1 route")
-      /// Direct RSSI %@ dBm
-      public static func rssiBest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.rssiBest", String(describing: p1), fallback: "Direct RSSI %@ dBm")
-      }
-      /// %d routes draw this same path
-      public static func sameDrawnPath(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.sameDrawnPath", p1, fallback: "%d routes draw this same path")
-      }
-      /// settled
-      public static let settled = L10n.tr("Localizable", "packetScope.settled", fallback: "settled")
-      /// settled in %@ s
-      public static func settledIn(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.settledIn", String(describing: p1), fallback: "settled in %@ s")
-      }
-      /// shortest %@
-      public static func shortest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.shortest", String(describing: p1), fallback: "shortest %@")
-      }
-      /// Shortest route
-      public static let shortestRoute = L10n.tr("Localizable", "packetScope.shortestRoute", fallback: "Shortest route")
+      /// Sent by
+      public static let sentBy = L10n.tr("Localizable", "packetScope.sentBy", fallback: "Sent by")
+      /// This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.
+      public static let shortIDs = L10n.tr("Localizable", "packetScope.shortIDs", fallback: "This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.")
       /// Show all
       public static let showAll = L10n.tr("Localizable", "packetScope.showAll", fallback: "Show all")
-      /// Show observers
-      public static let showObservers = L10n.tr("Localizable", "packetScope.showObservers", fallback: "Show observers")
-      /// A signal figure appears only where an observer heard the sender’s radio directly. Through a repeater it measures the repeater’s link instead.
-      public static let signalFooter = L10n.tr("Localizable", "packetScope.signalFooter", fallback: "A signal figure appears only where an observer heard the sender’s radio directly. Through a repeater it measures the repeater’s link instead.")
-      /// Sort
-      public static let sort = L10n.tr("Localizable", "packetScope.sort", fallback: "Sort")
-      /// Farthest
-      public static let sortFarthest = L10n.tr("Localizable", "packetScope.sortFarthest", fallback: "Farthest")
-      /// Fewest hops
-      public static let sortFewestHops = L10n.tr("Localizable", "packetScope.sortFewestHops", fallback: "Fewest hops")
-      /// First heard
-      public static let sortFirstHeard = L10n.tr("Localizable", "packetScope.sortFirstHeard", fallback: "First heard")
-      /// Most observers
-      public static let sortMostObservers = L10n.tr("Localizable", "packetScope.sortMostObservers", fallback: "Most observers")
-      /// Most routes
-      public static let sortMostRoutes = L10n.tr("Localizable", "packetScope.sortMostRoutes", fallback: "Most routes")
-      /// %@ s across the mesh
-      public static func spreadSeconds(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.spreadSeconds", String(describing: p1), fallback: "%@ s across the mesh")
+      /// south to %@
+      public static func south(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.south", String(describing: p1), fallback: "south to %@")
       }
-      /// still arriving
+      /// Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder
       public static let stillArriving = L10n.tr("Localizable", "packetScope.stillArriving", fallback: "still arriving")
-      /// +%d hops not on the map
-      public static func tailUnknown(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.tailUnknown", p1, fallback: "+%d hops not on the map")
-      }
-      /// +1 hop not on the map
-      public static let tailUnknownOne = L10n.tr("Localizable", "packetScope.tailUnknownOne", fallback: "+1 hop not on the map")
-      /// Tap a path, then an observer, to trace it on the map
-      public static let tapHint = L10n.tr("Localizable", "packetScope.tapHint", fallback: "Tap a path, then an observer, to trace it on the map")
-      /// Tap an observer, then a route, to trace it on the map
-      public static let tapHintObserver = L10n.tr("Localizable", "packetScope.tapHintObserver", fallback: "Tap an observer, then a route, to trace it on the map")
-      /// ×%d
-      public static func timesHeard(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.timesHeard", p1, fallback: "×%d")
-      }
       /// Location: PacketScopeDetailView.swift - observer coverage for one message
       public static let title = L10n.tr("Localizable", "packetScope.title", fallback: "Network View")
-      /// via %@
-      public static func via(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.via", String(describing: p1), fallback: "via %@")
+      /// Unknown, ID %@
+      public static func unknownRepeater(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.unknownRepeater", String(describing: p1), fallback: "Unknown, ID %@")
+      }
+      /// The sender’s location isn’t known, so distances aren’t shown.
+      public static let unknownStart = L10n.tr("Localizable", "packetScope.unknownStart", fallback: "The sender’s location isn’t known, so distances aren’t shown.")
+      /// west to %@
+      public static func west(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.west", String(describing: p1), fallback: "west to %@")
       }
       public enum Error {
         /// Packet Scope is turned off in Settings.
@@ -3493,6 +3417,8 @@ public enum L10n {
         public static let invalidBaseUrl = L10n.tr("Localizable", "packetScope.error.invalidBaseUrl", fallback: "The Packet Scope server address is not a valid HTTPS URL.")
         /// Location: PacketScopeService.swift - error shown when the observer server returns a response the app cannot decode
         public static let invalidResponse = L10n.tr("Localizable", "packetScope.error.invalidResponse", fallback: "The observer server sent a response the app couldn’t read.")
+        /// Location: PacketScopeDetailView.swift - where a message got to, told in areas
+        public static let serverStarting = L10n.tr("Localizable", "packetScope.error.serverStarting", fallback: "The observer server has only just started and hasn’t loaded its packets yet. Try again in a minute.")
         /// Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat
         public static let unreadableHash = L10n.tr("Localizable", "packetScope.error.unreadableHash", fallback: "This message's packet identifier is unreadable, so nothing was looked up.")
       }
@@ -6708,8 +6634,8 @@ public enum L10n {
       }
     }
     public enum PacketScope {
-      /// Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches.
-      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches.")
+      /// Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.
+      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.")
       /// Packet Scope (opt-in CoreScope observer lookup)
       public static let header = L10n.tr("Settings", "packetScope.header", fallback: "Packet Scope")
       /// Show observer counts on messages

@@ -16,6 +16,8 @@ Quick replies. From MeshCore One 1.9: ready-made replies and messages that can f
 
 Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it. View Path is now part of Path & Details: pick an arrival, tap the map to open it full screen, or use Reply with Route. Network View has its own row.
 
+Network View, rebuilt. It now opens with the answer: how many areas your message reached and how far north, west, south and east, the repeater that carried it out, and a map of the areas with the main route. Tap an area for the path that got there and the other paths to it. Stations that were online but did not report it are listed at the end and shown as empty rings. A repeater that can't be told apart from its ID is marked "Probably" and never counts as an area; messages with 1-byte repeater IDs are mostly like that. Town names come from Apple, which is sent the published locations of repeaters and stations, never yours. The first look takes about ten seconds while it learns the towns.
+
 Two radios, one node. MeshCore One 1.9 resets a channel's pin, notification level and region when a different channel appears in its slot. Changing radios would have triggered that, so here those settings wait until you have answered the copy question. GPS settings are kept for each radio separately.
 
 Reactions. Sent reactions keep the emoji first, as before. Reactions in the old meshcore-open format are no longer read and show as plain text.

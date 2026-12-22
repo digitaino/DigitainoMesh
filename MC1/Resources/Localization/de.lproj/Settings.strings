@@ -2750,7 +2750,7 @@
 "packetScope.server" = "Server";
 "packetScope.observerCounts" = "Beobachteranzahl an Nachrichten anzeigen";
 "packetScope.observerCountsFooter" = "Zeigt außerdem bei jeder von dir gesendeten Nachricht, wie viele Beobachter sie gehört haben, indem deine gesendeten Nachrichten automatisch abgerufen werden, solange ein Chat geöffnet ist.";
-"packetScope.footer" = "Fügt den Aktionen einer Nachricht eine Netzwerkansicht hinzu, die zeigt, welche Mesh-Beobachter ihr Paket mit welcher Signalstärke empfangen haben. Beim Nachschlagen wird die Paketkennung (nie der Inhalt) über die Internetverbindung deines Telefons an den unten angegebenen Server gesendet. Die Abdeckung hängt vom Beobachternetz des Servers ab.";
+"packetScope.footer" = "Fügt den Aktionen einer Nachricht eine Netzwerkansicht hinzu, die zeigt, welche Mesh-Beobachter ihr Paket mit welcher Signalstärke empfangen haben. Beim Nachschlagen wird die Paketkennung (nie der Inhalt) über die Internetverbindung deines Telefons an den unten angegebenen Server gesendet. Die Abdeckung hängt vom Beobachternetz des Servers ab. Ortsnamen kommen von Apple; dafür werden die veröffentlichten Standorte von Repeatern und Beobachtern gesendet, nie deiner.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

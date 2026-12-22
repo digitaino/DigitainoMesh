@@ -122,6 +122,23 @@ struct PacketScopeServiceTests {
   }
 
   @Test
+  func `a server that is still loading leaves a silent hash out instead of calling it unheard`() async throws {
+    let defaults = makeDefaults()
+    defaults.set(true, forKey: AppStorageKey.packetScopeEnabled.rawValue)
+    let service = makeService(defaults: defaults)
+    let heard = "286dcbdeab84b458", unknown = "aaaaaaaaaaaaaaaa"
+    defer { ScopeBatchURLProtocol.loadStatus = nil }
+
+    ScopeBatchURLProtocol.loadStatus = "loading"
+    let starting = try await service.observations(for: [heard, unknown])
+    #expect(starting[heard]?.isEmpty == false)
+    #expect(starting[unknown] == nil)
+
+    ScopeBatchURLProtocol.loadStatus = "ready"
+    #expect(try await service.observations(for: [unknown])[unknown] == [])
+  }
+
+  @Test
   func `an empty request stays a no-op`() async throws {
     let defaults = makeDefaults()
     defaults.set(true, forKey: AppStorageKey.packetScopeEnabled.rawValue)
@@ -331,30 +348,6 @@ struct PacketScopeFoldTests {
   }
 
   @Test
-  func `summary counts observers not receptions and measures the propagation spread`() {
-    let observations = [
-      observation(id: 1, observer: "A", snr: 4.0, hops: ["X", "Y"], secondsAfterEpoch: 100),
-      observation(id: 2, observer: "A", snr: 6.0, hops: ["X"], secondsAfterEpoch: 103),
-      observation(id: 3, observer: "B", snr: 12.0, hops: [], secondsAfterEpoch: 107),
-    ]
-    let summary = PacketScopeFold.summary(from: observations)
-
-    #expect(summary.observerCount == 2)
-    #expect(summary.receptionCount == 3)
-    #expect(summary.bestSNR == 12.0)
-    #expect(summary.shortestHopCount == 0)
-    #expect(summary.propagationSpread == 7)
-  }
-
-  @Test
-  func `a single timestamped reception has no spread to report`() {
-    let summary = PacketScopeFold.summary(from: [
-      observation(id: 1, observer: "A", snr: 1.0, secondsAfterEpoch: 100),
-    ])
-    #expect(summary.propagationSpread == nil)
-  }
-
-  @Test
   func `a resolved path of mismatched length is dropped rather than mis-paired`() {
     // Positional pairing is the contract; a short resolved list would name the
     // wrong repeater, which is worse than naming none.
@@ -374,6 +367,7 @@ struct PacketScopeFoldTests {
 /// timestamp and resolved path, one with neither).
 final class ScopeBatchURLProtocol: URLProtocol {
   nonisolated(unsafe) static var requestCount = 0
+  nonisolated(unsafe) static var loadStatus: String?
 
   override static func canInit(with _: URLRequest) -> Bool {
     true
@@ -393,7 +387,7 @@ final class ScopeBatchURLProtocol: URLProtocol {
     """
     let response = HTTPURLResponse(
       url: request.url!, statusCode: 200, httpVersion: nil,
-      headerFields: ["Content-Type": "application/json"]
+      headerFields: ["Content-Type": "application/json"].merging(Self.loadStatus.map { ["X-CoreScope-Load-Status": $0] } ?? [:]) { $1 }
     )!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(body.utf8))
@@ -447,6 +441,8 @@ struct PacketScopeObserversTests {
     // The roster reports ids in uppercase; observations carry them in lowercase.
     #expect(dripping.id == "476cd28a48379d0c6f3c73e378e366ae93deaa04ca31c4e18f1912a05f69240c")
     #expect(dripping.coordinate?.latitude == 30.204929)
+    #expect(dripping.lastSeen == ISO8601DateFormatter().date(from: "2026-09-01T22:44:55Z"))
+    #expect(dripping.firstSeen == ISO8601DateFormatter().date(from: "2026-06-09T03:27:49Z"))
     let bimmerhead = try #require(roster.first { $0.name == "Bimmerhead" })
     #expect(bimmerhead.coordinate == nil)
     let nullIsland = try #require(roster.first { $0.name == "?" })

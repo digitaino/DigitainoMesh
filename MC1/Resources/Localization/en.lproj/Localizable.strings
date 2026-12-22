@@ -851,95 +851,63 @@
 "packetScope.title" = "Network View";
 "packetScope.refresh" = "Refresh";
 "packetScope.loading" = "Checking observers…";
-"packetScope.observerCount" = "Observers (%d)";
 "packetScope.notObserved" = "No observer heard this packet";
 "packetScope.notObservedFooter" = "The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.";
 "packetScope.coverageFooter" = "Coverage reflects only the configured observer network. A message can be delivered without being observed.";
-"packetScope.signalFooter" = "A signal figure appears only where an observer heard the sender’s radio directly. Through a repeater it measures the repeater’s link instead.";
-"packetScope.heardDirectly" = "Heard directly";
-"packetScope.via" = "via %@";
 "packetScope.error.disabled" = "Packet Scope is turned off in Settings.";
 "packetScope.error.invalidBaseUrl" = "The Packet Scope server address is not a valid HTTPS URL.";
 /* Location: PacketScopeService.swift - error shown when the observer server returns a response the app cannot decode */
 "packetScope.error.invalidResponse" = "The observer server sent a response the app couldn’t read.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
-"packetScope.bestSignal" = "Best direct signal";
-"packetScope.shortestRoute" = "Shortest route";
 "packetScope.direct" = "Direct, no repeaters";
 "packetScope.hopCount" = "%d hops";
-"packetScope.propagation" = "Propagation";
-"packetScope.spreadSeconds" = "%@ s across the mesh";
-"packetScope.receptions" = "Total receptions";
-"packetScope.timesHeard" = "×%d";
 
 /* Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat */
 "packetScope.error.unreadableHash" = "This message's packet identifier is unreadable, so nothing was looked up.";
 "packetScope.retriedFooter" = "Sent %d times; each attempt is a separate packet. This shows the one an observer heard first.";
 
-/* Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place */
-"packetScope.observerNotOnMap" = "No location";
 
 /* Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder */
-"packetScope.heardBy" = "Heard by %d";
-"packetScope.best" = "best direct %@";
-"packetScope.shortest" = "shortest %@";
 "packetScope.stillArriving" = "still arriving";
-"packetScope.settled" = "settled";
-"packetScope.settledIn" = "settled in %@ s";
 "packetScope.hopOne" = "1 hop";
-"packetScope.sort" = "Sort";
-"packetScope.sortFewestHops" = "Fewest hops";
-"packetScope.sortMostObservers" = "Most observers";
-"packetScope.sortFirstHeard" = "First heard";
-"packetScope.new" = "New";
 "packetScope.showAll" = "Show all";
 
 /* Packet Scope: focus (route / observer selection on the map) */
-"packetScope.filterAll" = "All";
-"packetScope.tapHint" = "Tap a path, then an observer, to trace it on the map";
 "packetScope.hintRoute" = "Shows this route on the map";
-"packetScope.hintPath" = "Shows every observer that heard it by this path";
-"packetScope.notOnMapRoute" = "This route can't be drawn on the map";
-"packetScope.notOnMapPath" = "This path can't be drawn on the map";
-"packetScope.notOnMapObserver" = "This observer publishes no location, and none of its repeaters could be placed";
 "packetScope.hopNotOnMap" = "Not on the map";
-"packetScope.tailUnknown" = "+%d hops not on the map";
-"packetScope.sameDrawnPath" = "%d routes draw this same path";
-"packetScope.rssiBest" = "Direct RSSI %@ dBm";
-"packetScope.heardOffset" = "+%@ s";
-"packetScope.heardDirectlyInline" = "heard directly";
-"packetScope.lowerBound" = "≥ %@";
-"packetScope.farthest" = "farthest %@";
-"packetScope.directCount" = "%d heard directly";
-"packetScope.sortFarthest" = "Farthest";
-"packetScope.drawn" = "%@ drawn";
-"packetScope.routeCount" = "%d routes";
-"packetScope.previousRoute" = "Previous route";
-"packetScope.nextRoute" = "Next route";
-"packetScope.showObservers" = "Show observers";
-"packetScope.hideObservers" = "Hide observers";
 "packetScope.copySummary" = "Copy summary";
-"packetScope.a11yExpanded" = "Expanded";
-"packetScope.a11yCollapsed" = "Collapsed";
-"packetScope.a11yNotDrawable" = "Not shown on the map";
-"packetScope.a11yShowingRoute" = "Showing the route to %1$@ via %2$@";
-"packetScope.a11yShowingObserver" = "Showing %1$d routes to %2$@";
-"packetScope.a11yShowingAll" = "Showing every observer";
-"packetScope.routeOne" = "1 route";
-"packetScope.pathObserverOne" = "1 observer";
-"packetScope.pathObservers" = "%d observers";
-"packetScope.tailUnknownOne" = "+1 hop not on the map";
-"packetScope.a11yShowingObserverOne" = "Showing 1 route to %@";
-"packetScope.a11yShowingPathOne" = "Showing 1 observer that heard it via %@";
-"packetScope.a11yShowingPath" = "Showing %1$d observers that heard it via %2$@";
-"packetScope.a11yShowingDirect" = "Showing the direct reception at %@";
 
-/* Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer */
-"packetScope.groupBy" = "Group by";
-"packetScope.groupByPath" = "By path";
-"packetScope.groupByObserver" = "By observer";
-"packetScope.sortMostRoutes" = "Most routes";
-"packetScope.hintObserver" = "Shows this observer’s routes on the map";
-"packetScope.tapHintObserver" = "Tap an observer, then a route, to trace it on the map";
 
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.error.serverStarting" = "The observer server has only just started and hasn’t loaded its packets yet. Try again in a minute.";
+"packetScope.reachedAreas" = "Reached %1$d areas: %2$@";
+"packetScope.reachedList" = "Reached %@";
+"packetScope.north" = "north to %@";
+"packetScope.west" = "west to %@";
+"packetScope.south" = "south to %@";
+"packetScope.east" = "east to %@";
+"packetScope.reportedBy" = "Reported by %1$d of %2$d online observers";
+"packetScope.reportedByCount" = "Reported by %d observers";
+"packetScope.farthestDistance" = "Farthest %@";
+"packetScope.firstRepeater" = "First repeater";
+"packetScope.probably" = "Probably %@";
+"packetScope.unknownRepeater" = "Unknown, ID %@";
+"packetScope.guessOnlyMatch" = "Many repeaters can share the ID %@. This is the only one this phone knows.";
+"packetScope.guessOthers" = "The ID %1$@ also matches %2$@.";
+"packetScope.inReports" = "In %1$d of %2$d reports";
+"packetScope.heardDirectlyBy" = "Heard without a repeater by %@";
+"packetScope.shortIDs" = "This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.";
+"packetScope.unknownStart" = "The sender’s location isn’t known, so distances aren’t shown.";
+"packetScope.findingTowns" = "Looking up town names: %1$d of %2$d";
+"packetScope.noLocationSection" = "Reported, but publishes no location";
+"packetScope.noReport" = "No report";
+"packetScope.noReportFooter" = "These observers were online but didn’t report it. It may still have arrived there.";
+"packetScope.offline" = "Offline";
+"packetScope.lastSeen" = "Last seen %@";
+"packetScope.howItGotThere" = "How it got there";
+"packetScope.otherPaths" = "Other paths (%d)";
+"packetScope.sentBy" = "Sent by";
+"packetScope.heardAt" = "Heard by";
+"packetScope.relayedBy" = "Relayed by";
+"packetScope.allAreas" = "All areas";

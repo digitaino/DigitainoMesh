@@ -623,6 +623,8 @@ extension MC1MapView.Coordinator {
     case .repeaterDot: PinSpriteRenderer.repeaterDotSpriteName
     case .repeaterDotSelected: PinSpriteRenderer.selectedRepeaterDotSpriteName
     case .radioDot: PinSpriteRenderer.radioDotSpriteName
+    case .areaReached: PinSpriteRenderer.areaReachedSpriteName
+    case .areaSilent: PinSpriteRenderer.areaSilentSpriteName
     case .badge: "pin-badge"
     }
   }
