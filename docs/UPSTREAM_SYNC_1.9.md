@@ -345,6 +345,11 @@ then chats (decisions 2 and 3).
 Merged on `upstream-sync-1.9`. The five decisions in §6 were followed. What differs from the plan, or is easy to undo by mistake at the next sync:
 
 - **Chat search reveal.** Scrolling up shows a small pill, not the find bar. Upstream's find bar replaces the composer, so opening it on a scroll would take the text field away from someone who is only reading back. The pill, Command-F and a VoiceOver action open it. The toolbar slot stays with the radio pill.
+- **One path row (owner, 2026-12-22).** The first 1.9.0 build showed upstream's Path & Details and
+  our View Path side by side. View Path is gone: Path & Details has Reply with Route, and its map
+  preview opens our full map (`MessagePathDetailView`) on the same arrival. Preview, hop names and
+  full map all use the message's own receive-time fix. `MessageRouteInfo` builds the "RX via" text
+  for both. Network View keeps its own row, and so does the repeats map on sent messages.
 - **Slot changes during a radio swap.** `applyRadioChannelInfo(_:to:keepingHistory:)` holds back every reset upstream added (pin, level, region, messages) while the channel guard is armed.
 - **Key import.** `importConnectionIdentity` rebuilds the connection without `prepareConnection`, so it arms the swap guard itself when the key is new and no other radio has it.
 - **Moved channel history.** `ChannelService.onChannelHistoryMoved` makes `HeardRepeatsService` reload its keys after a duplicate slot is emptied. `DeduplicationKey.movingChannel` covers picture and tune keys.

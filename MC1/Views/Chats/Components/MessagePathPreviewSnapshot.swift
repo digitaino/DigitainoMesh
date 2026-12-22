@@ -18,6 +18,8 @@ enum MessagePathPreviewSnapshot {
     let sender: MessagePathSender
     let connectedDevice: DeviceDTO?
     let userLocation: CLLocation?
+    /// Where the message was received, when it recorded that.
+    var receiverFix: CLLocation?
     let isDark: Bool
     let isOffline: Bool
     let previewWidth: CGFloat

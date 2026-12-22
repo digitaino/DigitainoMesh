@@ -717,9 +717,6 @@
 /* Location: DuplicateCountBadge.swift - VoiceOver action/hint that collapses an expanded duplicate run */
 "chats.message.duplicates.collapse" = "Collapse duplicate copies";
 
-/* Location: UnifiedMessageBubble.swift - Context menu action to view path */
-"chats.message.action.viewPath" = "View Path";
-
 /* Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for path and details */
 "chats.message.action.pathAndDetails" = "Path & Details";
 

@@ -675,9 +675,6 @@
 /* Location: ActionsDetailsSection.swift - Diagnostic line under the Network View row when no echo has stamped the message's packet hash yet */
 "chats.message.observers.diagnosticNoHash" = "Observadores: ainda sem hash do pacote";
 
-/* Location: UnifiedMessageBubble.swift - Context menu action to view path */
-"chats.message.action.viewPath" = "Ver rota";
-
 /* Disclosure row in the message actions sheet for path and details */
 "chats.message.action.pathAndDetails" = "Rota e detalhes";
 

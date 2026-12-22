@@ -224,7 +224,8 @@ final class MessagePathViewModel {
       arrival: arrival,
       pathViewModel: self,
       connectedDevice: context.connectedDevice,
-      userLocation: context.userLocation
+      userLocation: context.userLocation,
+      receiverFix: context.receiverFix
     )
     guard canvas.showsPathMap else { return }
 

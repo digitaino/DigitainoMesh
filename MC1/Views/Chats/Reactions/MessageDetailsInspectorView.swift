@@ -1,3 +1,4 @@
+import CoreLocation
 import MC1Services
 import SwiftUI
 
@@ -23,6 +24,8 @@ struct MessageDetailsInspectorView: View {
   @Binding var selectedArrivalID: UUID?
   /// Opens the fork's own path or repeats screen in place of upstream's full map.
   let onShowFullMap: () -> Void
+  /// Sends the "RX via ..." line of the selected arrival as a reply. Nil hides the row.
+  var onReplyWithRoute: ((String) -> Void)?
 
   @State private var containerWidth: CGFloat = 0
 
@@ -63,6 +66,12 @@ struct MessageDetailsInspectorView: View {
     MessagePathSender(message: message)
   }
 
+  /// Where the message was received, when it recorded that. The map preview, the hop names and
+  /// the full map all resolve against it, so an ambiguous hop has one name everywhere.
+  private var receiverFix: CLLocation? {
+    message.userFixCoordinate.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
+  }
+
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
@@ -90,6 +99,12 @@ struct MessageDetailsInspectorView: View {
       .padding(.horizontal, Metrics.horizontalPadding)
       .padding(.vertical, Metrics.verticalPadding)
     }
+    .onAppear {
+      // An unstamped message is placed by the phone's fix, and the cached one can predate a suspend.
+      if availability.showsPathDetail, receiverFix == nil {
+        appState.requestPhoneFixIfStale()
+      }
+    }
     .navigationTitle(summary.title)
     .navigationBarTitleDisplayMode(.inline)
     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -102,7 +117,8 @@ struct MessageDetailsInspectorView: View {
       selectedID: selectedBinding,
       showFullMap: .constant(false),
       pathViewModel: pathViewModel,
-      previewWidth: previewWidth
+      previewWidth: previewWidth,
+      receiverFix: receiverFix
     )
   }
 
@@ -137,6 +153,7 @@ struct MessageDetailsInspectorView: View {
         arrival: activeArrival,
         pathViewModel: pathViewModel,
         previewWidth: previewWidth,
+        receiverFix: receiverFix,
         onShowFullMap: onShowFullMap
       )
 
@@ -148,13 +165,48 @@ struct MessageDetailsInspectorView: View {
               arrival: activeArrival,
               viewModel: pathViewModel,
               receiverName: appState.connectedDevice?.nodeName ?? L10n.Chats.Chats.Path.Receiver.you,
-              userLocation: appState.bestAvailableLocation
+              userLocation: receiverFix ?? appState.bestAvailableLocation
             )
           }
           .padding(Metrics.cardPadding)
         }
+
+        if !message.isOutgoing, let onReplyWithRoute {
+          let received = MessageRouteInfo.message(message, by: activeArrival)
+          if MessageRouteInfo.isShareable(received) {
+            ActionsGroupedCard {
+              replyWithRouteButton(for: received, onReply: onReplyWithRoute)
+            }
+          }
+        }
       }
     }
+  }
+
+  private func replyWithRouteButton(
+    for received: MessageDTO, onReply: @escaping (String) -> Void
+  ) -> some View {
+    Button {
+      let nodes = SharedRouteMapView.locatedNodes(
+        for: .message(received),
+        contacts: pathViewModel.contacts,
+        repeaters: pathViewModel.repeaters,
+        discoveredRepeaters: pathViewModel.discoveredRepeaters,
+        userLocation: appState.bestAvailableLocation,
+        receiverName: appState.connectedDevice?.nodeName
+      )
+      if let text = MessageRouteInfo.text(for: received, locatedNodes: nodes) {
+        onReply(text)
+      }
+    } label: {
+      Label(L10n.Chats.Chats.Path.replyWithRoute, systemImage: "arrowshape.turn.up.left")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.cardPadding)
+        .contentShape(.rect)
+    }
+    .buttonStyle(ActionsPressHighlightButtonStyle())
+    // The distance in the reply comes from the loaded nodes.
+    .disabled(pathViewModel.isLoading)
   }
 }
 
@@ -167,7 +219,8 @@ private extension View {
     selectedID: Binding<UUID?>,
     showFullMap: Binding<Bool>,
     pathViewModel: MessagePathViewModel,
-    previewWidth: CGFloat
+    previewWidth: CGFloat,
+    receiverFix: CLLocation?
   ) -> some View {
     if isEnabled {
       messagePathMapPreviews(
@@ -176,7 +229,8 @@ private extension View {
         selectedID: selectedID,
         showFullMap: showFullMap,
         pathViewModel: pathViewModel,
-        previewWidth: previewWidth
+        previewWidth: previewWidth,
+        receiverFix: receiverFix
       )
     } else {
       self

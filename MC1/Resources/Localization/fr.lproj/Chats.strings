@@ -643,9 +643,6 @@
 /* Location: ActionsDetailsSection.swift - Diagnostic line under the Network View row when no echo has stamped the message's packet hash yet */
 "chats.message.observers.diagnosticNoHash" = "Observateurs : pas encore de hachage de paquet";
 
-/* Location: UnifiedMessageBubble.swift - Context menu action to view path */
-"chats.message.action.viewPath" = "Voir le chemin";
-
 /* Disclosure row in the message actions sheet for path and details */
 "chats.message.action.pathAndDetails" = "Chemin et détails";
 

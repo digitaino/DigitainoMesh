@@ -854,8 +854,6 @@ public enum L10n {
           public static let translating = L10n.tr("Chats", "chats.message.action.translating", fallback: "Translating")
           /// Location: UnifiedMessageBubble.swift - VoiceOver action to open an attached image full-screen
           public static let viewImage = L10n.tr("Chats", "chats.message.action.viewImage", fallback: "View Image")
-          /// Location: UnifiedMessageBubble.swift - Context menu action to view path
-          public static let viewPath = L10n.tr("Chats", "chats.message.action.viewPath", fallback: "View Path")
           /// Location: UnifiedMessageBubble.swift - VoiceOver action to open the reactions detail sheet
           public static let viewReactions = L10n.tr("Chats", "chats.message.action.viewReactions", fallback: "View Reactions")
           public enum HeardTimes {

@@ -14,7 +14,7 @@ Message search. From MeshCore One 1.8, replacing the search this app had: search
 
 Quick replies. From MeshCore One 1.9: ready-made replies and messages that can fill in details such as signal strength, path and grid square.
 
-Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it.
+Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it. View Path is now part of Path & Details: pick an arrival, tap the map to open it full screen, or use Reply with Route. Network View has its own row.
 
 Two radios, one node. MeshCore One 1.9 resets a channel's pin, notification level and region when a different channel appears in its slot. Changing radios would have triggered that, so here those settings wait until you have answered the copy question. GPS settings are kept for each radio separately.
 

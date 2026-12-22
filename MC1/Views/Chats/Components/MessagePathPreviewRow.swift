@@ -1,3 +1,4 @@
+import CoreLocation
 import MC1Services
 import SwiftUI
 
@@ -10,6 +11,7 @@ struct MessagePathPreviewRow: View {
   let arrival: MessagePathArrival?
   let pathViewModel: MessagePathViewModel
   let previewWidth: CGFloat
+  var receiverFix: CLLocation?
   let onShowFullMap: () -> Void
 
   @State private var retryRequest: RetryRequest?
@@ -47,6 +49,7 @@ struct MessagePathPreviewRow: View {
       sender: sender,
       connectedDevice: appState.connectedDevice,
       userLocation: appState.bestAvailableLocation,
+      receiverFix: receiverFix,
       isDark: resolvedMapIsDark(preference: mapColorSchemePreference, colorScheme: colorScheme),
       isOffline: !appState.offlineMapService.isNetworkAvailable,
       previewWidth: previewWidth
@@ -59,7 +62,8 @@ struct MessagePathPreviewRow: View {
       arrival: arrival,
       pathViewModel: pathViewModel,
       connectedDevice: appState.connectedDevice,
-      userLocation: appState.bestAvailableLocation
+      userLocation: appState.bestAvailableLocation,
+      receiverFix: receiverFix
     )
   }
 

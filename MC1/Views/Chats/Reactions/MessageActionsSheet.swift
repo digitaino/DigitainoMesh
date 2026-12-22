@@ -162,7 +162,8 @@ struct MessageActionsSheet: View {
         repeats: repeats,
         pathViewModel: pathViewModel,
         selectedArrivalID: $selectedArrivalID,
-        onShowFullMap: { routeScreen = message.isOutgoing ? .repeats : .path }
+        onShowFullMap: { routeScreen = message.isOutgoing ? .repeats : .path },
+        onReplyWithRoute: { performAction(.replyWithRoute($0)) }
       )
     }
     .fullScreenCover(item: $routeScreen, onDismiss: {
@@ -264,6 +265,7 @@ struct MessageActionsSheet: View {
         message: message,
         pathViewModel: pathViewModel,
         repeats: repeats ?? [],
+        selectedArrivalID: $selectedArrivalID,
         onReplyWithRoute: { routeInfo in
           pendingRouteInfo = routeInfo
           routeScreen = nil

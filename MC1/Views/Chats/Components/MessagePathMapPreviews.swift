@@ -1,3 +1,4 @@
+import CoreLocation
 import MC1Services
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct MessagePathMapPreviews: ViewModifier {
   @Binding var showFullMap: Bool
   let pathViewModel: MessagePathViewModel
   let previewWidth: CGFloat
+  var receiverFix: CLLocation?
 
   func body(content: Content) -> some View {
     content
@@ -48,6 +50,7 @@ struct MessagePathMapPreviews: ViewModifier {
       sender: sender,
       connectedDevice: appState.connectedDevice,
       userLocation: appState.bestAvailableLocation,
+      receiverFix: receiverFix,
       isDark: resolvedMapIsDark(preference: mapColorSchemePreference, colorScheme: colorScheme),
       isOffline: !appState.offlineMapService.isNetworkAvailable,
       previewWidth: previewWidth
@@ -82,7 +85,8 @@ extension View {
     selectedID: Binding<UUID?>,
     showFullMap: Binding<Bool>,
     pathViewModel: MessagePathViewModel,
-    previewWidth: CGFloat
+    previewWidth: CGFloat,
+    receiverFix: CLLocation? = nil
   ) -> some View {
     modifier(MessagePathMapPreviews(
       sender: sender,
@@ -90,7 +94,8 @@ extension View {
       selectedID: selectedID,
       showFullMap: showFullMap,
       pathViewModel: pathViewModel,
-      previewWidth: previewWidth
+      previewWidth: previewWidth,
+      receiverFix: receiverFix
     ))
   }
 }

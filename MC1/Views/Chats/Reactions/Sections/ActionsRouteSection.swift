@@ -4,7 +4,8 @@ import SwiftUI
 /// The full-screen maps a message's actions can open. Covers, not sheets: each is a full-bleed
 /// map, and a sheet's swipe-down would fight every downward pan on it. They close with Done.
 enum MessageRouteScreen: Identifiable {
-  /// One incoming message: map, hop list and Reply with Route.
+  /// One incoming message: map, hop list and Reply with Route. Opened from the map preview in
+  /// Path & Details; it has no row of its own.
   case path
   /// Where a sent message was heard repeated.
   case repeats
@@ -18,8 +19,8 @@ enum MessageRouteScreen: Identifiable {
   }
 }
 
-/// The fork's rows in the message actions sheet: the path screen, the repeats map, the Network
-/// View and what the observer count knows.
+/// The fork's rows in the message actions sheet: the repeats map, the Network View and what the
+/// observer count knows. The path is in Path & Details, not here.
 struct ActionsRouteSection: View {
   private enum Metrics {
     static let horizontalPadding: CGFloat = 16
@@ -33,14 +34,41 @@ struct ActionsRouteSection: View {
   let availability: MessageActionAvailability
   let onOpen: (MessageRouteScreen) -> Void
 
-  /// The path screen covers every arrival, so it also opens when the first copy came direct but
-  /// later copies took other paths.
-  private var screens: [MessageRouteScreen] {
-    var screens: [MessageRouteScreen] = []
-    if !message.isOutgoing, availability.showsPathDetail { screens.append(.path) }
-    if availability.canShowRepeatDetails { screens.append(.repeats) }
-    if availability.canViewPacketScope { screens.append(.networkView) }
-    return screens
+  private enum Row: Identifiable {
+    case repeats
+    case networkView
+
+    var id: Self {
+      self
+    }
+
+    var screen: MessageRouteScreen {
+      switch self {
+      case .repeats: .repeats
+      case .networkView: .networkView
+      }
+    }
+
+    var title: String {
+      switch self {
+      case .repeats: L10n.Chats.Chats.Repeats.viewOnMap
+      case .networkView: L10n.Chats.Chats.Message.Action.networkView
+      }
+    }
+
+    var systemImage: String {
+      switch self {
+      case .repeats: "map"
+      case .networkView: "dot.radiowaves.up.forward"
+      }
+    }
+  }
+
+  private var rows: [Row] {
+    var rows: [Row] = []
+    if availability.canShowRepeatDetails { rows.append(.repeats) }
+    if availability.canViewPacketScope { rows.append(.networkView) }
+    return rows
   }
 
   /// Deliberately not gated on `canViewPacketScope`: that needs a packet hash, and "no packet
@@ -50,16 +78,16 @@ struct ActionsRouteSection: View {
   }
 
   var body: some View {
-    if !screens.isEmpty || showsObserverDiagnostic {
+    if !rows.isEmpty || showsObserverDiagnostic {
       VStack(alignment: .leading, spacing: Metrics.captionSpacing) {
-        if !screens.isEmpty {
+        if !rows.isEmpty {
           ActionsGroupedCard {
             VStack(spacing: 0) {
-              ForEach(screens) { screen in
-                if screen != screens.first {
+              ForEach(rows) { row in
+                if row != rows.first {
                   Divider().padding(.leading, Metrics.horizontalPadding)
                 }
-                row(for: screen)
+                button(for: row)
               }
             }
           }
@@ -75,16 +103,16 @@ struct ActionsRouteSection: View {
     }
   }
 
-  private func row(for screen: MessageRouteScreen) -> some View {
+  private func button(for row: Row) -> some View {
     Button {
-      onOpen(screen)
+      onOpen(row.screen)
     } label: {
       HStack(spacing: Metrics.leadingSpacing) {
-        Image(systemName: Self.systemImage(for: screen))
+        Image(systemName: row.systemImage)
           .font(.body.weight(.medium))
           .frame(width: Metrics.iconWidth)
           .accessibilityHidden(true)
-        Text(Self.title(for: screen))
+        Text(row.title)
         Spacer(minLength: Metrics.leadingSpacing)
         Image(systemName: "chevron.right")
           .font(.caption.weight(.semibold))
@@ -97,22 +125,6 @@ struct ActionsRouteSection: View {
       .contentShape(.rect)
     }
     .buttonStyle(ActionsPressHighlightButtonStyle())
-  }
-
-  private static func title(for screen: MessageRouteScreen) -> String {
-    switch screen {
-    case .path: L10n.Chats.Chats.Message.Action.viewPath
-    case .repeats: L10n.Chats.Chats.Repeats.viewOnMap
-    case .networkView: L10n.Chats.Chats.Message.Action.networkView
-    }
-  }
-
-  private static func systemImage(for screen: MessageRouteScreen) -> String {
-    switch screen {
-    case .path: "point.topleft.down.to.point.bottomright.curvepath"
-    case .repeats: "map"
-    case .networkView: "dot.radiowaves.up.forward"
-    }
   }
 }
 

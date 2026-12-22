@@ -302,11 +302,15 @@ struct MessagePathMapView: View {
     arrival: MessagePathArrival?,
     pathViewModel: MessagePathViewModel,
     connectedDevice: DeviceDTO?,
-    userLocation: CLLocation?
+    userLocation: CLLocation?,
+    receiverFix: CLLocation? = nil
   ) -> CanvasModel {
-    let receiverLocation: CLLocation? = AppState.radioLocation(device: connectedDevice, phone: userLocation).map {
-      CLLocation(latitude: $0.latitude, longitude: $0.longitude)
-    }
+    // Fork: where the message was received, when it recorded that, beats where the radio is now.
+    let userLocation = receiverFix ?? userLocation
+    let receiverLocation: CLLocation? = receiverFix
+      ?? AppState.radioLocation(device: connectedDevice, phone: userLocation).map {
+        CLLocation(latitude: $0.latitude, longitude: $0.longitude)
+      }
 
     var points: [MapPoint] = []
     var seenKeys = Set<Data>()

@@ -2,17 +2,15 @@ import CoreLocation
 import MC1Services
 import SwiftUI
 
-/// Everything about how a message reached this device, in one place: the route
+/// The full map behind Path & Details, opened from its map preview: the route
 /// drawn on a full-bleed map, the hop-by-hop list in a panel floating over it,
-/// and Reply with Route in that panel's header — sharing a route is something
-/// you do after seeing it, so the action lives where the route is shown, not
-/// beside its entry point in the actions sheet.
+/// and Reply with Route in that panel's header.
 ///
 /// A flood message often arrives more than once, by different paths; each later copy is
 /// stored as a repeat row (upstream's extra incoming paths). With more than one arrival,
 /// capsules over the map pick which path the map, hop list and Reply with Route show.
 ///
-/// Presented as a cover rather than a sheet (see `ActionsDetailsSection`): this
+/// Presented as a cover rather than a sheet (see `MessageRouteScreen`): this
 /// is a screen, not a card, and a downward drag over a map should pan the map
 /// rather than throw the route away.
 struct MessagePathDetailView: View {
@@ -30,6 +28,9 @@ struct MessagePathDetailView: View {
   let pathViewModel: MessagePathViewModel
   /// The message's repeat rows: for an incoming message, its extra arrival paths.
   var repeats: [MessageRepeatDTO] = []
+  /// Shared with Path & Details, so the map opens on the arrival picked there and leaves the
+  /// last one picked here selected.
+  @Binding var selectedArrivalID: UUID?
   /// Hands the composed route text back to the presenter, which dismisses this
   /// screen and dispatches the reply from its `onDismiss` — the dispatch also
   /// dismisses the actions sheet, and tearing down the parent under a
@@ -44,7 +45,6 @@ struct MessagePathDetailView: View {
   /// in the space left above the panel rather than behind it.
   @State private var panelHeight: CGFloat = 0
   @State private var copyHapticTrigger = 0
-  @State private var selectedArrivalID: UUID?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -160,13 +160,7 @@ struct MessagePathDetailView: View {
   /// path reads this, so the map, the hop list and Reply with Route always agree; the
   /// receiver pin still comes from the message's own receive-time fix.
   private var displayedMessage: MessageDTO {
-    let arrival = selectedArrival
-    guard arrival.id != message.id else { return message }
-    return message.copy {
-      $0.pathNodes = arrival.pathNodes
-      $0.pathLength = arrival.pathLength
-      $0.snr = arrival.snr
-    }
+    MessageRouteInfo.message(message, by: selectedArrival)
   }
 
   /// The hop list over the map: a glass card inset from the edges, matching the
@@ -262,28 +256,8 @@ struct MessagePathDetailView: View {
     )
   }
 
-  /// The "RX via ..." line a route reply carries. Deliberately not localized:
-  /// it is a wire format other clients parse back into a shared-route card
-  /// (`SharedRouteParser`), so the shape must stay stable across locales.
   private var routeInfoText: String? {
-    // Nil when the path byte is reserved: no hop count to state.
-    guard let hopCount = displayedMessage.hopCount, hopCount > 0 else { return nil }
-    let pathHex = displayedMessage.pathNodesHex.joined(separator: ",")
-    guard !pathHex.isEmpty else { return nil }
-    let hopWord = hopCount == 1 ? "hop" : "hops"
-    let distancePart = routeDistanceText.map { " \($0)" } ?? ""
-    return "RX via \(pathHex). \(hopCount) \(hopWord)\(distancePart)"
-  }
-
-  /// Distance over the same nodes the map above plots, so the shared figure
-  /// matches the drawn route. Prefixed "≥" when some hops could not be
-  /// located — the drawn path is then a lower bound.
-  private var routeDistanceText: String? {
-    guard let distance = locatedNodes.map(\.coordinate).totalDistance() else { return nil }
-    let formatted = Measurement(value: distance, unit: UnitLength.meters)
-      .formatted(.measurement(width: .abbreviated, usage: .road))
-    let locatedHops = locatedNodes.count(where: { $0.point.pinStyle == .repeaterHop })
-    return locatedHops < (displayedMessage.hopCount ?? 0) ? "≥ \(formatted)" : formatted
+    MessageRouteInfo.text(for: displayedMessage, locatedNodes: locatedNodes)
   }
 
   /// Reference for disambiguating hop hashes in the list — the same rule the
