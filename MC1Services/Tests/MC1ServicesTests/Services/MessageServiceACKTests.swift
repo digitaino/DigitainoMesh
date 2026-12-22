@@ -28,31 +28,57 @@ struct MessageServiceACKTests {
   // MARK: - ACK Expiry Checking Toggle
 
   @Test
-  func `isAckExpiryCheckingActive toggles correctly`() async throws {
-    let (service, _) = try await MessageService.createForTesting()
+  func `ackCheckTask spawns lazily only while pendingAcks is non-empty`() async throws {
+    let config = MessageServiceConfig(ackGiveUpWindow: 0.04)
+    let (service, _) = try await MessageService.createForTesting(config: config)
 
-    #expect(await !service.isAckExpiryCheckingActive)
-
-    await service.startAckExpiryChecking()
+    await service.startAckExpiryChecking(interval: 0.02)
     #expect(await service.isAckExpiryCheckingActive)
+    #expect(await !service.hasRunningAckCheckTaskForTesting)
+
+    await service.trackPendingAck(
+      messageID: UUID(),
+      contactID: UUID(),
+      ackCode: Data([1, 2, 3, 4]),
+      timeout: 0.04
+    )
+    #expect(await service.hasRunningAckCheckTaskForTesting)
+
+    var drained = false
+    for _ in 0..<50 {
+      if await !service.hasRunningAckCheckTaskForTesting {
+        drained = true
+        break
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(drained)
+    #expect(await service.isAckExpiryCheckingActive)
+
+    let secondID = UUID()
+    await service.trackPendingAck(
+      messageID: secondID,
+      contactID: UUID(),
+      ackCode: Data([5, 6, 7, 8]),
+      timeout: 5.0
+    )
+    #expect(await service.hasRunningAckCheckTaskForTesting)
+
+    await service.discardTrackedAck(messageID: secondID)
+    #expect(await !service.hasRunningAckCheckTaskForTesting)
+    #expect(await service.isAckExpiryCheckingActive)
+
+    await service.trackPendingAck(
+      messageID: UUID(),
+      contactID: UUID(),
+      ackCode: Data([9, 10, 11, 12]),
+      timeout: 5.0
+    )
+    #expect(await service.hasRunningAckCheckTaskForTesting)
 
     await service.stopAckExpiryChecking()
     #expect(await !service.isAckExpiryCheckingActive)
-  }
-
-  @Test
-  func `stopAckExpiryChecking cancels the background task`() async throws {
-    let (service, _) = try await MessageService.createForTesting()
-
-    await service.startAckExpiryChecking()
-    #expect(await service.isAckExpiryCheckingActive)
-
-    await service.stopAckExpiryChecking()
-    #expect(await !service.isAckExpiryCheckingActive)
-
-    await service.startAckExpiryChecking()
-    #expect(await service.isAckExpiryCheckingActive)
-    await service.stopAckExpiryChecking()
+    #expect(await !service.hasRunningAckCheckTaskForTesting)
   }
 
   // MARK: - checkExpiredAcks
@@ -781,25 +807,6 @@ struct MessageServiceACKTests {
             "Throw path must remove pendingAcks entry to prevent leaks")
     let fetched = try await dataStore.fetchMessage(id: messageID)
     #expect(fetched?.status == .failed)
-  }
-
-  // MARK: - pendingAckCount
-
-  @Test
-  func `pendingAckCount reflects count correctly`() async throws {
-    let (service, _) = try await MessageService.createForTesting()
-
-    #expect(await service.pendingAckCount == 0)
-
-    await service.setPendingAckForTest(
-      makePending(ackCodes: [Data([0x01, 0x02, 0x03, 0x04])])
-    )
-    #expect(await service.pendingAckCount == 1)
-
-    await service.setPendingAckForTest(
-      makePending(ackCodes: [Data([0x05, 0x06, 0x07, 0x08])])
-    )
-    #expect(await service.pendingAckCount == 2)
   }
 
   // MARK: - Late-ACK Grace Window

@@ -308,6 +308,22 @@ struct ChatViewModelConversationTests {
     #expect(!viewModel.conversations[0].isMuted)
   }
 
+  @Test
+  func `toggleMentionsOnly with stale all snapshot returns the live channel to all`() async {
+    let viewModel = ChatViewModel()
+    viewModel.connectionStateProvider = { .ready }
+    let channel = makeChannel()
+    viewModel.channels = [channel]
+    viewModel.recomputeSnapshot()
+    let stale = Conversation.channel(channel)
+
+    await viewModel.toggleMentionsOnly(stale)
+    #expect(viewModel.channels[0].notificationLevel == .mentionsOnly)
+
+    await viewModel.toggleMentionsOnly(stale)
+    #expect(viewModel.channels[0].notificationLevel == .all)
+  }
+
   /// A second tap keeps the row captured at first reveal, and still flips the live pin offline.
   @Test
   func `togglePinned with stale unpinned snapshot unpins the live channel while disconnected`() async throws {
@@ -545,5 +561,65 @@ struct ChatViewModelConversationTests {
     #expect(viewModel.errorBannerMessage == "Test banner")
     viewModel.errorBannerMessage = nil
     #expect(viewModel.errorBannerMessage == nil)
+  }
+
+  @Test
+  func `lastMessagePreview formats MeshSeq summaries, caches misses, and invalidates on update`() throws {
+    let viewModel = ChatViewModel()
+    let conversationID = UUID()
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Traveler".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    let makeMessage: (String) -> MessageDTO = { text in
+      MessageDTO(
+        id: UUID(),
+        radioID: UUID(),
+        contactID: conversationID,
+        channelIndex: nil,
+        text: text,
+        timestamp: 100,
+        createdAt: Date(timeIntervalSince1970: 100),
+        direction: .outgoing,
+        status: .sent,
+        textType: .plain,
+        ackCode: nil,
+        pathLength: 0,
+        snr: nil,
+        senderKeyPrefix: nil,
+        senderNodeName: nil,
+        isRead: true,
+        replyToID: nil,
+        roundTripTime: nil,
+        heardRepeats: 0,
+        retryAttempt: 0,
+        maxRetryAttempts: 0
+      )
+    }
+
+    viewModel.lastMessageCache[conversationID] = makeMessage(untitled)
+    #expect(viewModel.lastMessagePreview(id: conversationID) == L10n.Chats.Chats.Meshseq.sequence)
+    #expect(viewModel.meshSeqPreviewCache[conversationID]?.preview == L10n.Chats.Chats.Meshseq.sequence)
+
+    viewModel.lastMessageCache[conversationID] = makeMessage(titled)
+    #expect(viewModel.lastMessagePreview(id: conversationID) == "♪ Traveler")
+
+    viewModel.lastMessageCache[conversationID] = makeMessage("listen \(titled)")
+    #expect(viewModel.lastMessagePreview(id: conversationID) == "listen ♪ Traveler")
+
+    viewModel.lastMessageCache[conversationID] = makeMessage("sq1:invalid!")
+    #expect(viewModel.lastMessagePreview(id: conversationID) == "sq1:invalid!")
+    #expect(viewModel.meshSeqPreviewCache[conversationID]?.text == "sq1:invalid!")
+    #expect(viewModel.meshSeqPreviewCache[conversationID]?.preview == nil)
+    #expect(viewModel.lastMessagePreview(id: conversationID) == "sq1:invalid!")
+
+    viewModel.lastMessageCache[conversationID] = makeMessage("plain follow-up")
+    #expect(viewModel.lastMessagePreview(id: conversationID) == "plain follow-up")
   }
 }

@@ -260,6 +260,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "Esta funcionalidade está desativada no dispositivo.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "O pedido em segundo plano foi interrompido porque uma operação mais importante precisava do rádio.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "Comando não suportado pelo firmware do dispositivo.";
 
@@ -410,6 +413,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "Não foi possível partilhar o nó. O Advert do nó pode estar em falta ou desatualizado.";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "Remova da lista de observação antes de desativar o favorito.";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "Sem ligação ao dispositivo.";
 
@@ -427,6 +433,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "A mensagem excede o comprimento máximo permitido.";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "Esta imagem precisa de um rádio com firmware 1.15 ou posterior.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Sem ligação ao dispositivo.";
@@ -743,3 +752,4 @@
 "packetScope.sortMostRoutes" = "Mais rotas";
 "packetScope.hintObserver" = "Mostra as rotas deste observador no mapa";
 "packetScope.tapHintObserver" = "Toque num observador e depois numa rota para a traçar no mapa";
+

@@ -29,6 +29,10 @@ tmp/
 scripts/
 !/scripts/
 /scripts/*
+!/scripts/mcoimg/
+!/scripts/meshseq/
+/scripts/mcoimg/fixtures/v3-swift-encoded.json
+/scripts/mcoimg/fixtures/v4-swift-raster.json
 !/scripts/test-app-ci.py
 !/scripts/tests/
 /scripts/tests/*
@@ -58,7 +62,7 @@ playground.xcworkspace
 # Add this line if you want to avoid checking in source code from Swift Package Manager dependencies.
 # Packages/
 # Package.pins
-# Package.resolved
+Package.resolved
 # *.xcodeproj
 #
 # Xcode automatically generates this directory with a .xcworkspacedata file and xcuserdata
@@ -120,3 +124,5 @@ Secrets.xcconfig
 
 # The signal-mapper server is its own repository, checked out inside this tree.
 pocketmesh-survey-server/
+# Local
+radio-dev.env

@@ -1,3 +1,33 @@
+Beta Changes -- v1.9.0
+
+MeshCore One 1.8 and 1.9: Live Map, Watchlist, Message Search and Quick Replies
+
+What is different from the 1.7.1 build.
+
+Line of Sight coverage. Pick a point and Line of Sight shades where a radio there should reach. You can type antenna heights and find a repeater by name.
+
+Live Map. From MeshCore One 1.9: a new tool that draws mesh traffic on the map as your radio hears it. Traffic Map is still there.
+
+Watchlist. From MeshCore One 1.9: add nodes to see their battery and firmware version at the top of the Nodes tab. Repeater Watch is still there.
+
+Message search. From MeshCore One 1.8, replacing the search this app had: search every conversation from the Chats tab, or search inside one. In a chat, scroll up a little and tap the search pill. A match folded away as a duplicate is unfolded when you open it.
+
+Quick replies. From MeshCore One 1.9: ready-made replies and messages that can fill in details such as signal strength, path and grid square.
+
+Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it.
+
+Two radios, one node. MeshCore One 1.9 resets a channel's pin, notification level and region when a different channel appears in its slot. Changing radios would have triggered that, so here those settings wait until you have answered the copy question. GPS settings are kept for each radio separately.
+
+Reactions. Sent reactions keep the emoji first, as before. Reactions in the old meshcore-open format are no longer read and show as plain text.
+
+Background battery check. From MeshCore One 1.9: iOS may wake the app now and then to refresh battery readings.
+
+What to try. Change radios with pinned channels and check the pins, levels and regions. Search for an old message and open it. Open each map. Hold a message and try its route screens. React to a message, a picture and a tune. Tap a weather alert while the app is closed.
+
+Unchanged: everything in the 1.7.1 build below. New text is in all 12 languages.
+
+---
+
 Beta Changes -- v1.7.1
 
 MeshCore One 1.7, Forgetting One Radio of Several, and Sturdier Connections

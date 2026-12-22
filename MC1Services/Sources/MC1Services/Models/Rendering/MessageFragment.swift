@@ -9,6 +9,8 @@ import Foundation
 public enum MessageFragment: Sendable, Hashable {
   case text(MessageTextPayload)
   case inlineImage(InlineImage)
+  case mcoImage(MCOImageContent)
+  case meshSeq(MeshSeqContent)
   case linkPreview(LinkPreviewFragmentState)
   case mapPreview(MapPreviewFragmentState)
   case malwareWarning(URL)

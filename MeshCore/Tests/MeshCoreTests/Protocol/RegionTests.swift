@@ -39,6 +39,14 @@ struct FloodScopeRegionTests {
     #expect(key == Data(repeating: 0, count: 16))
     #expect(key.count == 16)
   }
+
+  @Test
+  func `setFloodScopeUnscoped emits sub-command 1 with no scope key`() {
+    let data = PacketBuilder.setFloodScopeUnscoped()
+
+    #expect(data == Data([CommandCode.setFloodScope.rawValue, 0x01]))
+    #expect(data == Data([0x36, 0x01]))
+  }
 }
 
 // MARK: - PacketBuilder.sendAnonReq
@@ -120,76 +128,30 @@ struct RegionsParserTests {
     return data
   }
 
-  @Test
-  func `parses comma-separated regions`() throws {
-    let result = try RegionsParser.parse(makeResponse("Europe,UK,France"))
+  @Test(arguments: [
+    ("Europe,UK,France", ["Europe", "UK", "France"]),
+    ("Europe", ["Europe"]),
+    ("", []),
+    ("Europe,UK\0\0", ["Europe", "UK"]),
+    ("*,Europe,UK", ["Europe", "UK"]),
+    ("*", []),
+    ("Europe, ,UK", ["Europe", "UK"]),
+    (" Europe , UK ", ["Europe", "UK"]),
+  ])
+  func `parses and normalizes region lists`(raw: String, expected: [String]) throws {
+    let result = try RegionsParser.parse(makeResponse(raw))
 
-    #expect(result == ["Europe", "UK", "France"])
+    #expect(result == expected)
   }
 
-  @Test
-  func `parses single region`() throws {
-    let result = try RegionsParser.parse(makeResponse("Europe"))
-
-    #expect(result == ["Europe"])
-  }
-
-  @Test
-  func `parses empty string to empty array`() throws {
-    let result = try RegionsParser.parse(makeResponse(""))
-
-    #expect(result == [])
-  }
-
-  @Test
-  func `strips null terminators`() throws {
-    let result = try RegionsParser.parse(makeResponse("Europe,UK\0\0"))
-
-    #expect(result == ["Europe", "UK"])
-  }
-
-  @Test
-  func `throws on response shorter than 4 bytes`() {
+  @Test(arguments: [
+    Data([0x01, 0x02]),
+    Data([0x00, 0x00, 0x00, 0x00, 0xFF, 0xFE]),
+  ])
+  func `throws on short or invalid UTF-8 response`(payload: Data) {
     #expect(throws: MeshCoreError.self) {
-      _ = try RegionsParser.parse(Data([0x01, 0x02]))
+      _ = try RegionsParser.parse(payload)
     }
-  }
-
-  @Test
-  func `throws on invalid UTF-8`() {
-    var data = Data(repeating: 0, count: 4) // timestamp
-    data.append(contentsOf: [0xFF, 0xFE]) // invalid UTF-8
-    #expect(throws: MeshCoreError.self) {
-      _ = try RegionsParser.parse(data)
-    }
-  }
-
-  @Test
-  func `filters out wildcard region`() throws {
-    let result = try RegionsParser.parse(makeResponse("*,Europe,UK"))
-
-    #expect(result == ["Europe", "UK"])
-  }
-
-  @Test
-  func `filters out wildcard-only response to empty array`() throws {
-    let result = try RegionsParser.parse(makeResponse("*"))
-
-    #expect(result == [])
-  }
-
-  @Test
-  func `filters out whitespace-only entries`() throws {
-    let result = try RegionsParser.parse(makeResponse("Europe, ,UK"))
-
-    #expect(result == ["Europe", "UK"])
-  }
-
-  @Test
-  func `trims whitespace around region names`() throws {
-    let result = try RegionsParser.parse(makeResponse(" Europe , UK "))
-
-    #expect(result == ["Europe", "UK"])
   }
 }
 
@@ -291,16 +253,13 @@ struct RequestRegionsIntegrationTests {
     firstCommand: String
   ) async throws {
     try await acknowledgeNextCommand(transport, sentCountBefore: 0, label: firstCommand)
-    try await waitUntil("region timeout should park on the test clock") {
-      await transport.sentData.count >= 2
-        && clock.sleeperCount == 1
-        && clock.nextSleepDuration == .seconds(regionOverallTimeout)
+    try await waitUntil("anon request should be written") {
+      await transport.sentData.count >= 2 && clock.sleeperCount == 1
     }
     await transport.simulateReceive(makeMessageSentPacket(expectedAck: ack, timeoutMs: 100))
-    try #require(
-      clock.sleeperCount == 1 && clock.nextSleepDuration == .seconds(regionOverallTimeout),
-      "region timeout should stay parked until the test clock advances"
-    )
+    try await waitUntil("region timeout should park on the test clock") {
+      clock.sleeperCount == 1 && clock.nextSleepDuration == .seconds(regionOverallTimeout)
+    }
     clock.advanceToNextSleep()
     try await acknowledgeNextCommand(transport, sentCountBefore: 2, label: "resetPath")
   }
@@ -327,7 +286,7 @@ struct RequestRegionsIntegrationTests {
     let transport = MockTransport()
     let session = MeshCoreSession(transport: transport)
     try await startSession(session, transport: transport)
-    let regions = Task { try await session.requestRegions(from: makeTestContact()) }
+    let regions = Task { try await session.requestRegions(from: makeTestContact(), priority: .interactive) }
     try await waitUntil { await transport.sentData.count == 1 }
     if !duringTemporaryWrite {
       await transport.simulateOK()
@@ -364,7 +323,7 @@ struct RequestRegionsIntegrationTests {
     let transport = MockTransport()
     let session = MeshCoreSession(transport: transport)
     try await startSession(session, transport: transport)
-    let regions = Task { try await session.requestRegions(from: makeTestContact()) }
+    let regions = Task { try await session.requestRegions(from: makeTestContact(), priority: .interactive) }
     try await acknowledgeNextCommand(transport, sentCountBefore: 0)
     try await waitUntil { await transport.sentData.count == 2 }
     regions.cancel()
@@ -387,7 +346,7 @@ struct RequestRegionsIntegrationTests {
     let expectedAck = Data([0x01, 0x02, 0x03, 0x04])
 
     let regionsTask = Task {
-      try await session.requestRegions(from: contact)
+      try await session.requestRegions(from: contact, priority: .interactive)
     }
 
     // Acknowledge updateContact (sets zero-hop for flood-routed contact)
@@ -419,7 +378,7 @@ struct RequestRegionsIntegrationTests {
     let expectedAck = Data([0xDE, 0xAD, 0xBE, 0xEF])
 
     let regionsTask = Task {
-      try await session.requestRegions(from: contact)
+      try await session.requestRegions(from: contact, priority: .interactive)
     }
     try await finishTimedOutRegionRequest(
       transport: transport, clock: clock, ack: expectedAck, firstCommand: "updateContact"
@@ -444,7 +403,7 @@ struct RequestRegionsIntegrationTests {
     let contact = makeTestContact()
 
     let regionsTask = Task {
-      try await session.requestRegions(from: contact)
+      try await session.requestRegions(from: contact, priority: .interactive)
     }
 
     // Acknowledge updateContact for flood-routed contact
@@ -480,7 +439,7 @@ struct RequestRegionsIntegrationTests {
     let contact = makeTestContact(outPathLength: 0xFF, outPath: Data())
 
     let regionsTask = Task {
-      try await session.requestRegions(from: contact)
+      try await session.requestRegions(from: contact, priority: .interactive)
     }
     try await finishTimedOutRegionRequest(
       transport: transport,
@@ -527,7 +486,7 @@ struct RequestRegionsIntegrationTests {
       latitude: 0, longitude: 0, lastModified: Date()
     )
 
-    let regionsTask = Task { try await session.requestRegions(from: contact) }
+    let regionsTask = Task { try await session.requestRegions(from: contact, priority: .interactive) }
     try await finishTimedOutRegionRequest(
       transport: transport,
       clock: clock,

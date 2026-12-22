@@ -21,7 +21,8 @@ let package = Package(
     ],
     dependencies: [
         // HMAC request signing shared by client and server (works on Linux too).
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")
+        // The range reaches 5.x because MeshCore pins 5.0.0; the survey server still takes 3.x.
+        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0")
     ],
     targets: [
         .target(

@@ -71,24 +71,15 @@ public actor ReactionService {
   public func indexMessage(
     id: UUID,
     channelIndex: UInt8,
-    senderName: String,
-    text: String,
-    timestamp: UInt32
+    target: ChannelReactionTarget
   ) async -> [PendingReaction] {
-    await messageCache.index(
-      messageID: id,
-      channelIndex: channelIndex,
-      senderName: senderName,
-      text: text,
-      timestamp: timestamp
-    )
+    await messageCache.index(messageID: id, channelIndex: channelIndex, target: target)
 
     // Check pending queue for matching reactions
-    let hash = ReactionParser.generateMessageHash(text: text, timestamp: timestamp)
     let key = PendingReactionKey(
       channelIndex: channelIndex,
-      targetSender: senderName,
-      messageHash: hash
+      targetSender: target.senderName,
+      messageHash: target.messageHash
     )
 
     guard let matched = pendingReactions.removeValue(forKey: key) else {
@@ -112,12 +103,17 @@ public actor ReactionService {
     targetTimestamp: UInt32,
     localNodeName _: String = ""
   ) -> String {
-    ReactionParser.buildTapbackChannelReactionText(
+    buildReactionText(
       emoji: emoji,
-      targetSender: targetSender,
-      targetText: targetText,
-      targetTimestamp: targetTimestamp
+      target: ChannelReactionTarget(senderName: targetSender, text: targetText, timestamp: targetTimestamp)
     )
+  }
+
+  /// Channel reaction wire text that names `target`, emoji-first. The send queue calls this one
+  /// for text, picture and tune targets alike. Upstream writes mention-first here, which stock
+  /// 1.3.0 to 1.4.0 show as chat.
+  public nonisolated func buildReactionText(emoji: String, target: ChannelReactionTarget) -> String {
+    ReactionParser.buildTapbackChannelReactionText(emoji: emoji, target: target)
   }
 
   /// Builds DM reaction wire text (no sender — two-party is unambiguous): `{emoji}\n{hash}`.

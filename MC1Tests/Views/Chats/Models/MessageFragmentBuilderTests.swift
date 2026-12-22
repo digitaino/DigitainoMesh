@@ -122,6 +122,20 @@ struct MessageFragmentBuilderTests {
     #expect(summary == "👍:1")
   }
 
+  @Test
+  func `channel MCOimg keeps a stored reaction summary`() {
+    let message = makeMessage(text: "im4:pixel", reactionSummary: "👍:1", channelIndex: 0, contactID: nil)
+    let item = MessageFragmentBuilder.makeItem(for: message, inputs: makeInputs(messageID: message.id), envInputs: makeEnvInputs())
+    #expect(item.content.map(Self.kind(of:)) == [.mcoImage, .reactionSummary])
+  }
+
+  @Test
+  func `direct MCOimg keeps a stored reaction summary`() {
+    let message = makeMessage(text: "im4:pixel", reactionSummary: "👍:1")
+    let item = MessageFragmentBuilder.makeItem(for: message, inputs: makeInputs(messageID: message.id), envInputs: makeEnvInputs())
+    #expect(item.content.map(Self.kind(of:)) == [.mcoImage, .reactionSummary])
+  }
+
   /// Adding a reaction must flip `MessageItem.hashValue` so the diffable
   /// data source reloads the cell. Without this, an in-progress reaction
   /// add would not visibly update until another property (status, etc.)
@@ -484,6 +498,19 @@ struct MessageFragmentBuilderTests {
     #expect(item.footer.sendTimeWasCorrected == true)
   }
 
+  @Test
+  func `footer does not flag correction on an incoming datagram MCOimg`() {
+    var message = makeIncomingMessage(
+      timestamp: 1_700_000_000, senderTimestamp: 0, timestampCorrected: true
+    )
+    message.channelIndex = 0
+    message.text = "im4:pixel"
+    let item = MessageFragmentBuilder.makeItem(
+      for: message, inputs: makeInputs(messageID: message.id), envInputs: makeEnvInputs()
+    )
+    #expect(item.footer.sendTimeWasCorrected == false)
+  }
+
   // MARK: - Hash propagation regression
 
   @Test
@@ -659,6 +686,8 @@ struct MessageFragmentBuilderTests {
     direction: MessageDirection = .outgoing,
     status: MessageStatus = .sent,
     reactionSummary: String? = nil,
+    channelIndex: UInt8? = nil,
+    contactID: UUID? = Self.contactID,
     linkPreviewURL: String? = nil,
     linkPreviewTitle: String? = nil,
     heardRepeats: Int = 0,
@@ -670,8 +699,8 @@ struct MessageFragmentBuilderTests {
     MessageDTO(
       id: id,
       radioID: Self.radioID,
-      contactID: Self.contactID,
-      channelIndex: nil,
+      contactID: contactID,
+      channelIndex: channelIndex,
       text: text,
       timestamp: UInt32(Self.referenceDate.timeIntervalSince1970),
       createdAt: Self.referenceDate,
@@ -741,7 +770,8 @@ struct MessageFragmentBuilderTests {
     mapBasemapIsDark: Bool = false,
     showMapPreviews: Bool = true,
     isOffline: Bool = false,
-    currentUserName: String = "Me"
+    currentUserName: String = "Me",
+    translationOffersEnabled: Bool = true
   ) -> EnvInputs {
     EnvInputs(
       autoPlayGIFs: autoPlayGIFs,
@@ -759,7 +789,8 @@ struct MessageFragmentBuilderTests {
       currentUserName: currentUserName,
       themeID: "default",
       contentSizeCategory: EnvInputs.defaultContentSizeCategory,
-      preferredLanguageCode: EnvInputs.defaultPreferredLanguageCode
+      preferredLanguageCode: EnvInputs.defaultPreferredLanguageCode,
+      translationOffersEnabled: translationOffersEnabled
     )
   }
 
@@ -801,6 +832,86 @@ struct MessageFragmentBuilderTests {
     let inputs = MessageFragmentBuilderFixtures.makeInputs(for: message)
     let item = MessageFragmentBuilder.makeItem(for: message, inputs: inputs, envInputs: makeEnvInputs())
     #expect(!item.content.contains { if case .mapPreview = $0 { true } else { false } })
+  }
+
+  @Test
+  func `mixed-prose single and multi MeshSeq emit prose text and stacked sequence fragments without Base91 in text`() async {
+    let song = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let single = MessageFragmentBuilderFixtures.makeMessage(text: "listen \(song) now")
+    let singleItem = MessageFragmentBuilder.makeItem(
+      for: single,
+      inputs: MessageFragmentBuilderFixtures.makeInputs(for: single),
+      envInputs: makeEnvInputs()
+    )
+    #expect(singleItem.content.map(Self.kind(of:)) == [.text, .meshSeq])
+    if case let .text(payload) = singleItem.content[0] {
+      #expect(payload.raw == "listen now")
+      #expect(!payload.raw.contains("sq1:"))
+    }
+
+    let double = MessageFragmentBuilderFixtures.makeMessage(text: "first \(song) then \(song)!")
+    let doubleItem = MessageFragmentBuilder.makeItem(
+      for: double,
+      inputs: MessageFragmentBuilderFixtures.makeInputs(for: double),
+      envInputs: makeEnvInputs()
+    )
+    #expect(doubleItem.content.map(Self.kind(of:)) == [.text, .meshSeq, .meshSeq])
+
+    // precomputeOffMain must cache stripped prose formatting rather than raw Base91.
+    let bakeState = ChatMessageBakeState()
+    await bakeState.precomputeOffMain(for: [single], envInputs: makeEnvInputs(), priority: .userInitiated)
+    let buildInputs = bakeState.makeBuildInputs(
+      for: single,
+      previous: nil,
+      next: nil,
+      envInputs: makeEnvInputs(),
+      senderTables: .empty
+    )
+    let rendered = String((buildInputs.formattedText ?? AttributedString()).characters)
+    #expect(rendered == "listen now")
+    #expect(!rendered.contains("sq1:"))
+  }
+
+  @Test
+  func `precomputeOffMain skips incoming pure sequences and strips sq1: before language detection`() async {
+    let song = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let makeIncoming: (String) -> MessageDTO = { text in
+      MessageDTO(
+        id: UUID(),
+        radioID: Self.radioID,
+        contactID: Self.contactID,
+        channelIndex: nil,
+        text: text,
+        timestamp: 1000,
+        createdAt: Self.referenceDate,
+        direction: .incoming,
+        status: .delivered,
+        textType: .plain,
+        ackCode: nil,
+        pathLength: 0,
+        snr: nil,
+        senderKeyPrefix: nil,
+        senderNodeName: nil,
+        isRead: true,
+        replyToID: nil,
+        roundTripTime: nil,
+        heardRepeats: 0,
+        retryAttempt: 0,
+        maxRetryAttempts: 0
+      )
+    }
+    let incomingPure = makeIncoming(song)
+    let incomingMixed = makeIncoming("Guten Morgen, wie geht es dir heute? \(song)")
+
+    let bakeState = ChatMessageBakeState()
+    await bakeState.precomputeOffMain(
+      for: [incomingPure, incomingMixed],
+      envInputs: makeEnvInputs(translationOffersEnabled: true),
+      priority: .userInitiated
+    )
+
+    #expect(bakeState.detectedLanguages[incomingPure.id] == nil)
+    #expect(bakeState.detectedLanguages[incomingMixed.id] == .identified(languageCode: "de"))
   }
 
   private func makeInputs(
@@ -853,13 +964,15 @@ struct MessageFragmentBuilderTests {
   }
 
   private enum FragmentKind: Equatable {
-    case text, inlineImage, linkPreview, mapPreview, malwareWarning, reactionSummary, sharedRoute
+    case text, inlineImage, mcoImage, meshSeq, linkPreview, mapPreview, malwareWarning, reactionSummary, sharedRoute
   }
 
   private static func kind(of fragment: MessageFragment) -> FragmentKind {
     switch fragment {
     case .text: .text
     case .inlineImage: .inlineImage
+    case .mcoImage: .mcoImage
+    case .meshSeq: .meshSeq
     case .linkPreview: .linkPreview
     case .mapPreview: .mapPreview
     case .malwareWarning: .malwareWarning

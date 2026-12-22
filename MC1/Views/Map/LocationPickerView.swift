@@ -109,6 +109,11 @@ struct LocationPickerView: View {
       .onAppear {
         loadCurrentLocation()
       }
+      .onChange(of: appState.locationService.isAuthorized) { _, authorized in
+        if authorized, cameraRegion == nil {
+          loadCurrentLocation()
+        }
+      }
       .onChange(of: appState.locationService.currentLocation) { _, newLocation in
         // Only react if we haven't set a camera region yet (no saved location case)
         guard let newLocation,
@@ -242,7 +247,7 @@ extension LocationPickerView {
     let initialCoord = device.map {
       CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
     }
-    let devicePreferenceStore = DevicePreferenceStore()
+    let devicePreferenceStore = DevicePreferenceStore(userDefaults: appState.defaults)
 
     return LocationPickerView(initialCoordinate: initialCoord) { coordinate in
       guard let settingsService = appState.services?.settingsService else {

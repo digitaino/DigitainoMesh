@@ -1,4 +1,5 @@
 import Foundation
+import MeshCore
 import os
 import SwiftData
 
@@ -124,10 +125,7 @@ public extension PersistenceStore {
     floorLimit: Int
   ) throws -> (messages: [MessageDTO], hasMore: Bool) {
     let targetContactID: UUID? = contactID
-    let limit = try windowLimit(
-      floorLimit: floorLimit,
-      anchorSortDate: anchorSortDate
-    ) { anchor in
+    let limit = try windowLimit(floorLimit: floorLimit, anchorSortDate: anchorSortDate) { anchor in
       #Predicate<Message> { message in
         message.contactID == targetContactID && message.sortDate >= anchor
       }
@@ -147,10 +145,7 @@ public extension PersistenceStore {
   ) throws -> (messages: [MessageDTO], hasMore: Bool) {
     let targetRadioID = radioID
     let targetChannelIndex: UInt8? = channelIndex
-    let limit = try windowLimit(
-      floorLimit: floorLimit,
-      anchorSortDate: anchorSortDate
-    ) { anchor in
+    let limit = try windowLimit(floorLimit: floorLimit, anchorSortDate: anchorSortDate) { anchor in
       #Predicate<Message> { message in
         message.radioID == targetRadioID
           && message.channelIndex == targetChannelIndex
@@ -198,129 +193,85 @@ public extension PersistenceStore {
     return (MessageDTO.reorderSameSenderClusters(dtos), hasMore)
   }
 
-  /// Finds a channel message matching a parsed reaction within a timestamp window.
+  /// Finds the newest channel message matching a parsed reaction within `limit` candidates.
   func findChannelMessageForReaction(
     radioID: UUID,
     channelIndex: UInt8,
     parsedReaction: ParsedReaction,
     localNodeName: String?,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) throws -> MessageDTO? {
     let logger = Logger(subsystem: "com.mc1", category: "PersistenceStore")
-    logger.debug("[REACTION-MATCH] Looking for message: targetSender=\(parsedReaction.targetSender), hash=\(parsedReaction.messageHash), localNodeName=\(localNodeName ?? "nil"), window=\(timestampWindow.lowerBound)...\(timestampWindow.upperBound)")
+    logger.debug("[REACTION-MATCH] Looking for message: targetSender=\(parsedReaction.targetSender), hash=\(parsedReaction.messageHash), localNodeName=\(localNodeName ?? "nil")")
+    let wanted = ChannelReactionTarget(senderName: parsedReaction.targetSender, messageHash: parsedReaction.messageHash)
+    let isWanted = { (candidate: MessageDTO) in candidate.channelReactionTarget(localNodeName: localNodeName) == wanted }
 
     let candidates = try fetchChannelMessageCandidates(
       radioID: radioID,
       channelIndex: channelIndex,
-      timestampWindow: timestampWindow,
       limit: limit
     )
-    logger.debug("[REACTION-MATCH] Found \(candidates.count) candidates in window")
-    guard !candidates.isEmpty else { return nil }
-
-    for candidate in candidates {
-      let direction = candidate.direction == .outgoing ? "outgoing" : "incoming"
-      let candidateHash = ReactionParser.generateMessageHash(text: candidate.text, timestamp: candidate.reactionTimestamp)
-      logger.debug("[REACTION-MATCH] Candidate: direction=\(direction), senderNodeName=\(candidate.senderNodeName ?? "nil"), hash=\(candidateHash), text=\(candidate.text.prefix(30))")
-
-      if candidate.direction == .outgoing {
-        guard let localNodeName, parsedReaction.targetSender == localNodeName else {
-          logger.debug("[REACTION-MATCH] Skip outgoing: localNodeName=\(localNodeName ?? "nil"), targetSender=\(parsedReaction.targetSender)")
-          continue
-        }
-      } else {
-        guard candidate.senderNodeName == parsedReaction.targetSender else {
-          logger.debug("[REACTION-MATCH] Skip incoming: senderNodeName=\(candidate.senderNodeName ?? "nil") != targetSender=\(parsedReaction.targetSender)")
-          continue
-        }
-      }
-
-      guard candidateHash == parsedReaction.messageHash else {
-        logger.debug("[REACTION-MATCH] Hash mismatch: \(candidateHash) != \(parsedReaction.messageHash)")
-        continue
-      }
-
+    logger.debug("[REACTION-MATCH] Found \(candidates.count) candidates")
+    if let match = candidates.first(where: isWanted) {
       logger.debug("[REACTION-MATCH] Found match!")
-      return candidate
+      return match
     }
 
     logger.debug("[REACTION-MATCH] No match found")
     return nil
   }
 
-  /// Fetches channel message candidates within a timestamp window for meshcore-open reaction matching.
-  ///
-  /// Returns raw candidates without hash matching — the caller performs Dart hash comparison.
+  /// Fetches newest channel message candidates for reaction matching without link-preview blobs.
   func fetchChannelMessageCandidates(
     radioID: UUID,
     channelIndex: UInt8,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) throws -> [MessageDTO] {
     let targetRadioID = radioID
     let targetChannelIndex: UInt8? = channelIndex
-    let start = timestampWindow.lowerBound
-    let end = timestampWindow.upperBound
 
     let predicate = #Predicate<Message> { message in
       message.radioID == targetRadioID &&
-        message.channelIndex == targetChannelIndex &&
-        message.timestamp >= start &&
-        message.timestamp <= end
+        message.channelIndex == targetChannelIndex
     }
 
     var descriptor = FetchDescriptor(
       predicate: predicate,
-      sortBy: [
-        SortDescriptor(\Message.createdAt, order: .reverse),
-        SortDescriptor(\Message.timestamp, order: .reverse)
-      ]
+      sortBy: [SortDescriptor(\Message.createdAt, order: .reverse)]
     )
     descriptor.fetchLimit = limit
 
-    return try modelContext.fetch(descriptor).map { MessageDTO(from: $0) }
+    return try modelContext.fetch(descriptor).map { MessageDTO(from: $0, includeLinkPreviewBlobs: false) }
   }
 
-  /// Fetches DM message candidates within a timestamp window for meshcore-open reaction matching.
-  ///
-  /// Returns raw candidates without hash matching — the caller performs Dart hash comparison.
+  /// Fetches newest DM message candidates for reaction matching without link-preview blobs.
   func fetchDMMessageCandidates(
     radioID: UUID,
     contactID: UUID,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) throws -> [MessageDTO] {
     let targetRadioID = radioID
     let targetContactID: UUID? = contactID
-    let start = timestampWindow.lowerBound
-    let end = timestampWindow.upperBound
 
     let predicate = #Predicate<Message> { message in
       message.radioID == targetRadioID &&
-        message.contactID == targetContactID &&
-        message.timestamp >= start &&
-        message.timestamp <= end
+        message.contactID == targetContactID
     }
 
     var descriptor = FetchDescriptor(
       predicate: predicate,
-      sortBy: [
-        SortDescriptor(\Message.createdAt, order: .reverse),
-        SortDescriptor(\Message.timestamp, order: .reverse)
-      ]
+      sortBy: [SortDescriptor(\Message.createdAt, order: .reverse)]
     )
     descriptor.fetchLimit = limit
 
-    return try modelContext.fetch(descriptor).map { MessageDTO(from: $0) }
+    return try modelContext.fetch(descriptor).map { MessageDTO(from: $0, includeLinkPreviewBlobs: false) }
   }
 
-  /// Finds a DM message matching a reaction by hash within a timestamp window.
+  /// Finds a DM message matching a reaction by hash.
   func findDMMessageForReaction(
     radioID: UUID,
     contactID: UUID,
     messageHash: String,
-    timestampWindow: ClosedRange<UInt32>,
     limit: Int
   ) throws -> MessageDTO? {
     let logger = Logger(subsystem: "com.mc1", category: "PersistenceStore")
@@ -329,7 +280,6 @@ public extension PersistenceStore {
     let candidates = try fetchDMMessageCandidates(
       radioID: radioID,
       contactID: contactID,
-      timestampWindow: timestampWindow,
       limit: limit
     )
     logger.debug("[DM-REACTION-MATCH] Found \(candidates.count) candidates")
@@ -409,7 +359,7 @@ public extension PersistenceStore {
 
   /// Update message status
   func updateMessageStatus(id: UUID, status: MessageStatus) throws {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetID = id
     let predicate = #Predicate<Message> { message in
       message.id == targetID
@@ -475,7 +425,7 @@ public extension PersistenceStore {
   /// row, so it can never resurrect a row the expiry checker already failed or
   /// downgrade a delivered row. Returns `true` when the row moved to `.sent`.
   func clearRetryingToSent(id: UUID) throws -> Bool {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetID = id
     let predicate = #Predicate<Message> { message in
       message.id == targetID
@@ -525,6 +475,19 @@ public extension PersistenceStore {
       message.status = status
       message.retryAttempt = retryAttempt
       message.maxRetryAttempts = maxRetryAttempts
+      try modelContext.save()
+    }
+  }
+
+  func updateMessageText(id: UUID, text: String) async throws {
+    let targetID = id
+    let predicate = #Predicate<Message> { message in
+      message.id == targetID
+    }
+    var descriptor = FetchDescriptor(predicate: predicate)
+    descriptor.fetchLimit = 1
+    if let message = try modelContext.fetch(descriptor).first {
+      message.text = text
       try modelContext.save()
     }
   }
@@ -658,7 +621,7 @@ public extension PersistenceStore {
   }
 
   func prepareChannelMessageResend(id: UUID, timestamp: UInt32) throws {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     guard let message = try fetchMessageModel(id: id) else {
       throw PersistenceStoreError.messageNotFound
     }
@@ -830,6 +793,141 @@ public extension PersistenceStore {
 
   // MARK: - Heard Repeats
 
+  /// Fetches outgoing channel messages in `timestamp` window and incoming channel messages in
+  /// `createdAt` window so skewed sender clocks still correlate against local RX receive times.
+  func fetchChannelMessagesForDatagramCorrelation(
+    radioID: UUID,
+    channelIndex: UInt8,
+    around date: Date
+  ) async throws -> [MessageDTO] {
+    let targetRadioID = radioID
+    let targetChannelIndex: UInt8? = channelIndex
+    let outgoingRaw = MessageDirection.outgoing.rawValue
+    let timestampRange = ChannelAppDataEnvelope.datagramMatchWindow(around: date)
+    let lowerTimestamp = timestampRange.lowerBound
+    let upperTimestamp = timestampRange.upperBound
+    let outgoingPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == outgoingRaw &&
+        message.timestamp >= lowerTimestamp &&
+        message.timestamp <= upperTimestamp
+    }
+
+    let incomingRaw = MessageDirection.incoming.rawValue
+    let receiveRange = ChannelAppDataEnvelope.datagramReceiveWindow(around: date)
+    let lowerDate = receiveRange.lowerBound
+    let upperDate = receiveRange.upperBound
+    let incomingPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == incomingRaw &&
+        message.createdAt >= lowerDate &&
+        message.createdAt <= upperDate
+    }
+
+    var seenIDs: Set<UUID> = []
+    var results: [MessageDTO] = []
+    for model in try modelContext.fetch(FetchDescriptor(predicate: outgoingPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    for model in try modelContext.fetch(FetchDescriptor(predicate: incomingPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    return results
+  }
+
+  /// Fetches incoming clockless datagrams (`senderTimestamp == 0`) and timed incoming MeshSeq
+  /// datagrams indexed by `deduplicationKey` prefix without scanning non-datagram text rows.
+  func fetchIncomingDatagramMessages(radioID: UUID, channelIndex: UInt8) throws -> [MessageDTO] {
+    let targetRadioID = radioID
+    let targetChannelIndex: UInt8? = channelIndex
+    let incomingRaw = MessageDirection.incoming.rawValue
+    let zeroTimestamp: UInt32? = 0
+    let zeroPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == incomingRaw &&
+        message.senderTimestamp == zeroTimestamp
+    }
+    let meshSeqKeyPrefix = "\(DeduplicationKey.channelPrefix)\(channelIndex)-\(DeduplicationKey.channelMeshSeqMarker)-"
+    let seqPredicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID &&
+        message.channelIndex == targetChannelIndex &&
+        message.directionRawValue == incomingRaw &&
+        (message.deduplicationKey?.starts(with: meshSeqKeyPrefix) ?? false)
+    }
+
+    var seenIDs: Set<UUID> = []
+    var results: [MessageDTO] = []
+    for model in try modelContext.fetch(FetchDescriptor(predicate: zeroPredicate)) {
+      if seenIDs.insert(model.id).inserted {
+        results.append(MessageDTO(from: model, includeLinkPreviewBlobs: false))
+      }
+    }
+    for model in try modelContext.fetch(FetchDescriptor(predicate: seqPredicate)) {
+      guard seenIDs.insert(model.id).inserted else { continue }
+      let dto = MessageDTO(from: model, includeLinkPreviewBlobs: false)
+      if dto.isDatagramMeshSeq {
+        results.append(dto)
+      }
+    }
+    return results
+  }
+
+  func updateMessageRegion(
+    id: UUID,
+    regionScope: String?,
+    regionScopeMatches: [String]
+  ) async throws {
+    guard let message = try fetchMessageModel(id: id) else { return }
+    message.applyReprocessedFloodRegion(
+      regionScope: regionScope,
+      regionScopeMatches: regionScopeMatches
+    )
+    try modelContext.save()
+  }
+
+  func fetchRecentSentChannelMessageKeys(radioID: UUID, limit: Int) async throws -> [SentChannelMessageKey]? {
+    let targetRadioID = radioID
+    let outgoingDirection = MessageDirection.outgoing.rawValue
+    let predicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID
+        && message.channelIndex != nil
+        && message.directionRawValue == outgoingDirection
+    }
+    var descriptor = FetchDescriptor(
+      predicate: predicate,
+      sortBy: [SortDescriptor(\Message.createdAt, order: .reverse)]
+    )
+    descriptor.fetchLimit = limit
+    let messages = try modelContext.fetch(descriptor)
+    return messages.compactMap { message in
+      message.channelIndex.map { SentChannelMessageKey(channelIndex: $0, timestamp: message.timestamp) }
+    }
+  }
+
+  func fetchRecentIncomingChannelDeduplicationKeys(radioID: UUID, limit: Int) async throws -> [String]? {
+    let targetRadioID = radioID
+    let incomingDirection = MessageDirection.incoming.rawValue
+    let predicate = #Predicate<Message> { message in
+      message.radioID == targetRadioID
+        && message.channelIndex != nil
+        && message.directionRawValue == incomingDirection
+        && message.deduplicationKey != nil
+    }
+    var descriptor = FetchDescriptor(
+      predicate: predicate,
+      sortBy: [SortDescriptor(\Message.createdAt, order: .reverse)]
+    )
+    descriptor.fetchLimit = limit
+    return try modelContext.fetch(descriptor).compactMap(\.deduplicationKey)
+  }
+
   /// Finds the outgoing channel message a heard repeat echoes back. The sender
   /// embeds a timestamp the channel payload authenticates and every mesh hop
   /// forwards byte-identical, so exact channel, timestamp, and text on the sending
@@ -994,16 +1092,34 @@ public extension PersistenceStore {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext? = nil
   ) throws -> IncomingPathAdmission {
     guard let message = try fetchMessageModel(id: messageID) else { return .missingParent }
     if message.pathNodes == nil {
       message.pathNodes = pathNodes
       message.pathLength = pathLength
+      if message.rssi == nil {
+        message.rssi = rssi
+      }
+      if let canonicalContext {
+        if message.routeType == nil, let routeType = canonicalContext.routeType {
+          message.routeType = routeType
+        }
+        if message.regionScope == nil, message.regionScopeMatches.isEmpty,
+           canonicalContext.regionScope != nil || !canonicalContext.regionScopeMatches.isEmpty {
+          message.regionScope = canonicalContext.regionScope
+          message.regionScopeMatches = canonicalContext.regionScopeMatches
+        }
+      }
       try modelContext.save()
       return .adoptedCanonical
     }
     if message.pathNodes == pathNodes {
+      if message.rssi == nil, let rssi {
+        message.rssi = rssi
+        try modelContext.save()
+      }
       return .unchanged
     }
     if let rxLogEntryID, try messageRepeatExists(rxLogEntryID: rxLogEntryID) {
@@ -1100,7 +1216,7 @@ public extension PersistenceStore {
   // MARK: - Reactions
 
   func admitReaction(_ dto: ReactionDTO) throws -> ReactionAdmission? {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     do {
       guard let admission = try admitReactionWithoutSaving(dto) else { return nil }
       try modelContext.save()

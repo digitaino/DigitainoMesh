@@ -121,7 +121,7 @@ struct MessagePathDetailView: View {
       GeometryReader { proxy in
         MessagePathMapCanvas(
           locatedNodes: locatedNodes,
-          cameraBottomSheetFraction: panelHeight / max(proxy.size.height, 1)
+          cameraBottomPadding: panelHeight + proxy.safeAreaInsets.bottom
         )
         .safeAreaInset(edge: .top, spacing: 0) {
           if arrivals.count > 1 {
@@ -233,11 +233,13 @@ struct MessagePathDetailView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         MessagePathContent(
-          message: message,
+          sender: MessagePathSender(message: message),
           arrival: selectedArrival,
           viewModel: pathViewModel,
           receiverName: appState.connectedDevice?.nodeName ?? L10n.Chats.Chats.Path.Receiver.you,
-          userLocation: hopReferenceLocation
+          userLocation: hopReferenceLocation,
+          // The header row above carries the raw path and its copy button.
+          showsCopyBar: false
         )
       }
       .padding(.horizontal, 16)
@@ -255,9 +257,8 @@ struct MessagePathDetailView: View {
       pathNodes: message.pathNodes ?? Data(),
       pathLength: message.pathLength,
       snr: message.snr,
-      rssi: nil,
-      receivedAt: message.createdAt,
-      isFirst: true
+      rssi: message.rssi,
+      receivedAt: message.createdAt
     )
   }
 

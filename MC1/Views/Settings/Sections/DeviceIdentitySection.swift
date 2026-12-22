@@ -5,8 +5,9 @@ import SwiftUI
 struct DeviceIdentitySection: View {
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
-  @Binding var showingImportKeySheet: Bool
-  @Binding var showingRegenerateSheet: Bool
+  let isConfigImportApplying: Bool
+  let onImportKey: () -> Void
+  let onRegenerateIdentity: () -> Void
 
   /// Whether this iPhone keeps node keys, so a new radio can be set up as the node
   /// (`IdentityKeyVault`, docs/RADIO_SWAP.md R5). Off forgets every saved key and stops
@@ -17,18 +18,20 @@ struct DeviceIdentitySection: View {
   var body: some View {
     Section {
       Button {
-        showingImportKeySheet = true
+        onImportKey()
       } label: {
         Label(L10n.Settings.ImportKey.title, systemImage: "square.and.arrow.down")
       }
       .radioDisabled(for: appState.connectionState)
+      .disabled(isConfigImportApplying)
 
       Button {
-        showingRegenerateSheet = true
+        onRegenerateIdentity()
       } label: {
         Label(L10n.Settings.RegenerateIdentity.title, systemImage: "arrow.triangle.2.circlepath")
       }
       .radioDisabled(for: appState.connectionState)
+      .disabled(isConfigImportApplying)
 
       Toggle(L10n.Settings.NodeKeys.keep, isOn: $keepNodeKeys)
         .onChange(of: keepNodeKeys) { _, keep in

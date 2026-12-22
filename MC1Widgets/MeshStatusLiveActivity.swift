@@ -43,7 +43,8 @@ struct MeshStatusLiveActivity: Widget {
         if #available(iOS 27, *) {
           AdaptiveConnectionMark(
             systemName: context.state.antennaIconName,
-            isConnected: context.state.isConnected
+            isConnected: context.state.isConnected,
+            unreadCount: context.state.unreadCount
           )
         } else {
           ConnectionMark(
@@ -54,7 +55,9 @@ struct MeshStatusLiveActivity: Widget {
       } compactTrailing: {
         if context.state.isConnected {
           if #available(iOS 27, *) {
-            AdaptiveCompactRate(rate: rate)
+            AdaptiveCompactMetric(rate: rate, unreadCount: context.state.unreadCount)
+          } else if context.state.showsUnread {
+            CompactUnreadCount(count: context.state.unreadCount, presentation: .compact)
           } else {
             CompactLabeledRate(rate: rate)
           }
@@ -62,7 +65,9 @@ struct MeshStatusLiveActivity: Widget {
           Text("—")
         }
       } minimal: {
-        if context.state.isConnected {
+        if context.state.showsUnread {
+          CompactUnreadCount(count: context.state.unreadCount, presentation: .minimal)
+        } else if context.state.isConnected {
           CompactDigitRate(rate: rate)
         } else {
           ConnectionMark(
@@ -79,7 +84,7 @@ struct MeshStatusLiveActivity: Widget {
 /// Battery under the radio name, and the packet rate once unread takes the top row.
 private struct ExpandedDetailRow: View {
   let context: ActivityViewContext<MeshStatusAttributes>
-  let rate: Int
+  let rate: Int?
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: LiveActivityLayout.identitySpacing) {
@@ -141,48 +146,68 @@ private struct AdaptiveConnectionMark: View {
   @Environment(\.isDynamicIslandLimitedInWidth) private var isDynamicIslandLimitedInWidth
   let systemName: String
   let isConnected: Bool
+  let unreadCount: Int
 
   var body: some View {
-    ConnectionMark(
-      systemName: systemName,
-      isConnected: isConnected,
-      limitedWidth: isDynamicIslandLimitedInWidth
-    )
+    if isDynamicIslandLimitedInWidth, isConnected, unreadCount > 0 {
+      // Keep the trailing circle free for all three digits.
+      Image(systemName: "envelope.badge")
+        .resizable()
+        .scaledToFit()
+        .frame(
+          width: CompactIslandMetrics.limitedSymbolWidth,
+          height: CompactIslandMetrics.limitedSymbolHeight
+        )
+        .foregroundStyle(.green)
+        .accessibilityHidden(true)
+    } else {
+      ConnectionMark(
+        systemName: systemName,
+        isConnected: isConnected,
+        limitedWidth: isDynamicIslandLimitedInWidth
+      )
+    }
   }
 }
 
 private struct CompactLabeledRate: View {
-  let rate: Int
+  let rate: Int?
 
   var body: some View {
-    Text("↓\(rate)/m")
+    Text(rate.map { "↓\($0)/m" } ?? "—")
       .monospacedDigit()
       .liveActivityInPlaceUpdate(rate: rate)
-      .accessibilityLabel(Text("\(rate) packets per minute"))
+      .accessibilityLabel(rate.map { Text("\($0) packets per minute") } ?? Text("Packet rate paused while locked"))
   }
 }
 
 private struct CompactDigitRate: View {
-  let rate: Int
+  let rate: Int?
 
   var body: some View {
-    Text("\(rate)")
+    Text(rate.map(String.init) ?? "—")
       .font(.system(size: CompactIslandMetrics.limitedRatePointSize, weight: .semibold))
       .monospacedDigit()
       .lineLimit(1)
       .minimumScaleFactor(CompactIslandMetrics.limitedRateMinimumScale)
       .liveActivityInPlaceUpdate(rate: rate)
-      .accessibilityLabel(Text("\(rate) packets per minute"))
+      .accessibilityLabel(rate.map { Text("\($0) packets per minute") } ?? Text("Packet rate paused while locked"))
   }
 }
 
 @available(iOS 27, *)
-private struct AdaptiveCompactRate: View {
+private struct AdaptiveCompactMetric: View {
   @Environment(\.isDynamicIslandLimitedInWidth) private var isDynamicIslandLimitedInWidth
-  let rate: Int
+  let rate: Int?
+  let unreadCount: Int
 
   var body: some View {
-    if isDynamicIslandLimitedInWidth {
+    if unreadCount > 0 {
+      CompactUnreadCount(
+        count: unreadCount,
+        presentation: isDynamicIslandLimitedInWidth ? .limitedCompact : .compact
+      )
+    } else if isDynamicIslandLimitedInWidth {
       CompactDigitRate(rate: rate)
         .transition(.identity)
     } else {

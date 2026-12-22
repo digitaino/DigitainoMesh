@@ -543,4 +543,28 @@ struct RadioSwapGuardTests {
     #expect(try await store.forgetRadio(id: first.id) == false)
     #expect(try await store.fetchChannels(radioID: first.radioID).count == 1)
   }
+
+  // MARK: - Key import (upstream 1.9 rebuilds the connection without `prepareConnection`)
+
+  @Test(arguments: [true, false])
+  func `A regenerated key holds this radio's deletions, and an unchanged one does not`(changesKey: Bool) async throws {
+    let store = try await createStore()
+    let method = ConnectionMethod.bluetooth(peripheralUUID: UUID(), displayName: "Radio")
+    let device = DeviceDTO.testDevice(
+      radioID: UUID(), publicKey: Self.identityKey, lastContactSync: 1_700_000_000
+    ).copy { $0.connectionMethods = [method] }
+    try await store.saveDevice(device)
+    let newKey = changesKey ? Data(repeating: 0xCD, count: 32) : Self.identityKey
+
+    let imported = try #require(try await store.importConnectionIdentity(
+      deviceID: device.id, expectedRadioID: device.radioID, expectedPublicKey: Self.identityKey,
+      selfInfo: Self.makeSelfInfo(publicKey: newKey)
+    ))
+
+    // No other radio carries the new key, so the history stays where it is.
+    #expect(imported.radioID == device.radioID)
+    #expect(imported.publicKey == newKey)
+    #expect(try await store.fetchSwapGuard(radioID: device.radioID) == (changesKey ? .all : []))
+    #expect(try await store.fetchDevice(id: device.id)?.lastContactSync == (changesKey ? 0 : 1_700_000_000))
+  }
 }

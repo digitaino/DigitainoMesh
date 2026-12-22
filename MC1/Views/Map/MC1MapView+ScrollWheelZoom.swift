@@ -28,6 +28,7 @@ extension MC1MapView.Coordinator {
     // A wheel zoom is the user moving the camera, like a pinch: hosts that follow something
     // (the mapper's follow-me) must stand down for it too.
     if sender.state == .began { onUserCameraMove?() }
+    wakeFrameRate()
     mapView.setZoomLevel(zoom, animated: false)
     // MLNMapView reports camera setters as programmatic, so wheel zoom reports the user camera separately.
     userCameraDidChange()

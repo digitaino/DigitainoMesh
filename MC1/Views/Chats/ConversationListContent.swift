@@ -9,6 +9,7 @@ struct ConversationListContent: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.scenePhase) private var scenePhase
 
   private let viewModel: ChatViewModel
   private let pinnedConversations: [Conversation]
@@ -19,11 +20,9 @@ struct ConversationListContent: View {
   private let searchText: String
   private let emptyStateMessage: (title: String, description: String, systemImage: String)
   private let onDeleteConversation: (Conversation) -> Void
+  private let globalSearchState: GlobalChatSearchState?
+  private let onSelectMessageHit: ((GlobalMessageSearchHit) -> Void)?
   @Binding private var selectedFilter: ChatFilter
-
-  /// Global message search, owned here so both layouts get it without threading another
-  /// binding through two root views.
-  @State private var messageSearch = MessageSearchViewModel()
 
   /// Leading inset for the inter-row divider, aligning it under the row text past the avatar
   /// (row horizontal padding 16 + avatar 44 + avatar-to-text spacing 12).
@@ -41,7 +40,9 @@ struct ConversationListContent: View {
     emptyStateMessage: (title: String, description: String, systemImage: String),
     selectedRoute: ChatRoute?,
     onSelect: @escaping (ChatRoute) -> Void,
-    onDeleteConversation: @escaping (Conversation) -> Void
+    onDeleteConversation: @escaping (Conversation) -> Void,
+    globalSearchState: GlobalChatSearchState? = nil,
+    onSelectMessageHit: ((GlobalMessageSearchHit) -> Void)? = nil
   ) {
     self.viewModel = viewModel
     self.pinnedConversations = pinnedConversations
@@ -53,6 +54,8 @@ struct ConversationListContent: View {
     self.hasLoadedOnce = hasLoadedOnce
     self.emptyStateMessage = emptyStateMessage
     self.onDeleteConversation = onDeleteConversation
+    self.globalSearchState = globalSearchState
+    self.onSelectMessageHit = onSelectMessageHit
   }
 
   var body: some View {
@@ -60,63 +63,17 @@ struct ConversationListContent: View {
       if !hasLoadedOnce {
         loadingBody
       } else {
-        TimelineView(.everyMinute) { context in
+        TimelineView(ForegroundMinuteSchedule(isPaused: scenePhase == .background)) { context in
           loadedBody(referenceDate: context.date)
         }
       }
     }
     // Warm the top registry-capacity conversations after load so open lands settled.
     // Keep warm work off LazyVStack rows: appear/disappear would start and cancel tasks while scrolling.
-    .task(id: hasLoadedOnce) {
-      guard hasLoadedOnce else { return }
+    .task(id: hasLoadedOnce && scenePhase == .active, priority: .utility) {
+      guard hasLoadedOnce, scenePhase == .active else { return }
       await prewarmTopConversations()
     }
-    // Debounced so a query is not run per keystroke: each edit cancels the previous task,
-    // and only a pause long enough to finish typing a word reaches the store.
-    .task(id: searchText) {
-      guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        messageSearch.clear()
-        return
-      }
-      try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled else { return }
-      await messageSearch.search(
-        query: searchText,
-        radioID: appState.currentRadioID,
-        store: appState.offlineDataStore,
-        conversationName: conversationName(for:)
-      )
-    }
-  }
-
-  // MARK: - Message Search
-
-  /// Resolves a result's conversation to its display name; `nil` for a conversation the
-  /// list no longer holds, which drops the group rather than offering an untappable row.
-  private func conversationName(for scope: MessageSearchResult.Scope) -> String? {
-    conversation(for: scope)?.displayName
-  }
-
-  private func conversation(for scope: MessageSearchResult.Scope) -> Conversation? {
-    viewModel.allConversations.first { candidate in
-      switch (scope, candidate) {
-      case let (.direct(contactID), .direct(contact)): contact.id == contactID
-      case let (.channel(index), .channel(channel)): channel.index == index
-      default: false
-      }
-    }
-  }
-
-  /// Opens the conversation a result belongs to, handing the message id to
-  /// `ChatConversationView` through the same pending-scroll channel a reaction
-  /// notification uses. `ChatRoute` hashes on the conversation alone, so the target cannot
-  /// ride along inside the route — and when the route is the one already selected, that
-  /// channel is the only thing that moves the open conversation at all.
-  private func openMessageResult(_ result: MessageSearchResult) {
-    guard let conversation = conversation(for: result.conversation) else { return }
-    let route = ChatRoute(conversation: conversation)
-    appState.navigation.pendingScrollTarget = PendingScrollTarget(route: route, messageID: result.id)
-    onSelect(route)
   }
 
   private var loadingBody: some View {
@@ -132,12 +89,20 @@ struct ConversationListContent: View {
     ScrollView {
       LazyVStack(spacing: 0) {
         filterHeader
-        if hasNoConversations {
-          // While searching, an empty conversation list is not an empty screen: the message
-          // results below may well be what the user was after.
-          if !isSearching || messageSearchFoundNothing {
-            emptyState
-          }
+        if !searchText.isEmpty, let globalSearchState, let onSelectMessageHit {
+          GlobalSearchResultsView(
+            searchText: searchText,
+            selectedFilter: selectedFilter,
+            matchingConversations: pinnedConversations + otherConversations,
+            allConversations: viewModel.allConversations,
+            searchState: globalSearchState,
+            referenceDate: referenceDate,
+            conversationRow: { rowView($0, referenceDate: referenceDate) },
+            onSelectMessageHit: onSelectMessageHit,
+            onRetry: { globalSearchState.retry() }
+          )
+        } else if hasNoConversations {
+          emptyState
         } else if pinnedConversations.isEmpty {
           rows(otherConversations, referenceDate: referenceDate)
         } else {
@@ -152,26 +117,9 @@ struct ConversationListContent: View {
             referenceDate: referenceDate
           )
         }
-        MessageSearchResultsSection(
-          search: messageSearch,
-          query: searchText,
-          referenceDate: referenceDate,
-          onOpen: openMessageResult
-        )
       }
     }
     .swipeActionsContainerIfAvailable()
-  }
-
-  private var isSearching: Bool {
-    !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
-
-  /// The message half has finished searching the current query and found nothing, so the
-  /// whole result is empty.
-  private var messageSearchFoundNothing: Bool {
-    messageSearch.groups.isEmpty && !messageSearch.isLoading
-      && messageSearch.resolvedQuery == searchText.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Filter bar as the section header; it scrolls away with the list (upstream 0a762556).
@@ -238,22 +186,28 @@ struct ConversationListContent: View {
     }
   }
 
-  /// Primes the top conversations up to the registry's capacity, staggering
-  /// fetches so populate and bake work does not land on the main actor in one burst.
+  /// Primes the top conversations serially in two passes so slow network preview
+  /// warming never head-of-line blocks local database and bake priming.
   private func prewarmTopConversations() async {
     let ordered = pinnedConversations + otherConversations
+    var primedPrimers: [ChatTimelinePrimer] = []
     for conversation in ordered.prefix(ChatCoordinatorRegistry.defaultCapacity) {
       guard !Task.isCancelled else { return }
-      warm(conversation)
-      try? await Task.sleep(for: .milliseconds(30))
+      if let primer = await warmLocally(conversation) {
+        primedPrimers.append(primer)
+      }
+    }
+    for primer in primedPrimers {
+      guard !Task.isCancelled else { return }
+      await primer.prewarmRecentPreviews()
     }
   }
 
-  /// Kicks off the coordinator warm for one conversation. Rooms have no
+  /// Runs local populate + bake priming for one conversation. Rooms have no
   /// coordinator; skipped.
-  private func warm(_ conversation: Conversation) {
-    guard let conversationType = ChatRoute(conversation: conversation).chatConversationType else { return }
-    appState.prefetchConversation(
+  private func warmLocally(_ conversation: Conversation) async -> ChatTimelinePrimer? {
+    guard let conversationType = ChatRoute(conversation: conversation).chatConversationType else { return nil }
+    return await appState.primeConversation(
       conversationType,
       envInputs: appState.chatEnvInputs(
         for: conversationType,
@@ -261,7 +215,8 @@ struct ConversationListContent: View {
         isDark: colorScheme == .dark,
         isHighContrast: colorSchemeContrast == .increased,
         contentSizeCategory: AppearanceToken.contentSizeCategoryToken(dynamicTypeSize)
-      )
+      ),
+      includePreviewWarming: false
     )
   }
 

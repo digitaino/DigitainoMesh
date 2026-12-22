@@ -360,6 +360,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "Deze functie is uitgeschakeld op het apparaat.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "Het achtergrondverzoek werd gestopt omdat een belangrijkere bewerking de radio nodig had.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "Opdracht wordt niet ondersteund door de firmware van het apparaat.";
 
@@ -510,6 +513,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "Kan node niet delen. De advertentie van de node ontbreekt mogelijk of is te oud.";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "Verwijder uit Watchlist voordat je Favoriet uitschakelt.";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "Niet verbonden met het apparaat.";
 
@@ -527,6 +533,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "Het bericht overschrijdt de maximaal toegestane lengte.";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "Deze afbeelding heeft een radio met firmware 1.15 of nieuwer nodig.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Niet verbonden met het apparaat.";
@@ -937,3 +946,4 @@
 "packetScope.sortMostRoutes" = "Meeste routes";
 "packetScope.hintObserver" = "Toont de routes van deze waarnemer op de kaart";
 "packetScope.tapHintObserver" = "Tik op een waarnemer en dan op een route om die op de kaart te volgen";
+

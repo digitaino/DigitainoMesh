@@ -29,6 +29,7 @@ struct TrafficHeatmapView: View {
   private var showLabels = AppStorageKey.defaultMapShowLabels
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue)
   private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
 
   var body: some View {
     content
@@ -88,6 +89,7 @@ struct TrafficHeatmapView: View {
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,
+        showsGrid: showsGrid,
         showsUserLocation: true,
         isInteractive: true,
         showsScale: true,
@@ -164,8 +166,9 @@ struct TrafficHeatmapView: View {
         isCenteredOnUser: isCenteredOnUser,
         isNorthLocked: $isNorthLocked,
         showLabels: $showLabels,
+        showsGrid: $showsGrid,
         mapStyleSelection: $mapStyleSelection,
-        viewportBounds: viewportBounds
+        viewportBounds: { viewportBounds }
       ) {
         Button(
           L10n.Tools.Tools.TrafficMap.centerOnTraffic,

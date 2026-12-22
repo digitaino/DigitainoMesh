@@ -157,6 +157,16 @@ public actor NodeConfigService {
     publicAdmissionRetired = true
   }
 
+  func tryRetirePublicAdmissionForStandaloneImport() -> Bool {
+    guard !importIsRunning, !publicAdmissionRetired else { return false }
+    publicAdmissionRetired = true
+    return true
+  }
+
+  func restorePublicAdmissionForStandaloneImport() {
+    publicAdmissionRetired = false
+  }
+
   /// Whether a sync coordinator was injected at construction.
   var hasSyncCoordinatorWired: Bool {
     syncCoordinator != nil
@@ -906,7 +916,7 @@ public extension NodeConfigService {
   internal static func buildContactConfig(from contact: MeshContact) -> MeshCoreNodeConfig.ContactConfig {
     let outPath: String? = if contact.isFloodPath {
       nil
-    } else if contact.pathByteLength > 0 && !contact.outPath.isEmpty {
+    } else if contact.pathByteLength > 0, !contact.outPath.isEmpty {
       contact.outPath.prefix(contact.pathByteLength).hexString
     } else {
       ""

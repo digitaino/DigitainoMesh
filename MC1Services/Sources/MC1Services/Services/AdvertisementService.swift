@@ -52,7 +52,7 @@ public actor AdvertisementService {
   let session: any AdvertisingSessionOps & SessionEventStreaming
   let dataStore: any PersistenceStoreProtocol
   let contactService: ContactService
-  let notificationService: NotificationService?
+  let cleanupCoordinator: (any ContactCleanupHandling)?
 
   private var eventMonitorTask: Task<Void, Never>?
   /// In-flight `flushPendingDeletedKeys`. Callers wait through
@@ -96,6 +96,19 @@ public actor AdvertisementService {
   /// round-scoped and cleared at drain). Flushed on foreground or `stopEventMonitoring`.
   var pendingDeletedKeys: Set<Data> = []
 
+  enum NewAdvertFlushMode {
+    case background
+    case foreground
+    case teardown
+  }
+
+  /// Coalesced 0x8A adverts waiting for persistence/flush.
+  var pendingNewAdverts: [Data: (frame: ContactFrame, receivedAt: Date)] = [:]
+  private var backgroundNewAdvertPersistTask: Task<Void, Never>?
+  private var newAdvertFlushTask: Task<Void, Never>?
+  var activeNewAdvertFlushMode: NewAdvertFlushMode?
+  private var hasPendingForegroundContactUpdate = false
+
   /// Keys revived while `flushPendingDeletedKeys` is off-actor in `deleteContacts`.
   /// Read per key so a same-key 0x80 during that hop cannot cascade-delete the row.
   private let revivedDuringDeleteFlush = OSAllocatedUnfairLock(initialState: Set<Data>())
@@ -116,12 +129,29 @@ public actor AdvertisementService {
   /// cap, a handler that never succeeds repeats a full contact exchange forever.
   static let maxConsecutiveDeltaSyncFailures = 5
 
+  /// Trailing-edge debounce clearing firmware's `LAZY_CONTACTS_WRITE_DELAY` (5 s) plus `saveContacts()`.
+  public static let defaultAdvertSyncDebounce: Duration = .seconds(12)
+  /// Hard cap on trailing-edge advert deferral during continuous advert storms.
+  public static let defaultAdvertSyncMaxDebounce: Duration = .seconds(30)
+  public static let defaultAdvertSyncMinInterval: Duration = .seconds(30)
+  public static let defaultAdvertSyncBusyBackoff: Duration = .seconds(5)
+
   let advertSyncDebounce: Duration
+  let advertSyncMaxDebounce: Duration
   let advertSyncMinInterval: Duration
   /// Backoff before re-arming after a `.busy` outcome. Shorter than
   /// `advertSyncMinInterval` so claim collisions poll cheaply without spinning.
   let advertSyncBusyBackoff: Duration
+  let backgroundNewAdvertCoalesceInterval: Duration
+  let clock: any Clock<Duration>
   let appStateProvider: AppStateProvider?
+
+  var advertQuietRemaining: (@Sendable () -> Duration)?
+  var batchMaxWaitRemaining: (@Sendable () -> Duration)?
+  var explicitMutationQuietRemaining: (@Sendable () -> Duration)?
+  var minIntervalRemaining: (@Sendable () -> Duration)?
+  var busyBackoffRemaining: (@Sendable () -> Duration)?
+  var bulkContactMutationDepth = 0
 
   /// Last overwrite-oldest deletion, used to correlate the replacement advert (0x8F then new contact).
   private var lastOverwriteDeletion: (name: String, pubKeyHex: String, time: Date)?
@@ -132,24 +162,30 @@ public actor AdvertisementService {
 
   // MARK: - Initialization
 
-  public init(
+  init(
     session: any AdvertisingSessionOps & SessionEventStreaming,
     dataStore: any PersistenceStoreProtocol,
     contactService: ContactService,
-    advertSyncDebounce: Duration = .seconds(5),
-    advertSyncMinInterval: Duration = .seconds(30),
-    advertSyncBusyBackoff: Duration = .seconds(5),
+    advertSyncDebounce: Duration = AdvertisementService.defaultAdvertSyncDebounce,
+    advertSyncMaxDebounce: Duration = AdvertisementService.defaultAdvertSyncMaxDebounce,
+    advertSyncMinInterval: Duration = AdvertisementService.defaultAdvertSyncMinInterval,
+    advertSyncBusyBackoff: Duration = AdvertisementService.defaultAdvertSyncBusyBackoff,
+    backgroundNewAdvertCoalesceInterval: Duration = .seconds(5),
     appStateProvider: AppStateProvider? = nil,
-    notificationService: NotificationService? = nil
+    cleanupCoordinator: (any ContactCleanupHandling)? = nil,
+    clock: any Clock<Duration> = ContinuousClock()
   ) {
     self.session = session
     self.dataStore = dataStore
     self.contactService = contactService
     self.advertSyncDebounce = advertSyncDebounce
+    self.advertSyncMaxDebounce = advertSyncMaxDebounce
     self.advertSyncMinInterval = advertSyncMinInterval
     self.advertSyncBusyBackoff = advertSyncBusyBackoff
+    self.backgroundNewAdvertCoalesceInterval = backgroundNewAdvertCoalesceInterval
     self.appStateProvider = appStateProvider
-    self.notificationService = notificationService
+    self.cleanupCoordinator = cleanupCoordinator
+    self.clock = clock
   }
 
   func isInForeground() async -> Bool {
@@ -166,6 +202,7 @@ public actor AdvertisementService {
   deinit {
     eventMonitorTask?.cancel()
     deltaSyncTask?.cancel()
+    backgroundNewAdvertPersistTask?.cancel()
   }
 
   // MARK: - Events
@@ -192,11 +229,11 @@ public actor AdvertisementService {
     eventMonitorTask?.cancel()
     currentRadioID = radioID
 
-    eventMonitorTask = Task { [weak self] in
+    eventMonitorTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       let filter = EventFilter { event in
         switch event {
-        case .advertisement, .newContact, .pathUpdate, .pathResponse,
+        case .advertisement, .newContact, .pathUpdate,
              .traceData, .contactDeleted, .contactsFull:
           true
         case let .rxLogData(log) where log.payloadType == .trace:
@@ -216,6 +253,8 @@ public actor AdvertisementService {
 
   /// Stops event monitoring and clears advert delta-sync state.
   public func stopEventMonitoring() async {
+    activeNewAdvertFlushMode = .teardown
+    cancelBackgroundNewAdvertPersist()
     let monitor = eventMonitorTask
     eventMonitorTask = nil
     monitor?.cancel()
@@ -225,15 +264,29 @@ public actor AdvertisementService {
     let delta = deltaSyncTask
     delta?.cancel()
     deltaSyncGeneration &+= 1
-    // Await `flushPendingDeletedKeys` before clearing `currentRadioID` so a queued
-    // 0x8F cannot outlive `stopEventMonitoring`.
+    // Await `flushPendingDeletedKeys` and `flushPendingNewAdverts` before clearing
+    // `currentRadioID` so queued work cannot outlive `stopEventMonitoring`.
     await monitor?.value
+    if let spawnedDelta = deltaSyncTask {
+      spawnedDelta.cancel()
+      deltaSyncGeneration &+= 1
+      await spawnedDelta.value
+    }
     await delta?.value
     await flushPendingDeletedKeys()
+    await flushPendingNewAdverts(mode: .teardown)
     let receiveTimes = pendingAdvertReceiveTimes
     await stampAdvertReceiveTimes(receiveTimes, radioID: currentRadioID)
+    hasPendingForegroundContactUpdate = false
+    activeNewAdvertFlushMode = nil
     currentRadioID = nil
     deltaSyncTask = nil
+    advertQuietRemaining = nil
+    batchMaxWaitRemaining = nil
+    explicitMutationQuietRemaining = nil
+    minIntervalRemaining = nil
+    busyBackoffRemaining = nil
+    bulkContactMutationDepth = 0
     pendingAdvertKeys.removeAll()
     pendingPathKeys.removeAll()
     pendingAdvertReceiveTimes.removeAll()
@@ -244,10 +297,12 @@ public actor AdvertisementService {
     // can roll back rows the radio deleted; the next round clears it when it drains.
   }
 
-  /// Flushes queued 0x8F deletes, then re-arms when `hasPendingDeltaSyncWork`.
+  /// Flushes queued 0x8F deletes and 0x8A discoveries, then re-arms delta sync.
   /// Does not re-read `isInForeground`; `AppState.handleReturnToForeground` already ran.
   public func handleReturnToForeground() async {
+    cancelBackgroundNewAdvertPersist()
     await flushPendingDeletedKeys()
+    await flushPendingNewAdverts(mode: .foreground)
     if hasPendingDeltaSyncWork {
       scheduleDeltaSync()
     }
@@ -299,14 +354,17 @@ public actor AdvertisementService {
             skippingPublicKeys: { revivedDuringDeleteFlush.withLock { $0 } }
           )
           guard !deletedIDs.isEmpty else { continue }
+          var deletedPublicKeys: Set<Data> = []
           for contact in contacts where deletedIDs.contains(contact.id) {
+            deletedPublicKeys.insert(contact.publicKey)
             lastOverwriteDeletion = (
               name: contact.name.isEmpty ? "(unnamed)" : contact.name,
               pubKeyHex: contact.publicKey.prefix(6).uppercaseHexString(), time: Date()
             )
           }
           logger.notice("Overwrite oldest: applying \(deletedIDs.count) deletion(s)")
-          await notificationService?.removeDeliveredNotifications(forContactIDs: Set(deletedIDs))
+          await cleanupCoordinator?.handleDeletions(publicKeys: deletedPublicKeys)
+          await cleanupCoordinator?.flushDeletionUpdates(contactIDs: Set(deletedIDs), updateBadge: false)
           eventBroadcaster.yield(.contactDeletedCleanup(contactIDs: deletedIDs))
           eventBroadcaster.yield(.nodeStorageFullChanged(isFull: false))
           eventBroadcaster.yield(.contactUpdated())
@@ -456,6 +514,30 @@ public actor AdvertisementService {
     }
   }
 
+  func makeCountdown(_ duration: Duration) -> @Sendable () -> Duration {
+    clock.countdown(from: duration)
+  }
+
+  /// Records that a radio command or inbound room message may have armed firmware's
+  /// lazy contact save timer so any sleeping delta sync waits out the flash write.
+  public func noteRadioContactMutation() {
+    explicitMutationQuietRemaining = makeCountdown(advertSyncDebounce)
+  }
+
+  public func beginBulkContactMutation() {
+    bulkContactMutationDepth += 1
+  }
+
+  public func endBulkContactMutation(didMutateRadio: Bool) async {
+    bulkContactMutationDepth = max(0, bulkContactMutationDepth - 1)
+    if didMutateRadio {
+      noteRadioContactMutation()
+    }
+    if bulkContactMutationDepth == 0, hasPendingDeltaSyncWork, deltaSyncTask == nil, await isInForeground() {
+      scheduleDeltaSync()
+    }
+  }
+
   /// Handle incoming MeshCore event
   private func handleEvent(_ event: MeshEvent, radioID: UUID) async {
     switch event {
@@ -463,13 +545,10 @@ public actor AdvertisementService {
       await handleAdvertEvent(publicKey: publicKey, radioID: radioID)
 
     case let .newContact(contact):
-      await handleNewAdvertEvent(contact: contact, radioID: radioID)
+      await handleNewAdvertEvent(contact: contact)
 
     case let .pathUpdate(publicKey):
       await handlePathUpdatedEvent(publicKey: publicKey, radioID: radioID)
-
-    case let .pathResponse(result):
-      await handlePathDiscoveryResponse(result: result, radioID: radioID)
 
     case let .traceData(traceInfo):
       await handleTraceData(traceInfo: traceInfo, radioID: radioID)
@@ -537,6 +616,7 @@ public actor AdvertisementService {
 
   /// 0x80 change notification: the radio already updated a contact row.
   private func handleAdvertEvent(publicKey: Data, radioID: UUID) async {
+    advertQuietRemaining = makeCountdown(advertSyncDebounce)
     let pubKeyHex = publicKey.uppercaseHexString()
     logger.debug("Advert event for \(pubKeyHex)")
     discoverTrace.debug("B1 0x80 ADVERT received key=\(pubKeyHex)")
@@ -590,28 +670,145 @@ public actor AdvertisementService {
   }
 
   /// Handle new advertisement event - New contact discovered (manual add mode)
-  private func handleNewAdvertEvent(contact: MeshContact, radioID: UUID) async {
+  private func handleNewAdvertEvent(contact: MeshContact) async {
     let contactFrame = contact.toContactFrame()
     let pubKeyHex = contactFrame.publicKey.uppercaseHexString()
     discoverTrace.debug("B1 0x8A NEW_ADVERT received key=\(pubKeyHex)")
 
-    do {
-      let (node, isNew) = try await dataStore.upsertDiscoveredNode(radioID: radioID, from: contactFrame)
-      discoverTrace.debug("B2 0x8A upsert key=\(pubKeyHex) isNew=\(isNew)")
+    let receivedAt = Date()
+    enqueuePendingNewAdvert(frame: contactFrame, receivedAt: receivedAt)
 
-      eventBroadcaster.yield(.contactUpdated())
-
-      // Notify only first-time discoveries, not repeat adverts for the same contact.
-      if isNew {
-        let contactName = node.name
-        let contactType = node.nodeType
-        eventBroadcaster.yield(.newContactDiscovered(name: contactName, contactID: node.id, contactType: contactType))
-        logOverwriteReplacementIfRecent(newContactName: contactName, newContactType: contactType)
-      }
-    } catch {
-      logger.error("Error handling new advert event: \(error.localizedDescription)")
-      discoverTrace.error("B2 0x8A upsert FAILED key=\(pubKeyHex): \(error.localizedDescription)")
+    if await !isInForeground() {
+      scheduleBackgroundNewAdvertPersist()
+      return
     }
+
+    cancelBackgroundNewAdvertPersist()
+    await flushPendingNewAdverts(mode: .foreground)
+  }
+
+  private func enqueuePendingNewAdvert(frame: ContactFrame, receivedAt: Date) {
+    let key = frame.publicKey
+    if let existing = pendingNewAdverts[key], existing.receivedAt > receivedAt {
+      return
+    }
+    if pendingNewAdverts[key] == nil,
+       pendingNewAdverts.count >= PersistenceStore.maxDiscoveredNodes,
+       let oldestKey = pendingNewAdverts.min(by: { $0.value.receivedAt < $1.value.receivedAt })?.key {
+      pendingNewAdverts.removeValue(forKey: oldestKey)
+    }
+    pendingNewAdverts[key] = (frame: frame, receivedAt: receivedAt)
+  }
+
+  private func scheduleBackgroundNewAdvertPersist() {
+    guard backgroundNewAdvertPersistTask == nil, !pendingNewAdverts.isEmpty else { return }
+    let delay = backgroundNewAdvertCoalesceInterval
+    let tolerance: Duration? = delay >= .seconds(1) ? .seconds(1) : nil
+    backgroundNewAdvertPersistTask = Task(priority: .utility) { [weak self] in
+      do {
+        try await Task.sleep(for: delay, tolerance: tolerance)
+      } catch {
+        return
+      }
+      guard !Task.isCancelled else { return }
+      await self?.runBackgroundNewAdvertPersist()
+    }
+  }
+
+  private func cancelBackgroundNewAdvertPersist() {
+    backgroundNewAdvertPersistTask?.cancel()
+    backgroundNewAdvertPersistTask = nil
+  }
+
+  private func runBackgroundNewAdvertPersist() async {
+    backgroundNewAdvertPersistTask = nil
+    guard activeNewAdvertFlushMode != .teardown, !pendingNewAdverts.isEmpty else { return }
+    if let appStateProvider {
+      await appStateProvider.runBackgroundTask(named: "FlushBackgroundNewAdverts") {
+        await self.flushPendingNewAdverts(mode: .background)
+      }
+    } else {
+      await flushPendingNewAdverts(mode: .background)
+    }
+  }
+
+  private func mergeNewAdvertFlushMode(
+    _ current: NewAdvertFlushMode?,
+    with incoming: NewAdvertFlushMode
+  ) -> NewAdvertFlushMode {
+    if current == .teardown || incoming == .teardown { return .teardown }
+    if current == .foreground || incoming == .foreground { return .foreground }
+    return .background
+  }
+
+  func flushPendingNewAdverts(mode: NewAdvertFlushMode) async {
+    if let newAdvertFlushTask {
+      activeNewAdvertFlushMode = mergeNewAdvertFlushMode(activeNewAdvertFlushMode, with: mode)
+      await newAdvertFlushTask.value
+    }
+    await startNewAdvertFlush(mode: mode)?.value
+    if activeNewAdvertFlushMode != .teardown, mode == .foreground {
+      emitPendingForegroundContactUpdate()
+    }
+  }
+
+  private func startNewAdvertFlush(mode: NewAdvertFlushMode) -> Task<Void, Never>? {
+    if let newAdvertFlushTask {
+      activeNewAdvertFlushMode = mergeNewAdvertFlushMode(activeNewAdvertFlushMode, with: mode)
+      return newAdvertFlushTask
+    }
+    guard !pendingNewAdverts.isEmpty, let radioID = currentRadioID else { return nil }
+    activeNewAdvertFlushMode = mergeNewAdvertFlushMode(activeNewAdvertFlushMode, with: mode)
+
+    let task = Task(priority: mode == .background ? .utility : nil) {
+      defer {
+        newAdvertFlushTask = nil
+        if activeNewAdvertFlushMode != .teardown {
+          activeNewAdvertFlushMode = nil
+        }
+      }
+      while !pendingNewAdverts.isEmpty {
+        guard let activeRadioID = currentRadioID else { return }
+        let drained = pendingNewAdverts.values.sorted { $0.receivedAt < $1.receivedAt }
+        pendingNewAdverts.removeAll()
+        let entries = drained.map { (frame: $0.frame, receivedAt: $0.receivedAt) }
+        do {
+          let results = try await dataStore.batchUpsertDiscoveredNodes(
+            radioID: activeRadioID,
+            entries: entries
+          )
+          guard activeNewAdvertFlushMode != .teardown, currentRadioID == radioID else { return }
+          guard !results.isEmpty else { continue }
+          emitNewContactDiscoveries(results)
+          if activeNewAdvertFlushMode == .foreground {
+            hasPendingForegroundContactUpdate = false
+            eventBroadcaster.yield(.contactUpdated())
+          } else {
+            hasPendingForegroundContactUpdate = true
+          }
+        } catch {
+          logger.error("Error handling new advert batch: \(error.localizedDescription)")
+          discoverTrace.error("B2 0x8A batch upsert FAILED count=\(entries.count): \(error.localizedDescription)")
+        }
+      }
+    }
+    newAdvertFlushTask = task
+    return task
+  }
+
+  private func emitNewContactDiscoveries(_ results: [(node: DiscoveredNodeDTO, isNew: Bool)]) {
+    for (node, isNew) in results where isNew {
+      let contactName = node.name
+      let contactType = node.nodeType
+      eventBroadcaster.yield(.newContactDiscovered(name: contactName, contactID: node.id, contactType: contactType))
+      logOverwriteReplacementIfRecent(newContactName: contactName, newContactType: contactType)
+    }
+  }
+
+  private func emitPendingForegroundContactUpdate() {
+    guard activeNewAdvertFlushMode != .teardown, hasPendingForegroundContactUpdate else { return }
+    hasPendingForegroundContactUpdate = false
+    eventBroadcaster.yield(.contactUpdated())
   }
 
   /// Path changed on the radio: record the key and schedule contact delta sync.
@@ -620,6 +817,7 @@ public actor AdvertisementService {
   /// below the stored watermark the incremental round returns nothing and the
   /// post-round path check escalates once to a prune-free full refetch.
   private func handlePathUpdatedEvent(publicKey: Data, radioID: UUID) async {
+    advertQuietRemaining = makeCountdown(advertSyncDebounce)
     let pubKeyHex = publicKey.uppercaseHexString()
     logger.debug("Path updated event for \(pubKeyHex)")
     pendingPathKeys.insert(publicKey)
@@ -630,63 +828,6 @@ public actor AdvertisementService {
 
   /// A decodable out path is written with `setPath` before success is reported.
   /// The phone row changes only after the radio accepts, and a reserved length byte is not written.
-  private func handlePathDiscoveryResponse(result: PathInfo, radioID: UUID) async {
-    // Chunk debug output using the hash size each direction declares on
-    // the wire so mode-skew between firmware and the cached device record
-    // can't smear hop boundaries in the log.
-    let outHashSize = decodePathLen(result.outPathLength)?.hashSize ?? 1
-    let inHashSize = decodePathLen(result.inPathLength)?.hashSize ?? 1
-    let outHops = stride(from: 0, to: result.outPath.count, by: outHashSize).map { start in
-      result.outPath[start..<min(start + outHashSize, result.outPath.count)].uppercaseHexString()
-    }
-    let inHops = stride(from: 0, to: result.inPath.count, by: inHashSize).map { start in
-      result.inPath[start..<min(start + inHashSize, result.inPath.count)].uppercaseHexString()
-    }
-    let pubKeyHex = result.publicKeyPrefix.prefix(3).uppercaseHexString()
-    let outDisplay = outHops.isEmpty ? "direct" : outHops.joined(separator: " → ")
-    let inDisplay = inHops.isEmpty ? "direct" : inHops.joined(separator: " → ")
-    logger.info("Path discovery for \(pubKeyHex)... - Out: \(outHops.count) hops (\(outDisplay)), In: \(inHops.count) hops (\(inDisplay))")
-
-    do {
-      if let contact = try await dataStore.fetchContact(radioID: radioID, publicKeyPrefix: result.publicKeyPrefix) {
-        do {
-          _ = try await dataStore.touchContactHeard(
-            radioID: radioID,
-            publicKey: contact.publicKey,
-            at: Date()
-          )
-        } catch {
-          logger.error(
-            "Path response lastHeard stamp failed: \(error.localizedDescription)"
-          )
-        }
-
-        if result.outHopCount != nil {
-          do {
-            try await contactService.setPath(
-              radioID: radioID,
-              publicKey: contact.publicKey,
-              path: result.outPath,
-              pathLength: result.outPathLength
-            )
-          } catch {
-            logger.error("Path discovery radio write failed: \(error.localizedDescription)")
-            let serviceError = error as? ContactServiceError ?? .sendFailed
-            eventBroadcaster.yield(.pathDiscoveryWriteFailed(result, serviceError))
-            return
-          }
-        }
-      } else if result.outHopCount != nil {
-        eventBroadcaster.yield(.pathDiscoveryWriteFailed(result, .contactNotFound))
-        return
-      }
-
-      eventBroadcaster.yield(.pathDiscoveryResponse(result))
-    } catch {
-      logger.error("Error handling path discovery response: \(error.localizedDescription)")
-    }
-  }
-
   /// Handle trace data response
   private func handleTraceData(traceInfo: TraceInfo, radioID: UUID) async {
     logger.info("Received trace data: tag=\(traceInfo.tag), hops=\(traceInfo.path.count)")
@@ -741,5 +882,12 @@ public actor AdvertisementService {
   private func handleContactsFullEvent() async {
     logger.warning("Device node storage is full - if overwrite oldest is enabled, the next new node will trigger auto-deletion of the oldest non-favorite contact")
     eventBroadcaster.yield(.nodeStorageFullChanged(isFull: true))
+  }
+}
+
+private extension Clock where Duration == Swift.Duration {
+  func countdown(from duration: Duration) -> @Sendable () -> Duration {
+    let start = now
+    return { duration - start.duration(to: self.now) }
   }
 }

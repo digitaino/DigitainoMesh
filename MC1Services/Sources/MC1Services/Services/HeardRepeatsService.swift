@@ -11,6 +11,17 @@ public actor HeardRepeatsService {
   /// Device ID for the current session
   private var radioID: UUID?
 
+  private static let sentKeySeedLimit = 200
+  private static let maxTrackedSentKeys = 500
+  private static let incomingKeySeedLimit = 500
+  private static let maxTrackedIncomingKeys = 1000
+
+  /// Nil means unseeded (fail-open to DB lookup).
+  private var knownSentKeys: Set<SentChannelMessageKey>?
+  private var knownSentOrder: [SentChannelMessageKey] = []
+  private var knownIncomingDedupKeys: Set<String>?
+  private var knownIncomingOrder: [String] = []
+
   #if DEBUG
     /// Runs before an incoming-path decision reads the current rows.
     var admissionHoldForTesting: (@Sendable () async -> Void)?
@@ -44,18 +55,75 @@ public actor HeardRepeatsService {
 
   /// Configure the service with the connected radio.
   /// Must be called once before processing any RX log entries.
-  public func configure(radioID: UUID) {
+  public func configure(radioID: UUID) async {
     self.radioID = radioID
+    knownSentKeys = nil
+    knownSentOrder.removeAll(keepingCapacity: true)
+    knownIncomingDedupKeys = nil
+    knownIncomingOrder.removeAll(keepingCapacity: true)
+
+    if let seededSent = try? await dataStore.fetchRecentSentChannelMessageKeys(
+      radioID: radioID,
+      limit: Self.sentKeySeedLimit
+    ) {
+      var set: Set<SentChannelMessageKey> = []
+      var order: [SentChannelMessageKey] = []
+      for key in seededSent.reversed() {
+        Self.insertBounded(key, into: &set, order: &order, limit: Self.maxTrackedSentKeys)
+      }
+      knownSentKeys = set
+      knownSentOrder = order
+    }
+
+    if let seededIncoming = try? await dataStore.fetchRecentIncomingChannelDeduplicationKeys(
+      radioID: radioID,
+      limit: Self.incomingKeySeedLimit
+    ) {
+      var set: Set<String> = []
+      var order: [String] = []
+      for key in seededIncoming.reversed() {
+        Self.insertBounded(key, into: &set, order: &order, limit: Self.maxTrackedIncomingKeys)
+      }
+      knownIncomingDedupKeys = set
+      knownIncomingOrder = order
+    }
+
     logger.info("Configured with radioID: \(radioID)")
   }
 
-  /// Checks if a repeat has already been recorded for this RX log entry.
-  private func isDuplicateRepeat(_ entryID: UUID) async -> Bool {
-    do {
-      return try await dataStore.messageRepeatExists(rxLogEntryID: entryID)
-    } catch {
-      logger.error("Failed to check for existing repeat: \(error.localizedDescription)")
-      return true // Assume duplicate on error to prevent potential duplicates
+  public func noteSentChannelMessage(channelIndex: UInt8, timestamp: UInt32) {
+    guard var set = knownSentKeys else { return }
+    Self.insertBounded(
+      SentChannelMessageKey(channelIndex: channelIndex, timestamp: timestamp),
+      into: &set,
+      order: &knownSentOrder,
+      limit: Self.maxTrackedSentKeys
+    )
+    knownSentKeys = set
+  }
+
+  public func noteIncomingChannelMessage(deduplicationKey: String?) {
+    guard let deduplicationKey, var set = knownIncomingDedupKeys else { return }
+    Self.insertBounded(
+      deduplicationKey,
+      into: &set,
+      order: &knownIncomingOrder,
+      limit: Self.maxTrackedIncomingKeys
+    )
+    knownIncomingDedupKeys = set
+  }
+
+  private static func insertBounded<T: Hashable>(
+    _ item: T,
+    into set: inout Set<T>,
+    order: inout [T],
+    limit: Int
+  ) {
+    guard set.insert(item).inserted else { return }
+    order.append(item)
+    if order.count > limit {
+      let evicted = order.removeFirst()
+      set.remove(evicted)
     }
   }
 
@@ -69,6 +137,9 @@ public actor HeardRepeatsService {
   /// - Returns: The updated heardRepeats count if a match was found, nil otherwise
   @discardableResult
   public func processForRepeats(_ entry: RxLogEntryDTO) async -> Int? {
+    if entry.payloadType == .groupData {
+      return await processDatagramRepeat(entry)
+    }
     // Only process successfully decrypted channel messages
     guard entry.payloadType == .groupText, entry.decryptStatus == .success, let decodedText = entry.decodedText, let channelIndex = entry.channelIndex, let senderTimestamp = entry.senderTimestamp, let radioID else { return nil }
 
@@ -83,19 +154,15 @@ public actor HeardRepeatsService {
       return nil
     }
 
-    // Check for duplicate (already processed this RX entry)
-    if await isDuplicateRepeat(entry.id) {
-      logger.info("Repeat already recorded for RX entry: \(entry.id)")
-      return nil
-    }
-
     do {
-      if let message = try await dataStore.findSentChannelMessage(
-        radioID: radioID,
-        channelIndex: channelIndex,
-        timestamp: senderTimestamp,
-        text: messageText
-      ) {
+      let sentKey = SentChannelMessageKey(channelIndex: channelIndex, timestamp: senderTimestamp)
+      if knownSentKeys == nil || knownSentKeys?.contains(sentKey) == true,
+         let message = try await dataStore.findSentChannelMessage(
+           radioID: radioID,
+           channelIndex: channelIndex,
+           timestamp: senderTimestamp,
+           text: messageText
+         ) {
         return try await recordSentEcho(
           message: message,
           entry: entry
@@ -109,21 +176,14 @@ public actor HeardRepeatsService {
         timestamp: senderTimestamp,
         content: messageText
       )
-      guard let message = try await dataStore.fetchMessage(
-        deduplicationKey: key,
-        radioID: radioID
-      ) else {
+      guard knownIncomingDedupKeys == nil || knownIncomingDedupKeys?.contains(key) == true,
+            let message = try await dataStore.fetchMessage(
+              deduplicationKey: key,
+              radioID: radioID
+            ) else {
         return nil
       }
-      return await recordDistinctPathIfNeeded(
-        message: message,
-        pathNodes: entry.pathNodes,
-        pathLength: entry.pathLength,
-        snr: entry.snr,
-        rssi: entry.rssi,
-        receivedAt: entry.receivedAt,
-        rxLogEntryID: entry.id
-      )
+      return await recordDistinctPathIfNeeded(from: entry, on: message)
     } catch {
       logger.error("Failed to process repeat: \(error.localizedDescription)")
       return nil
@@ -191,8 +251,25 @@ public actor HeardRepeatsService {
     )
   }
 
+  private func recordDistinctPathIfNeeded(
+    from entry: RxLogEntryDTO,
+    on message: MessageDTO
+  ) async -> Int? {
+    await recordDistinctPathIfNeeded(
+      message: message,
+      pathNodes: entry.pathNodes,
+      pathLength: entry.pathLength,
+      snr: entry.snr,
+      rssi: entry.rssi,
+      receivedAt: entry.receivedAt,
+      rxLogEntryID: entry.id,
+      adoptingContextOf: entry
+    )
+  }
+
   /// Records a distinct extra incoming path. The store reads the current canonical:
   /// nil adopts the path, and a stale nil DTO still records a later distinct path.
+  /// An adopted path fills an unknown route and region from `contextSource`, when given.
   @discardableResult
   func recordDistinctPathIfNeeded(
     message: MessageDTO,
@@ -201,7 +278,8 @@ public actor HeardRepeatsService {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    adoptingContextOf contextSource: RxLogEntryDTO? = nil
   ) async -> Int? {
     #if DEBUG
       if let hold = admissionHoldForTesting {
@@ -209,6 +287,13 @@ public actor HeardRepeatsService {
       }
     #endif
     do {
+      let canonicalContext = contextSource.map {
+        IncomingCanonicalContext(
+          routeType: $0.routeType,
+          regionScope: $0.regionScope,
+          regionScopeMatches: $0.regionScopeMatches
+        )
+      }
       let admission = try await dataStore.admitIncomingPath(
         messageID: message.id,
         pathNodes: pathNodes,
@@ -216,7 +301,8 @@ public actor HeardRepeatsService {
         snr: snr,
         rssi: rssi,
         receivedAt: receivedAt,
-        rxLogEntryID: rxLogEntryID
+        rxLogEntryID: rxLogEntryID,
+        canonicalContext: canonicalContext
       )
       guard case let .recordedExtra(count) = admission else { return nil }
       logger.info("Recorded extra path #\(count) for message \(message.id)")
@@ -243,6 +329,65 @@ public actor HeardRepeatsService {
     }
   }
 
+  /// Attaches stored RX rows with this message's data field, oldest first.
+  /// A nil service radio skips an outgoing row.
+  func harvestDatagramPaths(
+    for message: MessageDTO,
+    decodedCandidates: [RxLogEntryDTO]
+  ) async {
+    if message.isOutgoing, message.radioID != radioID { return }
+    guard let blob = message.channelDatagramDataField,
+          let dataType = message.channelDatagramDataType,
+          let channelIndex = message.channelIndex else { return }
+    let matching = ChannelRXCorrelation.matchingDatagrams(
+      decodedCandidates,
+      dataType: dataType,
+      blob: blob,
+      radioID: message.radioID,
+      channelIndex: channelIndex
+    )
+    for entry in matching {
+      _ = await recordDatagramObservation(entry, on: message)
+    }
+  }
+
+  /// Copies a later region from the earliest matching datagram RX row onto each path datagram.
+  func copyDatagramRegionIfCanonical(
+    entry: RxLogEntryDTO,
+    regionScope: String?,
+    regionScopeMatches: [String],
+    channelEntries: [RxLogEntryDTO]
+  ) async {
+    guard let entryType = entry.datagramDataType,
+          ChannelDatagramRegistry.supportedDataTypes.contains(entryType),
+          let blob = entry.datagramData,
+          let channelIndex = entry.channelIndex else { return }
+    let sameField = channelEntries.filter {
+      $0.channelIndex == channelIndex &&
+        $0.datagramDataType == entryType &&
+        $0.datagramData == blob
+    }
+    guard let earliest = sameField.min(by: { $0.receivedAt < $1.receivedAt }),
+          earliest.id == entry.id else { return }
+    do {
+      let messages = try await dataStore.fetchChannelMessagesForDatagramCorrelation(
+        radioID: entry.radioID,
+        channelIndex: channelIndex,
+        around: earliest.receivedAt
+      )
+      for message in messages
+        where message.channelDatagramDataType == entryType && message.channelDatagramDataField == blob {
+        try await dataStore.updateMessageRegion(
+          id: message.id,
+          regionScope: regionScope,
+          regionScopeMatches: regionScopeMatches
+        )
+      }
+    } catch {
+      logger.error("Failed to copy datagram region: \(error.localizedDescription)")
+    }
+  }
+
   /// Adopts an unknown canonical from the earliest `ChannelRXCorrelation` match,
   /// then records later distinct paths as extras.
   func harvestIncomingPaths(
@@ -250,20 +395,13 @@ public actor HeardRepeatsService {
     decodedCandidates: [RxLogEntryDTO]
   ) async {
     guard !message.isOutgoing, message.channelIndex != nil else { return }
+    noteIncomingChannelMessage(deduplicationKey: message.deduplicationKey)
     let matching = ChannelRXCorrelation.matching(
       decodedCandidates,
       deduplicationKey: message.deduplicationKey
     )
     for entry in matching {
-      _ = await recordDistinctPathIfNeeded(
-        message: message,
-        pathNodes: entry.pathNodes,
-        pathLength: entry.pathLength,
-        snr: entry.snr,
-        rssi: entry.rssi,
-        receivedAt: entry.receivedAt,
-        rxLogEntryID: entry.id
-      )
+      _ = await recordDistinctPathIfNeeded(from: entry, on: message)
     }
   }
 
@@ -283,5 +421,49 @@ public actor HeardRepeatsService {
       logger.error("Failed to fetch repeats: \(error.localizedDescription)")
       return []
     }
+  }
+
+  private func processDatagramRepeat(_ entry: RxLogEntryDTO) async -> Int? {
+    guard let entryType = entry.datagramDataType,
+          ChannelDatagramRegistry.supportedDataTypes.contains(entryType),
+          let blob = entry.datagramData,
+          let channelIndex = entry.channelIndex,
+          let radioID,
+          entry.radioID == radioID else { return nil }
+    do {
+      let messages = try await dataStore.fetchChannelMessagesForDatagramCorrelation(
+        radioID: radioID,
+        channelIndex: channelIndex,
+        around: entry.receivedAt
+      )
+      var lastCount: Int?
+      for message in messages
+        where message.channelDatagramDataType == entryType && message.channelDatagramDataField == blob {
+        lastCount = await recordDatagramObservation(entry, on: message) ?? lastCount
+      }
+      return lastCount
+    } catch {
+      logger.error("Failed to process datagram repeat: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
+  /// An outgoing row counts the echo. An incoming row records the path, and the path it adopts
+  /// brings the RX row's route and region, which a datagram push does not carry.
+  private func recordDatagramObservation(_ entry: RxLogEntryDTO, on message: MessageDTO) async -> Int? {
+    guard !message.isOutgoing else {
+      do {
+        return try await recordSentEcho(message: message, entry: entry)
+      } catch {
+        logger.error("Failed to record datagram echo: \(error.localizedDescription)")
+        return nil
+      }
+    }
+    // A datagram push carries no packet to hash, so the Network View learns this one's identity
+    // from the RX row. The row matched on the whole data field, which makes it the same packet.
+    if let contentHash = entry.contentHash {
+      try? await dataStore.setMessagePacketContentHashIfMissing(id: message.id, contentHash: contentHash)
+    }
+    return await recordDistinctPathIfNeeded(from: entry, on: message)
   }
 }

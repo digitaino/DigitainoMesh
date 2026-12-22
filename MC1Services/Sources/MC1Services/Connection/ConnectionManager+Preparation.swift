@@ -79,7 +79,16 @@ extension ConnectionManager {
     let effectiveExisting = canonicalExisting ?? siblingRadio.map(Self.identityTemplate(from:)) ?? adoptedRow ?? existing
     attempt.identity.deviceID = canonicalExisting?.id ?? adoptedRow?.id ?? deviceID
     attempt.identity.radioID = effectiveExisting?.radioID
-    let config = await (try? resource.session.getAutoAddConfig()) ?? AutoAddConfig(bitmask: 0)
+    // The key this radio's own row held before. Never a sibling's: that row stays as it is.
+    let previousPublicKey = (canonicalExisting ?? adoptedRow ?? existing)?.publicKey
+    let config = if DeviceDTO.supportsAutoAddConfig(
+      firmwareVersion: capabilities.firmwareVersion,
+      version: capabilities.version
+    ) {
+      await (try? resource.session.getAutoAddConfig()) ?? AutoAddConfig(bitmask: 0)
+    } else {
+      AutoAddConfig(bitmask: 0)
+    }
     try requireAttemptOwnership(request, attempt)
     let bluetoothPeripheralID = attempt.target.deviceID
     let preparedDeviceID = deviceID
@@ -158,13 +167,19 @@ extension ConnectionManager {
           "Radio swap guard armed: radio \(preparedDeviceID.uuidString.prefix(8)) took on radioID \(device.radioID)"
         )
       }
+      if let previousPublicKey, previousPublicKey != selfInfo.publicKey {
+        try await store.disconnectAllRemoteNodeSessions(radioID: device.radioID)
+      }
       try await store.backfillTextRulesIdentities(radioID: device.radioID)
       return device
     }
     let device = try await registration.value
     attempt.identity = ConnectionDeviceIdentity(device)
     try requireAttemptOwnership(request, attempt)
-    if membershipBatch?.radioID != device.radioID { membershipBatch = nil }
+    if membershipBatch?.radioID != device.radioID
+      || (previousPublicKey != nil && previousPublicKey != selfInfo.publicKey) {
+      membershipBatch = nil
+    }
     let ranges = await capabilities.clientRepeat ? ((try? resource.session.getRepeatFreq()) ?? []) : []
     try requireAttemptOwnership(request, attempt)
     let container = try await buildServiceContainer(
@@ -187,7 +202,10 @@ extension ConnectionManager {
       connectionStateEvents: connectionStateEvents,
       initialConnectionState: .connected, radioWiFiState: wifiState,
       notificationService: notificationServiceForTesting(), ackEvents: attempt.ackEvents,
-      textRulesPreference: { [weak self] in await self?.textRulesPreference }
+      textRulesPreference: { [weak self] in await self?.textRulesPreference },
+      onDeferredRouteRestore: { [weak self] restore in
+        await self?.recordPendingRouteRestore(restore)
+      }
     )
     attempt.preparedServices = container
     await wireCleanChannelSyncCallback(on: container)
@@ -228,7 +246,7 @@ extension ConnectionManager {
 
   // MARK: - Session Helpers
 
-  private static let sessionInitializationTimeout: Duration = .seconds(10)
+  private static let sessionInitializationTimeout: Duration = .seconds(18)
 
   private static let floodScopeBaselineMinimumFirmwareVersion: UInt8 = 8
 

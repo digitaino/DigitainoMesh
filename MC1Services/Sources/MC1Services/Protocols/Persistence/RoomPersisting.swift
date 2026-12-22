@@ -13,8 +13,12 @@ public protocol RoomPersisting: Actor {
   /// Fetch a remote node session by 6-byte public key prefix
   func fetchRemoteNodeSessionByPrefix(_ prefix: Data) async throws -> RemoteNodeSessionDTO?
 
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix prefix: Data) async throws -> RemoteNodeSessionDTO?
+
   /// Fetch all remote node sessions for a device
   func fetchRemoteNodeSessions(radioID: UUID) async throws -> [RemoteNodeSessionDTO]
+
+  func disconnectAllRemoteNodeSessions(radioID: UUID) async throws
 
   /// Fetch all connected sessions for re-authentication after BLE reconnection
   func fetchConnectedRemoteNodeSessions() async throws -> [RemoteNodeSessionDTO]
@@ -84,6 +88,13 @@ public protocol RoomPersisting: Actor {
 
   /// Reset unread count to zero (called when user views conversation)
   func resetRoomUnreadCount(_ sessionID: UUID) async throws
+
+  func searchRoomMessages(
+    radioID: UUID,
+    sessionID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit]
 }
 
 // MARK: - Default Parameter Values
@@ -91,6 +102,15 @@ public protocol RoomPersisting: Actor {
 public extension RoomPersisting {
   func hasRecentlyBlockedMessages(radioID: UUID, conversationID: UUID) async throws -> Bool {
     false
+  }
+
+  func searchRoomMessages(
+    radioID: UUID,
+    sessionID: UUID,
+    query: ChatSearchQuery,
+    limit: Int
+  ) async throws -> [ConversationSearchHit] {
+    []
   }
 }
 

@@ -4,9 +4,9 @@ import MeshCore
 import SwiftData
 
 /// Capture-rate policy for node status snapshots.
-enum NodeSnapshotPolicy {
+public enum NodeSnapshotPolicy {
   /// Window for coalescing captures for the same public key and owner.
-  static let minimumInterval: TimeInterval = 15 * 60
+  public static let minimumInterval: TimeInterval = 15 * 60
 }
 
 /// The radio/room status fields captured in a snapshot, clamped to their
@@ -430,5 +430,25 @@ public struct NodeStatusSnapshotDTO: Sendable, Equatable, Identifiable, Codable 
     guard let latitude, let longitude else { return nil }
     let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     return coordinate.isValidFix ? coordinate : nil
+  }
+
+  /// Channel index for self-device telemetry (`TELEM_CHANNEL_SELF` in firmware).
+  public static let selfTelemetryChannel = 1
+
+  private static let millivoltsPerVolt = 1000.0
+
+  /// Self-channel LPP voltage converted to millivolts, if present in `entries`.
+  public static func telemetryBatteryMillivolts(in entries: [TelemetrySnapshotEntry]?) -> UInt16? {
+    guard let entry = entries?.first(where: {
+      $0.channel == selfTelemetryChannel && $0.type == LPPSensorType.voltage.name
+    }) else { return nil }
+    let millivolts = (entry.value * millivoltsPerVolt).rounded()
+    guard millivolts.isFinite, millivolts >= 0 else { return nil }
+    return millivolts >= Double(UInt16.max) ? UInt16.max : UInt16(millivolts)
+  }
+
+  /// Self-channel LPP voltage converted to millivolts, if present in `telemetryEntries`.
+  public var telemetryBatteryMillivolts: UInt16? {
+    Self.telemetryBatteryMillivolts(in: telemetryEntries)
   }
 }

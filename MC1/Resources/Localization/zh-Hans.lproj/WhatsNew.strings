@@ -56,7 +56,7 @@
 "whatsNew.credit.body" = "DigitainoMesh 是 MeshCore One 的非官方分支，通过 TestFlight 与一小群人分享。应用本身是 Avi0n 的作品；此分支只加了一些实验功能。如果它对你有用，请支持 Avi0n。";
 
 /* What's New - link to MeshCore One's own release notes for this version */
-"whatsNew.credit.upstreamNotes" = "MeshCore One 1.7 新功能";
+"whatsNew.credit.upstreamNotes" = "MeshCore One 1.9 新功能";
 
 /* What's New - button opening Avi0n's GitHub Sponsors page */
 "whatsNew.supportButton" = "支持 Avi0n";
@@ -129,3 +129,53 @@
 "whatsNew.forgetOneRadio.title" = "忘记一台电台，保留其余";
 /* What's New v1.7 (fork) - forget or reset one radio of several, description */
 "whatsNew.forgetOneRadio.description" = "如果你的节点运行在多台电台上，忘记其中一台或将其恢复出厂设置现在只会移除那一台。你的聊天和其他电台都会保留。";
+
+/* What's New v1.8 - Watchlist, title */
+"whatsNew.watchlist.title" = "观察列表";
+/* What's New v1.8 - Watchlist, description */
+"whatsNew.watchlist.description" = "将节点添加到节点标签页顶部的新观察列表，即可一目了然地查看它们的电池和固件版本。";
+
+/* What's New v1.8 - Live Map, title */
+"whatsNew.liveMap.title" = "实时地图";
+/* What's New v1.8 - Live Map, description */
+"whatsNew.liveMap.description" = "在工具标签页的新实时地图中实时查看 Mesh 网络活动，灵感来自 CoreScope 等数据包分析工具。";
+
+/* What's New v1.8 - Pixel Paint, title */
+"whatsNew.pixelPaint.title" = "像素画";
+/* What's New v1.8 - Pixel Paint, description */
+"whatsNew.pixelPaint.description" = "收发仅占 1 个数据包的像素图，仅支持 MCOimg 的其他客户端可查看。频道中的像素画会以数据报发送，不支持 MCOimg 的客户端不会看到无法解码的文本。私信中的像素画则以普通文本消息发送。";
+
+/* What's New v1.8 - Revamped RX Log, title */
+"whatsNew.rxLog.title" = "全新接收日志";
+/* What's New v1.8 - Revamped RX Log, description */
+"whatsNew.rxLog.description" = "支持搜索数据包和按数据包类型筛选，除非停留在顶部，否则日志不再自动滚动。";
+
+/* What's New v1.9 - Message search, title */
+"whatsNew.messageSearch.title" = "消息搜索";
+/* What's New v1.9 - Message search, description */
+"whatsNew.messageSearch.description" = "在聊天标签页搜索所有对话，或在已打开的私信、频道和聊天室中搜索并直接跳转到匹配结果。";
+
+/* What's New v1.9 - Quick Replies & Messages, title */
+"whatsNew.quickReplies.title" = "快速回复与快速消息";
+/* What's New v1.9 - Quick Replies & Messages, description */
+"whatsNew.quickReplies.description" = "使用信号强度、路径和网格方格等变量创建可自定义模板。可在设置 > 聊天 > 快速回复中管理，并通过消息操作或聊天分享菜单发送。";
+
+/* What's New v1.9 - Maidenhead grid, title */
+"whatsNew.maidenheadGrid.title" = "梅登黑德网格";
+/* What's New v1.9 - Maidenhead grid, description */
+"whatsNew.maidenheadGrid.description" = "在地图选项菜单中切换梅登黑德网格叠加层，并在联系人和节点详情中查看六位网格方格。";
+
+/* What's New v1.9 - Redesigned message actions, title */
+"whatsNew.messageActions.title" = "全新消息操作菜单";
+/* What's New v1.9 - Redesigned message actions, description */
+"whatsNew.messageActions.description" = "长按消息即可打开更简洁的操作面板，顶部提供回应，并整合了快速回复以及路径和转发详情。";
+
+/* What's New v1.9 - Spruce, title */
+"whatsNew.spruce.title" = "云杉";
+/* What's New v1.9 - Spruce, description */
+"whatsNew.spruce.description" = "一款浅色和深色主题，灵感来自积雪树林中的温暖小木屋。可在设置 > 外观中找到。";
+
+/* What's New v1.9 (fork) - Line of Sight coverage map, title */
+"whatsNew.losCoverage.title" = "视距覆盖范围";
+/* What's New v1.9 (fork) - Line of Sight coverage map, description */
+"whatsNew.losCoverage.description" = "选择一个点，“视距分析”会标出那里的电台应能到达的范围。你可以直接输入天线高度，并按名称查找中继器。";

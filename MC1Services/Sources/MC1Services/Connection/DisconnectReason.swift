@@ -15,4 +15,5 @@ public enum DisconnectReason: String, Sendable {
   case identityChanged = "radio set up as another node"
   case bluetoothConnectPrep = "preparing for Bluetooth reconnect"
   case powerOff = "device power off"
+  case identityImportFailed = "identity import failed"
 }

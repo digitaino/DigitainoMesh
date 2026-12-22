@@ -6,7 +6,7 @@ import Foundation
 enum ForkCredit {
   /// Avi0n's GitHub Sponsors page (upstream's `.github/FUNDING.yml`).
   static let sponsorsURL = URL(string: "https://github.com/sponsors/Avi0n")!
-  static let upstreamRepositoryURL = URL(string: "https://github.com/Avi0n/MeshCoreOne")!
+  static let upstreamRepositoryURL = URL(string: "https://github.com/MeshCore-One/MeshCoreOne")!
   static let forkRepositoryURL = URL(string: "https://github.com/digitaino/DigitainoMesh")!
   static let forkIssuesURL = URL(string: "https://github.com/digitaino/DigitainoMesh/issues")!
   static let forkEmail = "mesh@digitaino.com"

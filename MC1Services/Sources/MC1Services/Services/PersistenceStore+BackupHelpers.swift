@@ -196,7 +196,11 @@ extension PersistenceStore {
     return changed
   }
 
-  func mergeBackupMetadata(into contact: Contact, from dto: ContactDTO) -> Bool {
+  func mergeBackupMetadata(
+    into contact: Contact,
+    from dto: ContactDTO,
+    allowWatchlistMembership: Bool = true
+  ) -> Bool {
     var changed = false
     if contact.nickname == nil, let backupNickname = dto.nickname {
       contact.nickname = backupNickname
@@ -243,8 +247,16 @@ extension PersistenceStore {
       contact.customOCVArrayString = backupOCV
       changed = true
     }
-    if contact.avatarImageData == nil, let backupAvatar = dto.avatarImageData {
-      contact.avatarImageData = backupAvatar
+    if !allowWatchlistMembership, contact.isMyNode {
+      contact.isMyNode = false
+      changed = true
+    } else if allowWatchlistMembership, dto.isMyNode, !contact.isMyNode {
+      contact.isMyNode = true
+      changed = true
+    }
+    // Nil firmware is unchecked. An empty string is a checked reading and stays.
+    if contact.myNodeFirmwareVersion == nil, let backupFirmware = dto.myNodeFirmwareVersion {
+      contact.myNodeFirmwareVersion = backupFirmware
       changed = true
     }
     let clampedHeard = clampedBackupLastHeardTimestamp(dto.lastHeardTimestamp)

@@ -23,12 +23,12 @@ final class AppState {
   // MARK: - Location
 
   /// App-wide location service for permission management
-  let locationService = LocationService()
+  let locationService: LocationService
 
   // MARK: - Offline Maps
 
   /// Offline map pack management and network monitoring
-  let offlineMapService = OfflineMapService()
+  let offlineMapService: OfflineMapService
 
   // MARK: - Chat Drafts
 
@@ -40,6 +40,15 @@ final class AppState {
   /// One live editor per conversation opened on this AppState. Repeated lookups
   /// return the same instance until that conversation's editor is retired.
   @ObservationIgnored private var chatDraftEditors: [ChatConversationID: ChatDraftEditor] = [:]
+  @ObservationIgnored private var pendingDirectReplies: [UUID: String] = [:]
+
+  func savePendingDirectReply(_ text: String, forContactID contactID: UUID) {
+    pendingDirectReplies[contactID] = text
+  }
+
+  func consumePendingDirectReply(forContactID contactID: UUID) -> String? {
+    pendingDirectReplies.removeValue(forKey: contactID)
+  }
 
   func chatDraftEditor(for id: ChatConversationID) -> ChatDraftEditor {
     if let editor = chatDraftEditors[id] {
@@ -52,7 +61,7 @@ final class AppState {
 
   func applyPendingDirectReply(contactID: UUID, to editor: ChatDraftEditor) {
     editor.importPendingReply {
-      services?.notificationService.consumeDraft(for: contactID)
+      consumePendingDirectReply(forContactID: contactID)
     }
   }
 
@@ -98,6 +107,14 @@ final class AppState {
   /// Never prompts: screens call this on appear, where a permission dialog
   /// would be unearned — an explicit locate tap does its own prompting.
   func requestPhoneFixIfStale() {
+    // Unknown until CoreLocation first answers, shortly after launch: ask again then.
+    guard locationService.resolvedAuthorizationStatus != nil else {
+      Task { [weak self] in
+        guard let self, await locationService.resolvesToAuthorized() else { return }
+        requestPhoneFixIfStale()
+      }
+      return
+    }
     guard locationService.isAuthorized else { return }
     let hasFreshFix = locationService.currentLocation.map {
       NodeLocationStalenessPolicy.isFixFresh($0.timestamp, now: Date())
@@ -105,6 +122,18 @@ final class AppState {
     if !hasFreshFix {
       locationService.requestLocation()
     }
+  }
+
+  /// The connected radio's own coordinate when it has one, otherwise the phone's.
+  static func radioLocation(device: DeviceDTO?, phone: CLLocation?) -> CLLocationCoordinate2D? {
+    if let device, device.hasLocation {
+      return CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
+    }
+    return phone?.coordinate
+  }
+
+  var radioLocation: CLLocationCoordinate2D? {
+    Self.radioLocation(device: connectedDevice, phone: locationService.currentLocation)
   }
 
   /// Centers the map on the best available location if one is known, otherwise requests one.
@@ -163,6 +192,10 @@ final class AppState {
   let connectionManager: ConnectionManager
   let storeState: StoreState
   let themeService: ThemeService
+  let quickRepliesStore: QuickRepliesStore
+
+  /// App-lifetime synthesizer audio controller for standalone `sq1:` messages and composer audition.
+  let meshSeqPlaybackController: MeshSeqPlaybackController
   private let bootstrapDebugLogBuffer: DebugLogBuffer
 
   /// Convenience accessors
@@ -258,8 +291,15 @@ final class AppState {
   /// Incremented when contacts data changes. Views observe this to reload contact lists.
   var contactsVersion: Int = 0
 
+  /// App ownership lets Refresh finish after the board closes.
+  let watchlistRefreshCoordinator = WatchlistRefreshCoordinator()
+
   /// Incremented when conversations data changes. Views observe this to reload chat lists.
   private(set) var conversationsVersion: Int = 0
+
+  @ObservationIgnored private var pendingConversationsRefresh = false
+  @ObservationIgnored private var pendingContactsRefresh = false
+  @ObservationIgnored private var unreadRefreshGeneration: UInt64 = 0
 
   /// Incremented when a remote-node session changes connection state.
   /// `RoomConversationView` observes this counter via `.onChange` to refresh
@@ -274,20 +314,48 @@ final class AppState {
     sessionStateChangeCount += 1
   }
 
-  /// Bumps `conversationsVersion` and publishes unread totals to Live Activity
-  /// only while the captured radio, services, and version remain current.
+  /// Bumps `conversationsVersion` when foregrounded (deferring while backgrounded)
+  /// and publishes unread totals to Live Activity while the generation stays current.
   @discardableResult
   func refreshConversations() -> Task<Void, Never> {
-    conversationsVersion += 1
-    let version = conversationsVersion
+    unreadRefreshGeneration &+= 1
+    let generation = unreadRefreshGeneration
+    if isInForeground {
+      conversationsVersion += 1
+    } else {
+      pendingConversationsRefresh = true
+    }
+    guard conversationUnreadOperations.shouldPublish(liveActivityManager) else {
+      return Task {}
+    }
     let capturedServices = services
     let radioID = currentRadioID
     return Task { @MainActor [weak self] in
       guard let self, let capturedServices, let radioID else { return }
       let total = await conversationUnreadOperations.read(capturedServices.dataStore, radioID)
       guard !Task.isCancelled, services === capturedServices,
-            currentRadioID == radioID, conversationsVersion == version else { return }
+            currentRadioID == radioID, unreadRefreshGeneration == generation else { return }
       await conversationUnreadOperations.publish(liveActivityManager, total)
+    }
+  }
+
+  func noteContactsChanged() {
+    if isInForeground {
+      contactsVersion += 1
+    } else {
+      pendingContactsRefresh = true
+    }
+  }
+
+  func flushDeferredViewRefreshes() {
+    guard isInForeground else { return }
+    if pendingConversationsRefresh {
+      pendingConversationsRefresh = false
+      conversationsVersion += 1
+    }
+    if pendingContactsRefresh {
+      pendingContactsRefresh = false
+      contactsVersion += 1
     }
   }
 
@@ -299,8 +367,10 @@ final class AppState {
     conversationsVersion += 1
     loadPersistedRegionSelection()
     themeService.refreshFromUserDefaults()
+    quickRepliesStore.refreshFromUserDefaults()
     // Restore is refused while connected, so this cannot race a live session.
     // Empties entries; the registry stays so later opens mint fresh coordinators.
+    chatPrewarmRefresher?.cancelAll()
     chatCoordinatorRegistry?.clear()
     bumpServicesVersion()
     return Task { [weak self] in
@@ -311,6 +381,9 @@ final class AppState {
   /// Bumps `servicesVersion` so observing views re-run `performInitialLoad`.
   func bumpServicesVersion() {
     servicesVersion += 1
+    if !isInForeground {
+      pendingConversationsRefresh = true
+    }
   }
 
   // MARK: - Connection UI State
@@ -331,7 +404,7 @@ final class AppState {
   }
 
   /// Battery monitoring (polling, thresholds, low-battery notifications)
-  let batteryMonitor = BatteryMonitor()
+  let batteryMonitor: BatteryMonitor
 
   /// SwiftUI's view of the per-connection signal-bars engine. Lives at app scope and binds
   /// to each connection's engine, so the toolbar renders an empty table while disconnected
@@ -354,6 +427,9 @@ final class AppState {
 
   var staleNodeCleanupTask: Task<Void, Never>?
   var staleNodeCleanupServiceID: ObjectIdentifier?
+  var staleNodeCleanupRadioID: UUID?
+  var staleNodeCleanupBackoffUntil: [UUID: Date] = [:]
+  var cleanRecipientServiceID: ObjectIdentifier?
 
   /// Offered recipient ids last given to Shortcuts in this process.
   /// Nil until the first publish. A new process starts nil again.
@@ -380,6 +456,35 @@ final class AppState {
 
   /// Task consuming RxLogService's entry stream for Live Activity freshness, canceled on disconnect
   var rxLogEventsTask: Task<Void, Never>?
+  @ObservationIgnored var rxLogEventsSubscriptionGeneration: UUID?
+  @ObservationIgnored private var reportedScenePhase: ScenePhase?
+
+  var effectiveScenePhase: ScenePhase {
+    #if DEBUG
+      if let scenePhaseOverride { return scenePhaseOverride }
+    #endif
+    let appPhase: ScenePhase = switch UIApplication.shared.applicationState {
+    case .background: .background
+    case .inactive: .inactive
+    case .active: .active
+    @unknown default: .active
+    }
+    guard let reportedScenePhase else { return appPhase }
+    if reportedScenePhase == .background || appPhase == .background { return .background }
+    if reportedScenePhase == .inactive || appPhase == .inactive { return .inactive }
+    return .active
+  }
+
+  var isInForeground: Bool {
+    effectiveScenePhase != .background
+  }
+
+  func updateScenePhase(_ phase: ScenePhase) {
+    reportedScenePhase = phase
+    if phase != .background {
+      flushDeferredViewRefreshes()
+    }
+  }
 
   /// Task probing the radio's sync registry and starting the signal-bars engine. Runs off
   /// the wiring path so a `listSync` timeout can't stall connection setup.
@@ -436,6 +541,7 @@ final class AppState {
 
   #if DEBUG
     /// Optional test-only hooks for deterministic lifecycle ordering tests.
+    var scenePhaseOverride: ScenePhase?
     var bleEnterBackgroundOverride: (@MainActor () async -> Void)?
     var bleBecomeActiveOverride: (@MainActor () async -> Void)?
     /// Parks power-off cleanup at the Live Activity await. Nil uses the real activity end.
@@ -537,6 +643,8 @@ final class AppState {
   }
 
   @ObservationIgnored let defaults: UserDefaults
+  @ObservationIgnored private let isPlaceholder: Bool
+  @ObservationIgnored private var hasRequestedStoreLoad = false
   @ObservationIgnored let conversationUnreadOperations: ConversationUnreadOperations
 
   // MARK: - Initialization
@@ -551,18 +659,24 @@ final class AppState {
   ) {
     self.defaults = defaults
     self.conversationUnreadOperations = conversationUnreadOperations
+    self.isPlaceholder = isPlaceholder
+    locationService = LocationService(isInert: isPlaceholder)
+    offlineMapService = OfflineMapService(isInert: isPlaceholder, defaults: defaults)
     onboarding = OnboardingState(defaults: defaults)
     draftStore = DraftStore(defaults: defaults)
 
-    let store = StoreService()
+    let store = StoreService(startObservingTransactions: false)
     let theme = ThemeService(store: store, defaults: defaults)
-    storeState = StoreState(service: store)
+    storeState = StoreState(service: store, defaults: defaults)
     themeService = theme
+    quickRepliesStore = QuickRepliesStore(defaults: defaults)
+    meshSeqPlaybackController = MeshSeqPlaybackController()
 
     connectionManager = injectedConnectionManager
       ?? ConnectionManager(modelContainer: modelContainer, defaults: defaults)
     connectionUI = injectedConnectionUI ?? ConnectionUIState()
     connectionUI.hasSystemPairingRegistry = connectionManager.hasSystemPairingRegistry
+    batteryMonitor = BatteryMonitor(defaults: defaults)
     batteryMonitor.configure(connectionManager: connectionManager)
 
     let bootstrapBuffer = DebugLogBuffer(dataStore: connectionManager.persistenceStore)
@@ -591,9 +705,20 @@ final class AppState {
       guard let self, self.connectionState.isConnected else { return nil }
       return self.connectedDevice?.radioID
     }
+    liveActivityManager.scenePhaseProvider = { [weak self] in
+      self?.effectiveScenePhase ?? .background
+    }
+    liveActivityManager.onActivityStateChanged = { [weak self] _ in
+      self?.reconcileLiveActivityMonitoring()
+    }
+    batteryMonitor.shouldRunRefreshLoopProvider = { [weak self] in
+      self?.isInForeground ?? false
+    }
 
     // Wire app state provider for incremental sync support
-    connectionManager.appStateProvider = AppStateProviderImpl()
+    connectionManager.appStateProvider = AppStateProviderImpl(
+      isInForeground: { [weak self] in self?.isInForeground ?? false }
+    )
 
     // Wire the phone-fix bridge so ingestion can stamp receive-time location
     // onto live messages (the path map's receiver pin).
@@ -616,6 +741,8 @@ final class AppState {
 
     connectionManager.onLastConnectedDeviceCleared = { [weak self] in
       guard let self else { return }
+      navigation.clearWatchlistRoot()
+      chatPrewarmRefresher?.cancelAll()
       chatCoordinatorRegistry?.clear()
       refreshConversations()
       bumpServicesVersion()
@@ -625,6 +752,8 @@ final class AppState {
     // Live Activity immediately, while connectionState is still .connecting.
     connectionManager.onAutoReconnectStarted = { [weak self] receipt in
       guard let self, connectionManager.isCurrent(receipt) else { return }
+      recordStaleNodeCleanupInterruptionIfActive()
+      cancelStaleNodeCleanup()
       await liveActivityManager.handleConnectionLost { [weak self] in
         self?.connectionManager.isCurrent(receipt) ?? false
       }
@@ -673,13 +802,42 @@ final class AppState {
 
     loadPersistedRegionSelection()
 
-    // The path suggestion drives real navigation; the placeholder has no scene to navigate,
-    // so skip the work and the strong self-capture it would keep alive.
-    if !isPlaceholder {
+    watchlistRefreshCoordinator.configure(
+      store: connectionManager.persistenceStore,
+      failureStore: WatchlistFailureStore(defaults: defaults),
+      now: { Date() },
+      onContactsChanged: { [weak self] in
+        self?.noteContactsChanged()
+      },
+      dependencies: WatchlistRefreshCoordinator.Dependencies(
+        operations: { [weak self] in
+          self?.services.map(WatchlistRefreshCoordinator.Operations.init(services:))
+        },
+        radioID: { [weak self] in self?.connectedDevice?.radioID },
+        selfPublicKey: { [weak self] in self?.connectedDevice?.publicKey },
+        connectionState: { [weak self] in self?.connectionState ?? .disconnected },
+        sessionIdentity: { [weak self] in
+          self?.services.map { ObjectIdentifier($0.session) }
+        },
+        connectionStates: { [weak self] in
+          guard let self else {
+            return AsyncStream { $0.finish() }
+          }
+          return self.connectionManager.subscribeToConnectionState()
+        }
+      )
+    )
+
+    // The placeholder has no scene to navigate and completed onboarding never resumes,
+    // so skipping both keeps background launches from touching CoreLocation.
+    if !isPlaceholder, !onboarding.hasCompletedOnboarding {
       Task { [regionAlreadySet = regionSelection != nil] in
+        guard connectionManager.pairedAccessoriesCount > 0
+          || connectionManager.lastConnectedDeviceID != nil else { return }
+        let locationStatus = await locationService.resolveAuthorizationStatus()
         let suggested = await onboarding.suggestedStartingPath(
           connectionManager: connectionManager,
-          locationAuthorizationStatus: locationService.authorizationStatus,
+          locationAuthorizationStatus: locationStatus,
           regionAlreadySet: regionAlreadySet
         )
         if !suggested.isEmpty {
@@ -689,10 +847,24 @@ final class AppState {
     }
   }
 
+  /// Starts StoreKit work on first foreground entry so background launches never touch it.
+  func activateStoreIfNeeded() {
+    guard !isPlaceholder else { return }
+    storeState.service.startObservingTransactionsIfNeeded()
+    #if !SIDELOAD
+      guard !hasRequestedStoreLoad, storeState.service.loadState == .idle else { return }
+      hasRequestedStoreLoad = true
+      Task { await storeState.service.load() }
+    #endif
+  }
+
   /// Flushes and retires chat drafts, then cancels `StoreService`'s `Transaction.updates`
   /// listener, which otherwise leaks across a before-first-unlock `AppState` swap.
   /// Connection teardown stays on `ConnectionManager`.
   func shutdown() {
+    liveActivityManager.stopObservingDeviceLockState()
+    watchlistRefreshCoordinator.shutdown()
+    chatPrewarmRefresher?.cancelAll()
     cancelFreshPairingOperation()
     cancelStaleNodeCleanup()
     flushChatDrafts()
@@ -700,6 +872,7 @@ final class AppState {
       editor.retire()
     }
     chatDraftEditors.removeAll()
+    meshSeqPlaybackController.stop()
     storeState.service.shutdown()
   }
 
@@ -712,6 +885,7 @@ final class AppState {
     // launch" signal that distinguishes a brand-new install from an upgrader.
     #if DEBUG
       let isScreenshotMode = ProcessInfo.processInfo.isScreenshotMode
+        || ProcessInfo.processInfo.wifiLaunchTarget != nil
     #else
       let isScreenshotMode = false
     #endif
@@ -724,6 +898,7 @@ final class AppState {
     // (which fires during activate) finds currentActivity populated and can update it.
     await liveActivityManager.recoverExistingActivity()
     liveActivityManager.startObservingEnablement()
+    liveActivityManager.startObservingDeviceLockState()
     await connectionManager.activate()
     // The one-time store migrations inside activate() can materialize data the UI
     // already asked for and missed — most importantly the radioID backfill that
@@ -741,10 +916,11 @@ final class AppState {
   /// Per-session teardown for connection-loss and explicit disconnect.
   /// Cancels event tasks; the coordinator registry stays so an open chat
   /// keeps its timeline.
-  func tearDownAppStateSessionState() {
+  func tearDownAppStateSessionState(clearNavigationLinks: Bool = true) {
     connectionWiringJob?.cancel()
     connectionWiringJob = nil
     wiredConnectionGeneration = nil
+    cleanRecipientServiceID = nil
     cancelStaleNodeCleanup()
     settingsEventsTask?.cancel()
     settingsEventsTask = nil
@@ -752,12 +928,14 @@ final class AppState {
     syncDataEventsTask = nil
     advertisementEventsTask?.cancel()
     advertisementEventsTask = nil
-    rxLogEventsTask?.cancel()
-    rxLogEventsTask = nil
+    cancelRxLogLiveActivitySubscription()
     tearDownSignalBars()
     tearDownSignalMapper()
+    chatPrewarmRefresher?.cancelAll()
     messageEventDispatcher.cancelAll()
-    navigation.clearPendingLinks(signalMapperRideActive: signalMapperRideSession != nil)
+    if clearNavigationLinks {
+      navigation.clearPendingLinks(signalMapperRideActive: signalMapperRideSession != nil)
+    }
     nodeLocationPrompt.endSession()
     radioSwapPrompt.endSession()
     radioSetUpPrompt.endSession()
@@ -774,7 +952,7 @@ final class AppState {
 
   /// Drops per-slot drafts, cached `ChatCoordinator`s, and the selected route.
   /// Coordinators outlive the connection, so without eviction the next occupant renders the prior timeline.
-  func handleChannelSlotOccupantChanged(radioID: UUID, indices: Set<UInt8>) {
+  func handleChannelSlotOccupantChanged(radioID: UUID, indices: Set<UInt8>) async {
     for channelIndex in indices {
       let id = ChatConversationID.channel(radioID: radioID, channelIndex: channelIndex)
       retireChatDraftEditor(for: id)
@@ -782,6 +960,7 @@ final class AppState {
     draftStore.clearChannelDrafts(radioID: radioID, indices: indices)
     for channelIndex in indices {
       let id = ChatConversationID.channel(radioID: radioID, channelIndex: channelIndex)
+      chatPrewarmRefresher?.cancel(for: id)
       chatCoordinatorRegistry?.remove(for: id)
       channelSlotGenerations[id, default: 0] += 1
     }
@@ -794,6 +973,10 @@ final class AppState {
       navigation.setChatsRoute(nil)
     }
     refreshConversations()
+    if let notificationService = services?.notificationService, !indices.isEmpty {
+      await notificationService.removeDeliveredNotifications(forChannelIndices: indices, radioID: radioID)
+      notificationService.scheduleBadgeUpdate()
+    }
   }
 
   private func resetRadioScopedToolWorkspaces() {
@@ -837,8 +1020,9 @@ final class AppState {
 
   func handleConnectionLoss(_ receipt: ConnectionLossReceipt) async {
     guard connectionManager.isCurrent(receipt) else { return }
+    recordStaleNodeCleanupInterruptionIfActive()
     reconcileConnectionLinkSwitch()
-    tearDownAppStateSessionState()
+    tearDownAppStateSessionState(clearNavigationLinks: receipt.retiredGeneration != nil)
     syncCoordinator = nil
     connectionUI.handleDisconnect(
       connectionState: connectionState,
@@ -846,7 +1030,8 @@ final class AppState {
       shouldSuppressDisconnectedPill: connectionManager.shouldSuppressDisconnectedPill
     )
     batteryMonitor.stop()
-    batteryMonitor.clearThresholds()
+    batteryMonitor.clearFetchedBattery()
+    BatteryRefreshScheduler.cancelPending()
     lastBumpedServicesID = nil
     // Refresh the active timeline from storage to pick up status changes made during retirement.
     bumpServicesVersion()
@@ -935,20 +1120,17 @@ final class AppState {
     wireMessageEvents(snapshot: snapshot)
     await wireLiveActivityCallbacks(snapshot: snapshot)
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
+    wireRxLogMonitor(snapshot: snapshot)
     await services.channelService.setSlotOccupantChangedHandler { [weak self] radioID, indices in
-      await MainActor.run {
-        guard let self else { return }
-        self.handleChannelSlotOccupantChanged(radioID: radioID, indices: indices)
-      }
+      await self?.handleChannelSlotOccupantChanged(radioID: radioID, indices: indices)
     }
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
 
     let servicesID = ObjectIdentifier(services)
     if lastBumpedServicesID != servicesID {
       lastBumpedServicesID = servicesID
-      servicesVersion += 1
+      bumpServicesVersion()
     }
-    UNUserNotificationCenter.current().delegate = services.notificationService
     services.notificationService.setStringProvider(NotificationStringProviderImpl())
     await services.notificationService.setup()
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
@@ -961,7 +1143,7 @@ final class AppState {
       guard let radioID else { return (contacts: 0, channels: 0, rooms: 0) }
       return await (try? dataStore.getTotalUnreadCounts(radioID: radioID)) ?? (contacts: 0, channels: 0, rooms: 0)
     }
-    await services.notificationService.updateBadgeCount { [weak self] in
+    services.notificationService.scheduleBadgeUpdate { [weak self] in
       guard let self else { return false }
       return context.isCurrent(connectionManager)
     }
@@ -973,11 +1155,27 @@ final class AppState {
   // MARK: - Stale Node Cleanup
 
   private static let staleNodeCleanupCooldown: TimeInterval = 3 * 60 * 60
+  static let staleNodeCleanupRetryCooldown: TimeInterval = 15 * 60
 
   func cancelStaleNodeCleanup() {
     staleNodeCleanupTask?.cancel()
     staleNodeCleanupTask = nil
     staleNodeCleanupServiceID = nil
+    staleNodeCleanupRadioID = nil
+  }
+
+  private func recordStaleNodeCleanupBackoff(for radioID: UUID) {
+    staleNodeCleanupBackoffUntil[radioID] = Date().addingTimeInterval(Self.staleNodeCleanupRetryCooldown)
+  }
+
+  private func recordStaleNodeCleanupInterruptionIfActive() {
+    guard staleNodeCleanupTask != nil,
+          let radioID = staleNodeCleanupRadioID,
+          !connectionManager.shouldSuppressDisconnectedPill else { return }
+    recordStaleNodeCleanupBackoff(for: radioID)
+    logger.warning(
+      "Stale node cleanup interrupted by connection loss; backing off for \(Int(Self.staleNodeCleanupRetryCooldown))s"
+    )
   }
 
   /// Runs automatic cleanup of stale non-favorite nodes if the threshold is configured.
@@ -992,11 +1190,19 @@ final class AppState {
       cancelStaleNodeCleanup()
       return false
     }
-    guard let services = connectionManager.services else { return false }
+    guard isInForeground else { return false }
+    guard let services = connectionManager.services,
+          let radioID = connectionManager.connectedDevice?.radioID else { return false }
     let serviceID = ObjectIdentifier(services)
     guard force || staleNodeCleanupTask == nil || staleNodeCleanupServiceID != serviceID else { return false }
 
-    if !force {
+    if force {
+      staleNodeCleanupBackoffUntil.removeValue(forKey: radioID)
+    } else {
+      if let retryAt = staleNodeCleanupBackoffUntil[radioID], Date() < retryAt {
+        logger.debug("Stale node cleanup skipped — retry backoff active")
+        return false
+      }
       let lastRunTimestamp = defaults.double(forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
       let lastRun = lastRunTimestamp > 0 ? Date(timeIntervalSinceReferenceDate: lastRunTimestamp) : Date.distantPast
       guard Date().timeIntervalSince(lastRun) >= Self.staleNodeCleanupCooldown else {
@@ -1008,6 +1214,7 @@ final class AppState {
     let previousTask = staleNodeCleanupTask
     previousTask?.cancel()
     staleNodeCleanupServiceID = serviceID
+    staleNodeCleanupRadioID = radioID
     staleNodeCleanupTask = Task {
       await previousTask?.value
       defer {
@@ -1016,15 +1223,30 @@ final class AppState {
         if !Task.isCancelled {
           staleNodeCleanupTask = nil
           staleNodeCleanupServiceID = nil
+          staleNodeCleanupRadioID = nil
         }
       }
       guard !Task.isCancelled, connectionManager.services === services else { return }
       do {
-        let result = try await connectionManager.removeStaleNodes(olderThanDays: threshold)
+        let result = try await connectionManager.removeStaleNodes(
+          olderThanDays: threshold,
+          shouldContinue: { [weak self] in self?.isInForeground ?? false }
+        )
+        let stoppedOnErrorOrDrop = result.removed < result.total || connectionManager.services !== services
+        if !Task.isCancelled, stoppedOnErrorOrDrop, !connectionManager.shouldSuppressDisconnectedPill {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
         guard !Task.isCancelled, connectionManager.services === services else { return }
-        defaults.set(Date().timeIntervalSinceReferenceDate, forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
-        if result.total > 0 {
-          logger.info("Stale node cleanup: removed \(result.removed) of \(result.total) nodes older than \(threshold) days")
+        if result.removed == result.total, result.deferredCount == 0 {
+          defaults.set(Date().timeIntervalSinceReferenceDate, forKey: AppStorageKey.lastStaleCleanupDate.rawValue)
+          staleNodeCleanupBackoffUntil.removeValue(forKey: radioID)
+        } else if result.removed == result.total, result.deferredCount > 0, isInForeground {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
+        if result.total > 0 || result.deferredCount > 0 {
+          logger.info(
+            "Stale node cleanup: removed \(result.removed) of \(result.total) nodes older than \(threshold) days (deferred: \(result.deferredCount))"
+          )
         } else {
           logger.debug("Stale node cleanup: no stale nodes found")
         }
@@ -1034,6 +1256,9 @@ final class AppState {
       } catch is CancellationError {
         return
       } catch {
+        if !Task.isCancelled, !connectionManager.shouldSuppressDisconnectedPill {
+          recordStaleNodeCleanupBackoff(for: radioID)
+        }
         logger.warning("Stale node cleanup failed: \(error.localizedDescription)")
       }
     }
@@ -1097,8 +1322,7 @@ extension AppState {
 
   private static func makePlaceholder() -> AppState {
     let state = AppState(modelContainer: makeInMemoryContainer(), isPlaceholder: true)
-    // Cancel the transaction listener the store service starts in init; the placeholder never
-    // observes purchases, and the listener would otherwise self-retain for the process lifetime.
+    // The placeholder never runs a scene, so release anything its init started.
     state.shutdown()
     return state
   }

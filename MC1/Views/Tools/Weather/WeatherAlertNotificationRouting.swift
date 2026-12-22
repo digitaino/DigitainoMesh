@@ -4,8 +4,8 @@ import SwiftUI
 
 /// What a tapped alert notification does to the app (docs/MESHWX_UI.md §16).
 ///
-/// Installed once at launch: the notification delegate is per connection and the Weather tool's
-/// model lives for one visit, so neither of them can be what a tap lands on.
+/// The tap arrives through `AppState.handleNotificationAction`, which may run before the launch
+/// task installs this, and the Weather tool's model lives for one visit.
 /// `WeatherAlertNotificationTap` holds what was tapped; this turns it into navigation, and the
 /// tool takes the alert itself when it next appears.
 ///
@@ -39,7 +39,7 @@ enum WeatherAlertNotificationRouting {
   }
 
   /// Opens the Weather tool, leaving the tapped alert where the tool will find it.
-  private static func open(_ appState: AppState) {
+  static func open(_ appState: AppState) {
     appState.navigation.selectedTool = .weather
     appState.navigation.selectedTab = AppTab.tools.rawValue
   }

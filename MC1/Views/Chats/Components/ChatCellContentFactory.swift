@@ -31,6 +31,8 @@ struct ChatCellContentFactory {
   /// Shared timestamp-reveal offset for the conversation. A reference type so a mid-drag
   /// mutation reaches every hosted cell; see `ChatTimestampRevealState`.
   let timestampReveal: ChatTimestampRevealState
+  var playbackController: MeshSeqPlaybackController?
+  var playbackScope: MeshSeqPlaybackScope?
 
   /// The swipe modifiers wrap `MessageBubbleView` rather than living inside it. Both bubble
   /// views are `Equatable` on `MessageItem` alone so SwiftUI can skip re-bodying unchanged
@@ -43,7 +45,8 @@ struct ChatCellContentFactory {
       deviceName: deviceName,
       configuration: configuration,
       resolver: resolver,
-      actions: actions
+      actions: actions,
+      playbackScope: playbackScope
     )
     // Reply availability matches `MessageActionAvailability.canReply`: you reply to someone
     // else's message, so outgoing rows install no gesture at all.
@@ -52,20 +55,9 @@ struct ChatCellContentFactory {
       actions.onReply(message)
     }
     .swipeToRevealTimestamp(date: item.envelope.date)
-    // Search flash. Drawn out here for the same reason the swipe modifiers are: the bubble
-    // is `Equatable` on `MessageItem` and would skip re-bodying, but the wrapper re-renders
-    // whenever the item changes — which is exactly when the flag flips.
-    .background(alignment: .center) {
-      if item.isSearchHighlighted {
-        RoundedRectangle(cornerRadius: 12)
-          .fill(Color.accentColor.opacity(0.22))
-          .padding(.horizontal, 6)
-          .transition(.opacity)
-      }
-    }
-    .animation(.easeInOut(duration: 0.25), value: item.isSearchHighlighted)
     .environment(\.appTheme, theme)
     .environment(\.openURL, openURL)
     .environment(\.chatTimestampReveal, timestampReveal)
+    .environment(\.meshSeqPlayback, playbackController)
   }
 }

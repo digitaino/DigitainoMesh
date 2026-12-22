@@ -72,6 +72,11 @@ public extension ConnectionManager {
       surfacedAuthFailureDeviceID = nil
       lastCleanChannelSync = nil
       lastAttemptedChannelSync = nil
+    case .identityImportFailed:
+      connectionIntent = .none
+      surfacedAuthFailureDeviceID = nil
+      lastCleanChannelSync = nil
+      lastAttemptedChannelSync = nil
     case .resyncFailed, .wifiAddressChange, .wifiReconnectPrep, .bluetoothConnectPrep, .pairingFailed:
       break
     }
@@ -103,7 +108,7 @@ public extension ConnectionManager {
     do {
       await simulatorMode.connect()
       try requireAttemptOwnership(request, attempt)
-      let physical = SimulatorMockTransport()
+      let physical = SimulatorMockTransport(respondsToCommands: true)
       let binding = attempt.binding
       let session = makeBoundSession(
         transport: SessionBoundTransport(transport: physical, binding: binding),
@@ -111,7 +116,8 @@ public extension ConnectionManager {
       )
       let resource = ConnectionResource(binding: binding, transport: physical, session: session, wifi: nil, ble: nil)
       attempt.resource = resource
-      await installFloodScopeRecovery(on: resource, requestID: request.id)
+      try await session.start()
+      try requireAttemptOwnership(request, attempt)
       let container = ServiceContainer(
         session: session, dataStore: persistenceStore, radioID: MockDataProvider.simulatorDeviceID,
         appStateProvider: appStateProvider, phoneLocationProvider: phoneLocationProvider,
@@ -131,6 +137,8 @@ public extension ConnectionManager {
         }
       #endif
       try await simulatorMode.seedDataStore(persistenceStore)
+      try requireAttemptOwnership(request, attempt)
+      try await container.warmUp()
       try requireAttemptOwnership(request, attempt)
       await container.chatSendQueueService.hydrate()
       try requireAttemptOwnership(request, attempt)

@@ -6,17 +6,29 @@ How to implement emoji reactions compatible with MeshCore One.
 
 Reactions target messages by a hash of their content. Every node that received the original message can compute the same hash independently.
 
-1. Concatenate the message's UTF-8 text bytes with the sender's original timestamp as a little-endian `UInt32`
+1. Concatenate the message's UTF-8 text bytes with the sender timestamp as a 4-byte little-endian unix time
 2. SHA-256 the result
 3. Take the first 5 bytes (40 bits)
 4. Encode as 8 characters of [Crockford Base32](https://www.crockford.com/base32.html)
 
 ```
-SHA-256( UTF-8(text) + LE(UInt32(senderTimestamp)) )
+SHA-256( UTF-8(text) + LE32(timestamp) )
   → first 5 bytes → Crockford Base32 → "b45pc4ek"
 ```
 
-Use the **sender's original timestamp**, not your local receive time, so all nodes agree on the hash.
+Use the **sender timestamp from the packet**, not the local receive time, so all nodes agree on the hash. Group text messages and plain text messages (direct messages) use this.
+
+Room posts and group datagrams have no sender timestamp. Use a `0x01` byte instead:
+
+```
+SHA-256( 0x01 + bytes )
+  → first 5 bytes → Crockford Base32
+```
+
+- **Room post.** `bytes` are the post text after the 4-byte sender pubkey prefix (`txt_type` `0x02`).
+- **Group datagram.** `bytes` are the `data` field.
+
+Two copies with the same hash and sender: attach to the newest stored copy. A reaction that arrives before any copy attaches to the first copy that arrives; later copies don't take it.
 
 ### Why Crockford Base32?
 
@@ -30,7 +42,7 @@ Why v1 emoji-first (decided 2026-10-04): it is the one form every stock MeshCore
 
 ### v1 — emit this
 
-**Channel** (includes target sender to disambiguate identical messages from different users):
+**Group text** (includes the sender name to disambiguate identical messages from different users):
 ```
 {emoji}@[{targetSenderName}]\n{hash}
 ```
@@ -38,7 +50,11 @@ Example: `👍@[AlphaNode]` + newline + `b45pc4ek`
 
 Also accepted on receive: mention-first `@[{targetSenderName}]{emoji}\n{hash}`, which stock 1.4.1+ emits.
 
-**DM** (two-party, sender is unambiguous):
+`{targetSenderName}` is the name from the group text body, `<sender name>: <message body>`. Queue unmatched bodies that do match this format; do not persist them as chat.
+
+Upstream has said it will stop accepting the emoji-first order "once enough apps have been updated". When it does, this app must switch to mention-first: check docs/Reactions.md on every sync.
+
+**Plain text message** (direct message, two-party, sender is unambiguous):
 ```
 {emoji}\n{hash}
 ```
@@ -74,13 +90,21 @@ Structurally a v1 reaction whose emoji field carries a readable phrase. Stock 1.
 
 Stock MeshCore One never parsed v2; there it is a plain-text message.
 
+**Room post** (sender field is the sender pubkey prefix):
+```
+@[{sender pubkey prefix}]{emoji}\n{hash}
+```
+Example: `@[A1B2C3D4]👍\nb45pc4ek`
+
+Sent as a room post. The post text is the line above. `{hash}` is the no-timestamp hash of the target post. Match posts in that room, including the local node's own posts. Ignore the post timestamp the room server wrote onto the reaction. No emoji-first form.
+
 ## Receiving Reactions
 
 When you receive a message, check if it matches a reaction format (v3, v2 or v1) before treating it as a regular message.
 
-**If it's a reaction:** look up the target message by hash. If the target hasn't arrived yet (out-of-order delivery is common on mesh), queue the reaction and match it when the target appears.
+**If it's a reaction:** look up the target message by hash. If the target hasn't arrived yet (out-of-order delivery is common on mesh), queue the reaction and match it when the target appears. Use the no-timestamp hash for a room post or a group datagram, and the normal hash for everything else.
 
-**If it's a regular message:** compute its hash and index it so future reactions can find it. Also check your pending queue for reactions already waiting on this hash.
+**If it's a regular message:** compute its hash and index it so future reactions can find it. Also check the pending queue for reactions already waiting on this hash. Index room posts and group datagrams with the no-timestamp hash, or a reaction that got there first sits in the queue until it falls off.
 
 ### Parsing order
 
@@ -106,3 +130,5 @@ For reactions whose target hasn't arrived yet, keep a per-session queue keyed by
 - Flushes the matching entries whenever a regular message is indexed.
 
 Implementations are free to choose different cap/eviction policies, but should expect out-of-order delivery to occasionally exceed seconds.
+
+Group text lookup can scan about five minutes around the reaction. Room posts and group datagrams match the saved messages for that room or channel.

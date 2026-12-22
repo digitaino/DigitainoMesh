@@ -330,7 +330,7 @@ struct PacketScopeDetailView: View {
           locatedNodes: locatedNodes,
           linesOverride: visibleLines,
           overlays: overlays,
-          cameraBottomSheetFraction: panelHeight / max(proxy.size.height, 1),
+          cameraBottomPadding: panelHeight + proxy.safeAreaInsets.bottom,
           cameraCoordinates: coverage.pinCoordinates,
           onPointTap: { point in
             // A repeater pin is inert by design; a tap on one is a tap on the

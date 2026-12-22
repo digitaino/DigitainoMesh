@@ -13,6 +13,7 @@ public enum StoreCatalog {
     public static let marine = "com.digitaino.PocketMesh.theme.marine"
     public static let olive = "com.digitaino.PocketMesh.theme.olive"
     public static let lavender = "com.digitaino.PocketMesh.theme.lavender"
+    public static let spruce = "com.digitaino.PocketMesh.theme.spruce"
     public static let sakura = "com.digitaino.PocketMesh.theme.sakura"
     public static let solarized = "com.digitaino.PocketMesh.theme.solarized"
     public static let nord = "com.digitaino.PocketMesh.theme.nord"
@@ -23,7 +24,7 @@ public enum StoreCatalog {
     /// bundle is the only theme purchase — so this set is purely the bundle's entitlement
     /// expansion and the per-theme ownership keys used to render locked/owned state.
     public static let bundledThemeIDs: Set<String> =
-      [ember, fern, marine, olive, lavender, sakura, solarized, nord, catppuccin]
+      [ember, fern, marine, olive, lavender, spruce, sakura, solarized, nord, catppuccin]
   }
 
   public enum Tip {

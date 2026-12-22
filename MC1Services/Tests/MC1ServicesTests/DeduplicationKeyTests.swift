@@ -90,4 +90,15 @@ struct DeduplicationKeyTests {
     #expect(key.hasPrefix("dm-"))
     #expect(key.count > 10)
   }
+
+  @Test
+  func `moving a channel refiles picture and tune keys like text ones`() {
+    let blob = Data([0x01, 0x02])
+    #expect(DeduplicationKey.movingChannel(
+      DeduplicationKey.channelMCOImage(channelIndex: 5, dataField: blob), from: 5, to: 1
+    ) == DeduplicationKey.channelMCOImage(channelIndex: 1, dataField: blob))
+    #expect(DeduplicationKey.movingChannel(
+      DeduplicationKey.channelMeshSeq(channelIndex: 5, dataField: blob), from: 5, to: 1
+    ) == DeduplicationKey.channelMeshSeq(channelIndex: 1, dataField: blob))
+  }
 }

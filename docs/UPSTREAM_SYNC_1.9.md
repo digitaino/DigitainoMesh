@@ -339,3 +339,53 @@ kept" rule.
 
 **Risk, highest first:** stored history on a radio swap or erase (§3 A–D), then maps (§3 J),
 then chats (decisions 2 and 3).
+
+## 8. As built (2026-12-22)
+
+Merged on `upstream-sync-1.9`. The five decisions in §6 were followed. What differs from the plan, or is easy to undo by mistake at the next sync:
+
+- **Chat search reveal.** Scrolling up shows a small pill, not the find bar. Upstream's find bar replaces the composer, so opening it on a scroll would take the text field away from someone who is only reading back. The pill, Command-F and a VoiceOver action open it. The toolbar slot stays with the radio pill.
+- **Slot changes during a radio swap.** `applyRadioChannelInfo(_:to:keepingHistory:)` holds back every reset upstream added (pin, level, region, messages) while the channel guard is armed.
+- **Key import.** `importConnectionIdentity` rebuilds the connection without `prepareConnection`, so it arms the swap guard itself when the key is new and no other radio has it.
+- **Moved channel history.** `ChannelService.onChannelHistoryMoved` makes `HeardRepeatsService` reload its keys after a duplicate slot is emptied. `DeduplicationKey.movingChannel` covers picture and tune keys.
+- **Reactions.** `ReactionService.buildReactionText(emoji:target:)` is the one place the send queue builds a channel reaction, and it is emoji-first. meshcore-open v1 is no longer read. **Upstream's docs/Reactions.md says a later release will stop accepting emoji-first.** Read that file first at every sync: the day it ships, our reactions show as chat text on stock apps.
+- **GPS settings** are keyed by `Device.id`. `DevicePreferenceStore` now lives in MC1Services.
+- **Contact deleted by the radio.** The fork keeps a contact that has messages. `CanonicalIdentitySettlementTests` was changed to match.
+- **Weather alerts** go through upstream's `NotificationCenterRouter` as `NotificationUserAction.weatherAlertTap`; a silent alert is listed without a banner.
+- **Store.** History v15 is upstream's schema with the fork's fields, v16 adds `ContactAvatarRecord`. See "Migration" below.
+- **Purchases.** Upstream's purchase screens and their tests are removed. Spruce is in the catalog and shows only for owners. About keeps its Support row.
+- **SurveyKit** accepts swift-crypto 3.x to 5.x, because MeshCore now pins 5.0.0 and the survey server is still on 3.x.
+- **MapLibre symbols.** 7.x no longer publishes a separate dSYM, so `ci/include-maplibre-dsym.sh` gets a 404 and only warns. The dSYM is inside the 7.1.0 xcframework, which Xcode should copy into archives by itself. Look for `MapLibre*.dSYM` in the first 1.9.0 archive; if it is there, remove the script and its build phase.
+- `CanonicalIdentityConsumerTests` and `ChannelResendPreparationTests` were removed; upstream's settlement and resend suites cover the same behaviour.
+
+### Checks
+
+- MeshCore 499 tests, MC1Services 4,343, SurveyKit 31: all pass. MC1Services has to run with
+  Swift Testing's parallelization width at 1; wider runs give false failures.
+- App tests: about 4,670 in eight groups, without the StoreKit suites. Left failing, none from
+  this merge: `NeighborSNRMapBuilder` "ambiguous fallback neighbor" (the fork fixture conflict
+  recorded for 1.6), `SettingsTabNavigation` on Appearance and `NodeAuthenticationViewModel`
+  "failed flood fallback" (both fail the same way on v1.9.0).
+- `InlineImageRedirect` "malware-blocked hosts" fails once the app has downloaded a newer block
+  list: the test takes its host from the bundled list. It passes on a fresh install.
+- `MC1UITests` compiles; it was not run.
+- App tests need `defaults write com.apple.Accessibility AccessibilityEnabled -bool true` in
+  the simulator, `-collect-test-diagnostics never`, and one simulator at a time on this Mac.
+  Without the first, every test that reads the accessibility tree fails.
+
+**Migration.** Today's phone store (456,164 rows) opened in the 1.9.0 app in the simulator:
+integrity ok; every row count, per-channel message group, pin, favourite and channel setting
+identical. The only change is the new, empty `ContactAvatarRecord` table (no contact has a photo).
+
+**Installed on the phone 2026-12-22 10:23** (Debug, 1.9.0 over 1.7.1, built from this tree
+before the commit). Backups: `phone-backups/2026-12-22-1012-before-upstream-sync-1.9-install/`
+(store, settings, external data, mapper log) and `…-just-before-1.9-install/` (store). After the
+first launch: integrity ok, devices 6, contacts 660, channels 89, messages 145,602, repeats and
+reactions unchanged; no message group smaller, no channel name or pin changed.
+
+**Still open (needs the phone or the owner):**
+- Everything in §7 step 9: two radios on one identity, key regenerate and import, a mapper ride
+  with the screen locked, a weather alert tap with the app closed, a reaction seen from a stock
+  app, Bluetooth ↔ Wi-Fi.
+- Map screens under MapLibre 7.1, the search pill and the message sheet by eye; an iPad pass.
+- Push, merge to `main`, `fastlane beta`.

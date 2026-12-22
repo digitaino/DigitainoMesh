@@ -509,7 +509,7 @@ public actor SignalMapperCaptureEngine {
   /// moved since the send has no business claiming the old cell.
   private func ingestStatus(_ event: MessageStatusEvent) async {
     guard state.isRunning else { return }
-    guard case let .statusResolved(_, status, roundTripTime) = event, status == .delivered else {
+    guard case let .statusResolved(_, status, roundTripTime, _) = event, status == .delivered else {
       return
     }
     let gate = await qualityGate()

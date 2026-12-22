@@ -188,7 +188,15 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
     throw PersistenceStoreError.contactNotFound
   }
 
-  func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
+  func updateWatchlistMembership(
+    contactID: UUID,
+    radioID: UUID,
+    isMember: Bool
+  ) async throws -> ContactDTO {
+    throw PersistenceStoreError.contactNotFound
+  }
+
+  func updateContactTelemetryPermissions(contactID: UUID, telemetryBits: ContactFlags) async throws -> ContactDTO {
     throw PersistenceStoreError.contactNotFound
   }
 
@@ -290,10 +298,6 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
     []
   }
 
-  func messageRepeatExists(rxLogEntryID: UUID) async throws -> Bool {
-    false
-  }
-
   func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
     0
   }
@@ -312,7 +316,8 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
   ) async throws -> IncomingPathAdmission {
     .missingParent
   }
@@ -420,7 +425,7 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
 
   // MARK: - Discovered Nodes (stubs)
 
-  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame, receivedAt: Date) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
     fatalError("Not implemented")
   }
 
@@ -456,19 +461,19 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
   }
 
   func deleteReactionsForMessage(messageID: UUID) async throws {}
-  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
-  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
@@ -498,6 +503,12 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
   func fetchRemoteNodeSession(publicKey: Data) async throws -> RemoteNodeSessionDTO? {
     nil
   }
+
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix: Data) async throws -> RemoteNodeSessionDTO? {
+    nil
+  }
+
+  func disconnectAllRemoteNodeSessions(radioID: UUID) async throws {}
 
   func markSessionDisconnected(_ sessionID: UUID) async throws {}
   func markRoomSessionConnected(_ sessionID: UUID) async throws -> Bool {
@@ -564,9 +575,6 @@ actor MockPersistenceStore: PersistenceStoreProtocol {
   func deleteRemoteNodeSession(id: UUID) async throws {}
   func incrementRoomUnreadCount(_ sessionID: UUID) async throws {}
   func resetRoomUnreadCount(_ sessionID: UUID) async throws {}
-  func findContactByPublicKey(_ publicKey: Data) async throws -> ContactDTO? {
-    nil
-  }
 
   func findContactNameByKeyPrefix(_ prefix: Data) async throws -> String? {
     nil
@@ -804,7 +812,10 @@ struct PreselectedContactTests {
   @Test
   func `Preselected contact sets point A`() async throws {
     let contact = createTestContact(name: "Preselected", latitude: 37.8, longitude: -122.4)
-    let viewModel = LineOfSightViewModel(preselectedContact: contact)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: contact,
+      elevationService: MockElevationService()
+    )
 
     try await waitUntil("preselected contact elevation should load") {
       viewModel.pointA?.isLoadingElevation == false
@@ -818,14 +829,20 @@ struct PreselectedContactTests {
   @Test
   func `Preselected contact with no location does not set point A`() {
     let contact = createTestContact(name: "No Location", latitude: 0, longitude: 0)
-    let viewModel = LineOfSightViewModel(preselectedContact: contact)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: contact,
+      elevationService: MockElevationService()
+    )
 
     #expect(viewModel.pointA == nil)
   }
 
   @Test
   func `Nil preselected contact leaves point A nil`() {
-    let viewModel = LineOfSightViewModel(preselectedContact: nil)
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: nil,
+      elevationService: MockElevationService()
+    )
 
     #expect(viewModel.pointA == nil)
   }
@@ -1442,7 +1459,7 @@ struct LoadRepeatersTests {
     await mockDataStore.addContact(roomWithLocation)
 
     let viewModel = LineOfSightViewModel(elevationService: mockService)
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
 
     await viewModel.loadRepeaters()
 
@@ -1476,7 +1493,7 @@ struct LoadRepeatersTests {
     await mockDataStore.addContact(repeater2)
 
     let viewModel = LineOfSightViewModel(elevationService: mockService)
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
 
     await viewModel.loadRepeaters()
 
@@ -1522,7 +1539,7 @@ struct LoadRepeatersTests {
     await mockDataStore.addContact(repeaterDevice2)
 
     let viewModel = LineOfSightViewModel(elevationService: mockService)
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID1 }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID1 }, radioLocation: { nil }, deviceFrequencyKHz: nil)
 
     await viewModel.loadRepeaters()
 
@@ -2336,11 +2353,11 @@ struct LineOfSightWorkspaceConfigurationTests {
   @Test(arguments: ["916.", ""])
   func `pending frequency text survives late device configuration`(text: String) {
     let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     viewModel.frequencyInputText = text
 
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 915_000)
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 433_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 915_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 433_000)
 
     #expect(viewModel.frequencyInputText == text)
     #expect(viewModel.frequencyMHz == 915)
@@ -2349,22 +2366,22 @@ struct LineOfSightWorkspaceConfigurationTests {
   @Test
   func `device frequency is seeded once and later edits survive reconfigure`() {
     let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 906_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 906_000)
     #expect(viewModel.frequencyMHz == 906.0)
 
     viewModel.frequencyMHz = 433
     viewModel.commitFrequencyChange()
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 915_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 915_000)
     #expect(viewModel.frequencyMHz == 433)
   }
 
   @Test
   func `nil then device frequency still seeds until the user edits`() {
     let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     #expect(viewModel.frequencyMHz == 906.0)
 
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 433_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 433_000)
     #expect(viewModel.frequencyMHz == 433.0)
   }
 
@@ -2383,7 +2400,7 @@ struct LineOfSightWorkspaceConfigurationTests {
     await mockDataStore.addContact(repeater)
 
     let viewModel = LineOfSightViewModel(elevationService: mockService)
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     await viewModel.loadRepeaters()
 
     viewModel.applyInitialRepeaterCameraFitIfNeeded()
@@ -2417,7 +2434,7 @@ struct LineOfSightWorkspaceConfigurationTests {
       span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
     )
     viewModel.acceptUserCameraRegion(userRegion)
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     await viewModel.loadRepeaters()
     viewModel.applyInitialRepeaterCameraFitIfNeeded()
 
@@ -2425,30 +2442,6 @@ struct LineOfSightWorkspaceConfigurationTests {
     #expect(viewModel.cameraRegion?.center.longitude == oakland.longitude)
     #expect(viewModel.cameraRegionVersion == 0)
     #expect(viewModel.hasAppliedInitialCameraFit)
-  }
-
-  @Test
-  func `replacement map retains exact viewport and rejects stale captures`() {
-    let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    let first = UUID()
-    let replacement = UUID()
-    let original = MapViewportSnapshot(
-      latitude: 37.8, longitude: -122.3, zoom: 12, bearing: 40, pitch: 30
-    )
-    viewModel.mountMapRenderer(first)
-    viewModel.viewportReady(renderer: first)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.mountMapRenderer(replacement)
-    viewModel.viewportReady(renderer: first)
-    #expect(viewModel.viewport == original)
-
-    viewModel.viewportReady(renderer: replacement)
-    let moved = MapViewportSnapshot(latitude: 38, longitude: -122, zoom: 13, bearing: 50, pitch: 20)
-    viewModel.captureViewport(moved, renderer: replacement)
-    viewModel.captureViewport(original, renderer: first)
-    viewModel.unmountMapRenderer(first)
-    #expect(viewModel.viewport == moved)
-    #expect(viewModel.cameraRegionVersion == 0)
   }
 
   @Test
@@ -2471,7 +2464,7 @@ struct LineOfSightWorkspaceConfigurationTests {
     )
     viewModel.setCameraRegion(region)
     let version = viewModel.cameraRegionVersion
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     await viewModel.loadRepeaters()
     viewModel.applyInitialRepeaterCameraFitIfNeeded()
 
@@ -2486,7 +2479,7 @@ struct LineOfSightWorkspaceConfigurationTests {
     let radioID = UUID()
     let mockDataStore = MockPersistenceStore()
     let viewModel = LineOfSightViewModel(elevationService: MockElevationService())
-    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, deviceFrequencyKHz: nil)
+    viewModel.configure(dataStore: { mockDataStore }, radioID: { radioID }, radioLocation: { nil }, deviceFrequencyKHz: nil)
     await viewModel.loadRepeaters()
     let version = viewModel.cameraRegionVersion
 
@@ -2524,7 +2517,7 @@ struct LineOfSightWorkspaceConfigurationTests {
       viewModel.isAnalyzing
     }
 
-    viewModel.configure(dataStore: { nil }, radioID: { nil }, deviceFrequencyKHz: 915_000)
+    viewModel.configure(dataStore: { nil }, radioID: { nil }, radioLocation: { nil }, deviceFrequencyKHz: 915_000)
     await viewModel.loadRepeaters()
     viewModel.applyInitialRepeaterCameraFitIfNeeded()
     #expect(viewModel.isAnalyzing)
@@ -2536,6 +2529,61 @@ struct LineOfSightWorkspaceConfigurationTests {
     } else {
       Issue.record("Expected analysis result after reconfigure, got: \(viewModel.analysisStatus)")
     }
+  }
+
+  @Test
+  func `initial and toolbar repeater fits exclude outlier, respect preselectedContact, and zoomToShowBothPoints stays exact`() async throws {
+    let radioID = UUID()
+    let mockDataStore = MockPersistenceStore()
+    let local = createTestContact(
+      name: "Local",
+      latitude: sanFrancisco.latitude,
+      longitude: sanFrancisco.longitude,
+      type: .repeater,
+      radioID: radioID
+    )
+    let troll = createTestContact(
+      name: "Troll",
+      latitude: -75.0,
+      longitude: 0.0,
+      type: .repeater,
+      radioID: radioID
+    )
+    await mockDataStore.addContact(local)
+    await mockDataStore.addContact(troll)
+
+    let viewModel = LineOfSightViewModel(
+      preselectedContact: local,
+      elevationService: MockElevationService()
+    )
+    viewModel.configure(
+      dataStore: { mockDataStore },
+      radioID: { radioID },
+      radioLocation: { CLLocationCoordinate2D(latitude: 51.5, longitude: -0.1) },
+      deviceFrequencyKHz: nil
+    )
+    await viewModel.loadRepeaters()
+
+    viewModel.applyInitialRepeaterCameraFitIfNeeded()
+    let notice = try #require(viewModel.outlierNotice)
+    #expect(notice.excludedCount == 1)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta ?? 999 < 10)
+
+    viewModel.dismissOutlierNotice()
+    #expect(viewModel.outlierNotice == nil)
+    viewModel.centerOnAllRepeaters()
+    #expect(viewModel.outlierNotice?.excludedCount == 1)
+
+    viewModel.showAllFromOutlierNotice()
+    #expect(viewModel.outlierNotice == nil)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta ?? 0 > 100)
+
+    viewModel.centerOnAllRepeaters()
+    #expect(viewModel.outlierNotice != nil)
+    viewModel.setPointB(coordinate: troll.coordinate, contact: troll)
+    viewModel.zoomToShowBothPoints()
+    #expect(viewModel.outlierNotice == nil)
+    #expect(viewModel.cameraRegion?.span.latitudeDelta ?? 0 > 100)
   }
 }
 

@@ -356,6 +356,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "设备上已禁用此功能。";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "后台请求已被更高优先级的操作中断。";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "设备固件不支持该命令。";
 
@@ -506,6 +509,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "无法分享节点。该节点的广播可能缺失或过旧。";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "请先从观察列表中移除，再取消收藏。";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "未连接到设备。";
 
@@ -523,6 +529,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "消息超出允许的最大长度。";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "此图片需要无线电固件 1.15 或更高版本。";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "未连接到设备。";
@@ -933,3 +942,4 @@
 "packetScope.sortMostRoutes" = "路由最多";
 "packetScope.hintObserver" = "在地图上显示该观察站的路由";
 "packetScope.tapHintObserver" = "轻点一个观察站，再轻点一条路由，即可在地图上追踪";
+

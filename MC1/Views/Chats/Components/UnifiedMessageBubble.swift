@@ -41,6 +41,7 @@ struct UnifiedMessageBubble: View, Equatable {
   let layout: FragmentLayout
   let imageResolver: (ImageReference) -> UIImage?
   let callbacks: MessageBubbleCallbacks
+  let playbackScope: MeshSeqPlaybackScope?
 
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.colorScheme) private var colorScheme
@@ -71,6 +72,7 @@ struct UnifiedMessageBubble: View, Equatable {
     configuration: MessageBubbleConfiguration,
     item: MessageItem,
     layout: FragmentLayout,
+    playbackScope: MeshSeqPlaybackScope? = nil,
     imageResolver: @escaping (ImageReference) -> UIImage? = { _ in nil },
     callbacks: MessageBubbleCallbacks = .init()
   ) {
@@ -80,6 +82,7 @@ struct UnifiedMessageBubble: View, Equatable {
     self.configuration = configuration
     self.item = item
     self.layout = layout
+    self.playbackScope = playbackScope
     self.imageResolver = imageResolver
     self.callbacks = callbacks
   }
@@ -225,6 +228,16 @@ struct UnifiedMessageBubble: View, Equatable {
               EmptyView()
             }
           }
+          ForEach(layout.meshSeqs) { entry in
+            if case let .sequence(summary) = entry.content, summary.isPlayable {
+              Button(L10n.Chats.Chats.Meshseq.togglePlayback) {
+                callbacks.onToggleMeshSeqPlayback?(entry.index, summary.canonicalText, summary.loopByDefault)
+              }
+              Button(L10n.Chats.Chats.Meshseq.toggleLoop) {
+                callbacks.onToggleMeshSeqLoop?(entry.index, summary.canonicalText, summary.loopByDefault)
+              }
+            }
+          }
         }
         .accessibilityIdentifier(ChatScrollConstants.messageAccessibilityIdentifier(message.id))
         .messageBubbleLongPressEffect(isPressing: isLongPressing, trigger: longPressTrigger)
@@ -306,7 +319,7 @@ struct UnifiedMessageBubble: View, Equatable {
         sharedRoute: route,
         onTap: { callbacks.onShowSharedRoute?(route) }
       )
-    case .text, .inlineImage:
+    case .text, .inlineImage, .mcoImage, .meshSeq:
       EmptyView()
     }
   }
@@ -317,7 +330,7 @@ struct UnifiedMessageBubble: View, Equatable {
     switch fragment {
     case .linkPreview, .mapPreview, .malwareWarning, .sharedRoute:
       true
-    case .reactionSummary, .text, .inlineImage:
+    case .reactionSummary, .text, .inlineImage, .mcoImage, .meshSeq:
       false
     }
   }
@@ -348,7 +361,8 @@ struct UnifiedMessageBubble: View, Equatable {
       bubbleColor: resolvedBubbleColor,
       timeColor: footerTimeColor,
       callbacks: callbacks,
-      imageResolver: imageResolver
+      imageResolver: imageResolver,
+      playbackScope: playbackScope
     )
     .shadow(
       color: Color.black.opacity(isLongPressing ? liftContactShadowOpacity : 0),
@@ -417,10 +431,27 @@ struct UnifiedMessageBubble: View, Equatable {
         }
       }
     }
-    label += MessageVisibleBody(
-      stored: message.text,
-      translation: layout.textPayload?.translation
-    ).spokenText
+    if let imageLabel = layout.mcoImage?.accessibilityLabel {
+      label += imageLabel
+    } else if !layout.meshSeqs.isEmpty {
+      var parts: [String] = []
+      if let textPayload = layout.textPayload {
+        let prose = MessageVisibleBody(
+          stored: textPayload.raw,
+          translation: textPayload.translation
+        ).spokenText
+        if !prose.isEmpty {
+          parts.append(prose)
+        }
+      }
+      parts.append(contentsOf: layout.meshSeqs.map(\.content.accessibilityLabel))
+      label += parts.joined(separator: ", ")
+    } else {
+      label += MessageVisibleBody(
+        stored: message.text,
+        translation: layout.textPayload?.translation
+      ).spokenText
+    }
     if item.grouping.duplicateCount > 1 {
       label += ", \(L10n.Chats.Chats.Message.Duplicates.accessibilityLabel(item.grouping.duplicateCount))"
     }

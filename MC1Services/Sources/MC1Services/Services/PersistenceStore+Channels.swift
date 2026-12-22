@@ -155,7 +155,7 @@ public extension PersistenceStore {
   /// while a radio swap is settling (``channelHistoryIsHeld(radioID:)``).
   func saveChannel(radioID: UUID, from info: ChannelInfo) throws -> UUID {
     // Commit batched RxLog inserts first so a failed save/rollback cannot discard them.
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetRadioID = radioID
     let targetIndex = info.index
     let predicate = #Predicate<Channel> { channel in
@@ -166,8 +166,11 @@ public extension PersistenceStore {
 
     do {
       let channel: Channel
+      var removedRecentlyBlocked = false
       if let existing = try modelContext.fetch(descriptor).first {
-        try applyRadioChannelInfo(info, to: existing, keepingHistory: channelHistoryIsHeld(radioID: radioID))
+        removedRecentlyBlocked = try applyRadioChannelInfo(
+          info, to: existing, keepingHistory: channelHistoryIsHeld(radioID: radioID)
+        )
         channel = existing
       } else {
         channel = Channel(radioID: radioID, from: info)
@@ -177,6 +180,9 @@ public extension PersistenceStore {
       // Written again, so no longer deleted (docs/RADIO_SWAP.md 4.4).
       try stageClearingIdentityDeletions(radioID: radioID, kind: .channel, keys: [info.secret])
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
       return channel.id
     } catch {
       modelContext.rollback()
@@ -197,7 +203,7 @@ public extension PersistenceStore {
     pruneBeyond maxChannels: UInt8?
   ) async throws -> [ChannelDTO] {
     // Commit batched RxLog inserts first so a failed save/rollback cannot discard them.
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetRadioID = radioID
     let predicate = #Predicate<Channel> { channel in
       channel.radioID == targetRadioID
@@ -207,9 +213,12 @@ public extension PersistenceStore {
     let keepHistory = channelHistoryIsHeld(radioID: radioID)
 
     do {
+      var removedRecentlyBlocked = false
       for info in configured {
         if let row = byIndex[info.index] {
-          try applyRadioChannelInfo(info, to: row, keepingHistory: keepHistory)
+          if try applyRadioChannelInfo(info, to: row, keepingHistory: keepHistory) {
+            removedRecentlyBlocked = true
+          }
         } else {
           let channel = Channel(radioID: radioID, from: info)
           modelContext.insert(channel)
@@ -222,6 +231,10 @@ public extension PersistenceStore {
       for index in unconfiguredIndices {
         try _deleteMessagesForChannelWithoutSaving(radioID: radioID, channelIndex: index)
         if let stale = byIndex[index] {
+          if let textRulesID = stale.textRulesID,
+             try stageRecentlyBlockedConversationDeletion(radioID: radioID, conversationID: textRulesID) {
+            removedRecentlyBlocked = true
+          }
           modelContext.delete(stale)
           byIndex[index] = nil
         }
@@ -230,6 +243,10 @@ public extension PersistenceStore {
       if let maxChannels {
         for (index, row) in byIndex where index >= maxChannels {
           try _deleteMessagesForChannelWithoutSaving(radioID: radioID, channelIndex: index)
+          if let textRulesID = row.textRulesID,
+             try stageRecentlyBlockedConversationDeletion(radioID: radioID, conversationID: textRulesID) {
+            removedRecentlyBlocked = true
+          }
           modelContext.delete(row)
           byIndex[index] = nil
         }
@@ -242,6 +259,9 @@ public extension PersistenceStore {
         try batchSaveChannelsFaultInjection?()
       #endif
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
     } catch {
       // Discard the staged upserts and deletes so a later successful save on this shared
       // context cannot flush them and delete channels this failed pass meant to keep.
@@ -273,7 +293,7 @@ public extension PersistenceStore {
   /// failed save rolls both back and a later channel at that slot starts empty.
   func deleteChannel(id: UUID) throws {
     // Commit batched RxLog inserts first so a failed save/rollback cannot discard them.
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetID = id
     let predicate = #Predicate<Channel> { channel in
       channel.id == targetID
@@ -281,8 +301,18 @@ public extension PersistenceStore {
     guard let channel = try modelContext.fetch(FetchDescriptor(predicate: predicate)).first else { return }
     do {
       try _deleteMessagesForChannelWithoutSaving(radioID: channel.radioID, channelIndex: channel.index)
+      var removedRecentlyBlocked = false
+      if let textRulesID = channel.textRulesID {
+        removedRecentlyBlocked = try stageRecentlyBlockedConversationDeletion(
+          radioID: channel.radioID,
+          conversationID: textRulesID
+        )
+      }
       modelContext.delete(channel)
       try modelContext.save()
+      if removedRecentlyBlocked {
+        publishRecentlyBlockedChange()
+      }
     } catch {
       modelContext.rollback()
       throw error
@@ -295,7 +325,7 @@ public extension PersistenceStore {
   /// so they move to the slot now carrying the same secret. With no such slot they stay put.
   func vacateChannelSlot(radioID: UUID, index: UInt8) throws {
     // Commit batched RxLog inserts first so a failed save/rollback cannot discard them.
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     let targetRadioID = radioID
     let rows = try modelContext.fetch(FetchDescriptor(predicate: #Predicate<Channel> { channel in
       channel.radioID == targetRadioID
@@ -338,7 +368,7 @@ public extension PersistenceStore {
   /// Reaction rows. A failed save rolls back so a later save cannot flush the staged deletes.
   func deleteMessagesForChannel(radioID: UUID, channelIndex: UInt8) throws {
     // Commit batched RxLog inserts first so a failed save/rollback cannot discard them.
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     do {
       try _deleteMessagesForChannelWithoutSaving(radioID: radioID, channelIndex: channelIndex)
       #if DEBUG
@@ -402,18 +432,34 @@ public extension PersistenceStore {
   }
 
   /// Applies a radio-reported `ChannelInfo` to an existing row. A different secret
-  /// means a different occupant, so prior messages and derived counters are wiped first,
-  /// unless `keepingHistory` (a radio swap is settling; the slot is only relabelled).
-  private func applyRadioChannelInfo(_ info: ChannelInfo, to row: Channel, keepingHistory: Bool) throws {
+  /// means a different occupant, so prior messages, derived counters and the occupant's
+  /// preferences are wiped first, unless `keepingHistory` (a radio swap is settling; the slot
+  /// is only relabelled and the identity's pins, levels and scopes must survive it).
+  /// - Returns: whether Recently Blocked entries were removed.
+  @discardableResult
+  private func applyRadioChannelInfo(_ info: ChannelInfo, to row: Channel, keepingHistory: Bool) throws -> Bool {
+    var removedRecentlyBlocked = false
     if row.secret != info.secret, !keepingHistory {
       try _deleteMessagesForChannelWithoutSaving(radioID: row.radioID, channelIndex: row.index)
+      if let oldTextRulesID = row.textRulesID {
+        removedRecentlyBlocked = try stageRecentlyBlockedConversationDeletion(
+          radioID: row.radioID,
+          conversationID: oldTextRulesID
+        )
+      }
       row.textRulesID = UUID()
       row.textRulesOverrideRawValue = TextRulesPreference.Override.inherit.rawValue
       row.lastMessageDate = nil
       row.unreadCount = 0
       row.unreadMentionCount = 0
+      row.notificationLevel = .all
+      row.legacyIsMuted = nil
+      row.isPinned = false
+      row.floodScope = .inherit
+      row.isEnabled = true
     }
     row.update(from: info)
+    return removedRecentlyBlocked
   }
 
   /// Update channel's last message info (nil clears the date)
@@ -475,6 +521,7 @@ public extension PersistenceStore {
     descriptor.fetchLimit = 1
     if let channel = try modelContext.fetch(descriptor).first {
       channel.unreadCount = 0
+      channel.unreadMentionCount = 0
       try modelContext.save()
     }
   }

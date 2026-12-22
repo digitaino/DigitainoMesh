@@ -356,6 +356,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "This feature is disabled on the device.";
 
+/* Location: MeshCoreError+UserFacingMessage.swift - Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "The background request was preempted by a higher-priority operation.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "Command not supported by device firmware.";
 
@@ -505,6 +508,8 @@
 
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "Unable to share node. The node's advertisement may be missing or too old.";
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "Remove from your Watchlist before turning off Favorite.";
 
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "Not connected to device.";
@@ -523,6 +528,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "Message exceeds the maximum allowed length.";
+
+/* Location: MessageServiceError+UserFacingMessage.swift - Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "This image needs radio firmware 1.15 or later.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Not connected to device.";
@@ -934,3 +942,4 @@
 "packetScope.sortMostRoutes" = "Most routes";
 "packetScope.hintObserver" = "Shows this observer’s routes on the map";
 "packetScope.tapHintObserver" = "Tap an observer, then a route, to trace it on the map";
+

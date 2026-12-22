@@ -66,6 +66,9 @@ public struct MessageBuildInputs: Sendable, Hashable {
   /// Both Packet Scope switches, already ANDed by the caller. Gates the eye badge
   /// on the user's own sent bubbles; the count itself rides on the message row.
   public let showsObserverCounts: Bool
+  /// Pre-parsed MeshSeq tokens and stripped prose text from bake state, if
+  /// the message contains `sq1:` tokens.
+  public let parsedMeshSeq: ParsedMeshSeqMessage?
 
   public init(
     messageID: UUID,
@@ -96,7 +99,8 @@ public struct MessageBuildInputs: Sendable, Hashable {
     isDuplicateRunExpanded: Bool = false,
     incomingAvatar: IncomingAvatarIdentity? = nil,
     translation: MessageTranslationChrome? = nil,
-    showsObserverCounts: Bool = false
+    showsObserverCounts: Bool = false,
+    parsedMeshSeq: ParsedMeshSeqMessage? = nil
   ) {
     self.messageID = messageID
     self.previewState = previewState
@@ -127,5 +131,6 @@ public struct MessageBuildInputs: Sendable, Hashable {
     self.incomingAvatar = incomingAvatar
     self.translation = translation
     self.showsObserverCounts = showsObserverCounts
+    self.parsedMeshSeq = parsedMeshSeq
   }
 }

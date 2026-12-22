@@ -379,7 +379,15 @@ private actor StubDataStore: PersistenceStoreProtocol {
     throw PersistenceStoreError.contactNotFound
   }
 
-  func updateContactTelemetryPermissions(contactID: UUID, granted: Bool) async throws -> ContactDTO {
+  func updateWatchlistMembership(
+    contactID: UUID,
+    radioID: UUID,
+    isMember: Bool
+  ) async throws -> ContactDTO {
+    throw PersistenceStoreError.contactNotFound
+  }
+
+  func updateContactTelemetryPermissions(contactID: UUID, telemetryBits: ContactFlags) async throws -> ContactDTO {
     throw PersistenceStoreError.contactNotFound
   }
 
@@ -482,10 +490,6 @@ private actor StubDataStore: PersistenceStoreProtocol {
     []
   }
 
-  func messageRepeatExists(rxLogEntryID: UUID) async throws -> Bool {
-    false
-  }
-
   func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
     0
   }
@@ -504,7 +508,8 @@ private actor StubDataStore: PersistenceStoreProtocol {
     snr: Double?,
     rssi: Int?,
     receivedAt: Date,
-    rxLogEntryID: UUID?
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
   ) async throws -> IncomingPathAdmission {
     .missingParent
   }
@@ -586,7 +591,7 @@ private actor StubDataStore: PersistenceStoreProtocol {
   func updateRoomMessageRetryStatus(id: UUID, status: MessageStatus, retryAttempt: Int, maxRetryAttempts: Int) async throws {}
   func updateRoomActivity(_ sessionID: UUID, syncTimestamp: UInt32?) async throws {}
 
-  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
+  func upsertDiscoveredNode(radioID: UUID, from frame: ContactFrame, receivedAt: Date) async throws -> (node: DiscoveredNodeDTO, isNew: Bool) {
     fatalError("Not implemented")
   }
 
@@ -620,19 +625,19 @@ private actor StubDataStore: PersistenceStoreProtocol {
   }
 
   func deleteReactionsForMessage(messageID: UUID) async throws {}
-  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findChannelMessageForReaction(radioID: UUID, channelIndex: UInt8, parsedReaction: ParsedReaction, localNodeName: String?, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
-  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchChannelMessageCandidates(radioID: UUID, channelIndex: UInt8, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> [MessageDTO] {
+  func fetchDMMessageCandidates(radioID: UUID, contactID: UUID, limit: Int) async throws -> [MessageDTO] {
     []
   }
 
-  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, timestampWindow: ClosedRange<UInt32>, limit: Int) async throws -> MessageDTO? {
+  func findDMMessageForReaction(radioID: UUID, contactID: UUID, messageHash: String, limit: Int) async throws -> MessageDTO? {
     nil
   }
 
@@ -660,6 +665,12 @@ private actor StubDataStore: PersistenceStoreProtocol {
   func fetchRemoteNodeSession(publicKey: Data) async throws -> RemoteNodeSessionDTO? {
     nil
   }
+
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix: Data) async throws -> RemoteNodeSessionDTO? {
+    nil
+  }
+
+  func disconnectAllRemoteNodeSessions(radioID: UUID) async throws {}
 
   func markSessionDisconnected(_ sessionID: UUID) async throws {}
   func markRoomSessionConnected(_ sessionID: UUID) async throws -> Bool {
@@ -726,9 +737,6 @@ private actor StubDataStore: PersistenceStoreProtocol {
   func deleteRemoteNodeSession(id: UUID) async throws {}
   func incrementRoomUnreadCount(_ sessionID: UUID) async throws {}
   func resetRoomUnreadCount(_ sessionID: UUID) async throws {}
-  func findContactByPublicKey(_ publicKey: Data) async throws -> ContactDTO? {
-    nil
-  }
 
   func findContactNameByKeyPrefix(_ prefix: Data) async throws -> String? {
     nil

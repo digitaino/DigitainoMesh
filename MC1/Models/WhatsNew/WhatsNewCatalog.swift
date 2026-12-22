@@ -6,6 +6,43 @@ import Foundation
 /// release underneath brought that testers will notice.
 enum WhatsNewCatalog {
   static let releases: [WhatsNewRelease] = [
+    // Covers upstream's 1.8 too: testers go from 1.7 straight to 1.9.
+    WhatsNewRelease(
+      version: WhatsNewVersion(major: 1, minor: 9),
+      items: [
+        WhatsNewItem(
+          symbol: "eye",
+          title: L10n.WhatsNew.WhatsNew.LosCoverage.title,
+          description: L10n.WhatsNew.WhatsNew.LosCoverage.description
+        ),
+        WhatsNewItem(
+          symbol: "server.rack",
+          title: L10n.WhatsNew.WhatsNew.Watchlist.title,
+          description: L10n.WhatsNew.WhatsNew.Watchlist.description
+        ),
+        WhatsNewItem(
+          symbol: "map",
+          title: L10n.WhatsNew.WhatsNew.LiveMap.title,
+          description: L10n.WhatsNew.WhatsNew.LiveMap.description
+        ),
+        WhatsNewItem(
+          symbol: "magnifyingglass",
+          title: L10n.WhatsNew.WhatsNew.MessageSearch.title,
+          description: L10n.WhatsNew.WhatsNew.MessageSearch.description
+        ),
+        WhatsNewItem(
+          symbol: "text.bubble",
+          title: L10n.WhatsNew.WhatsNew.QuickReplies.title,
+          description: L10n.WhatsNew.WhatsNew.QuickReplies.description
+        ),
+        WhatsNewItem(
+          symbol: "paintpalette",
+          title: L10n.WhatsNew.WhatsNew.PixelPaint.title,
+          description: L10n.WhatsNew.WhatsNew.PixelPaint.description
+        )
+      ],
+      releaseNotesURL: URL(string: "https://github.com/MeshCore-One/MeshCoreOne/releases/tag/v1.9.0")!
+    ),
     WhatsNewRelease(
       version: WhatsNewVersion(major: 1, minor: 7),
       items: [

@@ -110,12 +110,6 @@ public enum ReactionParser {
   /// Returns true if the text matches any known reaction format (PocketMesh or meshcore-open).
   static func isReactionText(_ text: String, isDM: Bool) -> Bool {
     if MeshCoreOpenReactionParser.parse(text) != nil { return true }
-    // meshcore-open v1 carries a free-text emoji field, so it gets the same validation the
-    // receive handlers apply — otherwise this would classify as a reaction a string those
-    // handlers hand back to plain-message handling.
-    if let v1 = MeshCoreOpenReactionParser.parseV1(text), isValidReactionEmoji(v1.emoji) {
-      return true
-    }
     return isDM ? parseDM(text) != nil : parse(text) != nil
   }
 
@@ -401,8 +395,14 @@ public enum ReactionParser {
     targetText: String,
     targetTimestamp: UInt32
   ) -> String {
-    let hash = generateMessageHash(text: targetText, timestamp: targetTimestamp)
-    return "\(emoji)@[\(targetSender)]\n\(hash)"
+    buildTapbackChannelReactionText(
+      emoji: emoji,
+      target: ChannelReactionTarget(senderName: targetSender, text: targetText, timestamp: targetTimestamp)
+    )
+  }
+
+  static func buildTapbackChannelReactionText(emoji: String, target: ChannelReactionTarget) -> String {
+    "\(emoji)@[\(target.senderName)]\n\(target.messageHash)"
   }
 
   /// Builds the DM reaction this app sends. Format: `{emoji}\n{hash}`
@@ -490,9 +490,19 @@ public enum ReactionParser {
   public static func generateMessageHash(text: String, timestamp: UInt32) -> String {
     var data = Data(text.utf8)
     withUnsafeBytes(of: timestamp.littleEndian) { data.append(contentsOf: $0) }
+    return crockfordHash(of: data)
+  }
+
+  /// Hash for a packet that has no sender timestamp. Input is the byte `0x01` plus the named bytes.
+  public static func generateUntimedHash(_ data: Data) -> String {
+    var framed = Data([0x01])
+    framed.append(data)
+    return crockfordHash(of: framed)
+  }
+
+  private static func crockfordHash(of data: Data) -> String {
     let digest = SHA256.hash(data: data)
-    let bytes = Array(digest.prefix(5))
-    return encodeCrockfordBase32(bytes)
+    return encodeCrockfordBase32(Array(digest.prefix(5)))
   }
 
   /// Rows included in a message's reaction summary, most recent first.

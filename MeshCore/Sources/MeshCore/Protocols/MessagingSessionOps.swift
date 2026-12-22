@@ -68,6 +68,14 @@ public protocol MessagingSessionOps: Actor {
     timestamp: Date,
     floodScope: ResolvedFloodScope
   ) async throws
+
+  /// Applies the channel's flood scope and sends binary GROUP_DATA in the same command-response slot.
+  func sendChannelData(
+    channelIndex: UInt8,
+    dataType: UInt16,
+    payload: Data,
+    floodScope: ResolvedFloodScope
+  ) async throws
 }
 
 // MARK: - Default Implementations

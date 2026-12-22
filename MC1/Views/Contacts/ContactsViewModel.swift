@@ -73,6 +73,8 @@ final class ContactsViewModel {
   /// Contact ID currently having its favorite status toggled (for loading UI)
   var togglingFavoriteID: UUID?
 
+  var togglingWatchlistID: UUID?
+
   /// Mask of rows hidden after a confirmed delete, held until a reload sees the row gone so a
   /// racing reload can't resurrect it. Observed because `filteredContacts` reads it during body
   /// evaluation. Distinct from `deletingIDs`, the in-flight presentation set.
@@ -84,6 +86,9 @@ final class ContactsViewModel {
 
   /// Bumped at the start of each `loadContacts` so a slower fetch cannot overwrite a newer list.
   private var loadGeneration = 0
+
+  /// Radio identity paired with the loaded contacts so offline V-contact filtering stays radio-scoped.
+  private var loadedRadioIdentity: (radioID: UUID, publicKey: Data)?
 
   /// Upserted rows held until a fetch includes the same id or public key and radio.
   /// A slower load must not drop a just-added contact.
@@ -127,6 +132,11 @@ final class ContactsViewModel {
     advertisementServiceProvider = advertisementService
   }
 
+  func loadedPublicKey(for radioID: UUID) -> Data? {
+    guard loadedRadioIdentity?.radioID == radioID else { return nil }
+    return loadedRadioIdentity?.publicKey
+  }
+
   // MARK: - Load Contacts
 
   /// Load contacts from local database
@@ -137,11 +147,12 @@ final class ContactsViewModel {
     let generation = loadGeneration
 
     isLoading = true
-    errorMessage = nil
 
     do {
+      let devicePublicKey = try? await dataStore.fetchDevice(radioID: radioID)?.publicKey
       let fetched = try await dataStore.fetchContacts(radioID: radioID)
       guard generation == loadGeneration else { return }
+      loadedRadioIdentity = devicePublicKey.map { (radioID: radioID, publicKey: $0) }
       contacts = mergeAdmissions(into: fetched, radioID: radioID)
       // Self-heal the mask: once a deleted row is gone from the fetch, stop masking it.
       pendingRemovalIDs.formIntersection(Set(contacts.map(\.id)))
@@ -300,6 +311,27 @@ final class ContactsViewModel {
       // Reload to get updated state
       if contacts.contains(where: { $0.id == contact.id }) {
         await loadContacts(radioID: contact.radioID)
+      }
+    } catch {
+      errorMessage = error.userFacingMessage
+    }
+  }
+
+  func setWatchlistMembership(_ contact: ContactDTO, isMember: Bool) async {
+    guard let contactService else { return }
+    let allowed = isMember
+      ? WatchlistDirectory.isEligible(contact, selfPublicKey: loadedPublicKey(for: contact.radioID))
+      : contact.supportsWatchlist
+    guard allowed else { return }
+    guard togglingWatchlistID == nil, togglingFavoriteID != contact.id else { return }
+    togglingWatchlistID = contact.id
+    defer { togglingWatchlistID = nil }
+    do {
+      let saved = try await contactService.setWatchlistMembership(
+        contactID: contact.id, radioID: contact.radioID, isMember: isMember
+      )
+      if let index = contacts.firstIndex(where: { $0.id == saved.id }) {
+        contacts[index] = saved
       }
     } catch {
       errorMessage = error.userFacingMessage

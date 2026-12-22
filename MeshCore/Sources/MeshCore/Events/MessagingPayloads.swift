@@ -5,12 +5,19 @@ import Foundation
 /// This struct is returned by message-sending methods and contains information
 /// needed to wait for delivery acknowledgement.
 public struct MessageSentInfo: Sendable, Equatable {
+  /// Firmware `route` value indicating flood routing.
+  public static let floodRoute: UInt8 = 1
+
   /// Route flag from the firmware: 1 = flood, 0 = direct.
   public let route: UInt8
   /// The expected acknowledgement data for correlation.
   public let expectedAck: Data
   /// The suggested timeout in milliseconds to wait for acknowledgement.
   public let suggestedTimeoutMs: UInt32
+
+  public var isFloodRoute: Bool {
+    route == Self.floodRoute
+  }
 
   /// Initializes a new message sent information object.
   ///
@@ -134,7 +141,7 @@ public struct ChannelDatagram: Sendable, Equatable {
   public let pathLength: UInt8
   /// Application data-type namespace (see firmware `number_allocations.md`).
   public let dataType: UInt16
-  /// The raw binary payload (up to 165 bytes).
+  /// The raw binary payload (up to 163 bytes on send; up to firmware's 165-byte limit on receive).
   public let data: Data
   /// The signal-to-noise ratio of the received packet in dB.
   ///

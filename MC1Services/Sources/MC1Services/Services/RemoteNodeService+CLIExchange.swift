@@ -11,7 +11,8 @@ extension RemoteNodeService {
     acceptsAnyResponse: Bool,
     timeout: Duration,
     ownerID: UUID,
-    textType: MeshCore.TextType
+    textType: MeshCore.TextType,
+    allowFirmwareExpansion: Bool = true
   ) async throws -> String {
     try validateCLISlot(for: destinationPrefix, ownerID: ownerID)
     let command = String(decoding: command.utf8.drop(while: { $0 == Self.cliIgnoredSpace }), as: UTF8.self)
@@ -26,7 +27,8 @@ extension RemoteNodeService {
         let worker = Task { [self] in
           await runCLIExchange(
             publicKey: publicKey, prefix: destinationPrefix, command: command,
-            wirePrefix: wirePrefix, timeout: timeout, requestID: requestID, textType: textType
+            wirePrefix: wirePrefix, timeout: timeout, requestID: requestID, textType: textType,
+            allowFirmwareExpansion: allowFirmwareExpansion
           )
         }
         cliSlots[destinationPrefix]?.beginExchange(RemoteCLISlot.Request(
@@ -47,7 +49,8 @@ extension RemoteNodeService {
 
   private func runCLIExchange(
     publicKey: Data, prefix: Data, command: String, wirePrefix: String,
-    timeout: Duration, requestID: UUID, textType: MeshCore.TextType
+    timeout: Duration, requestID: UUID, textType: MeshCore.TextType,
+    allowFirmwareExpansion: Bool
   ) async {
     let sentInfo: MessageSentInfo
     do {
@@ -69,20 +72,48 @@ extension RemoteNodeService {
     }
 
     guard cliSlots[prefix]?.isCurrentRequest(requestID: requestID) == true else { return }
-    let effectiveTimeout = RemoteOperationTimeoutPolicy.cliTimeout(for: sentInfo, requestedTimeout: timeout)
-    let deadline = ContinuousClock.now.advanced(by: effectiveTimeout)
-    while ContinuousClock.now < deadline {
+    let effectiveTimeout = RemoteOperationTimeoutPolicy.cliTimeout(
+      for: sentInfo,
+      requestedTimeout: timeout,
+      allowFirmwareExpansion: allowFirmwareExpansion
+    )
+    let remainingTime = clock.countdown(from: effectiveTimeout)
+    while true {
       guard cliSlots[prefix]?.isCurrentRequest(requestID: requestID) == true else { return }
 
-      let remaining = deadline - .now
+      let remaining = remainingTime()
+      guard remaining > .zero else { break }
+
       let pollDuration = min(RemoteOperationTimeoutPolicy.pollInterval, remaining)
+      let shouldPause: Bool
       do {
-        _ = try await session.getMessage(timeout: max(Self.minimumCLIPollTimeout, timeInterval(for: pollDuration)))
+        let result = try await session.getMessage(
+          timeout: max(Self.minimumCLIPollTimeout, Self.timeInterval(for: pollDuration))
+        )
+        if case .noMoreMessages = result {
+          shouldPause = true
+        } else {
+          shouldPause = false
+        }
       } catch is CancellationError {
         cancelPendingCLIRequest(for: prefix, requestID: requestID)
         return
       } catch {
         // A single poll can miss the reply. The deadline is the timeout.
+        shouldPause = true
+      }
+
+      guard cliSlots[prefix]?.isCurrentRequest(requestID: requestID) == true else { return }
+
+      if shouldPause {
+        let sleepRemaining = remainingTime()
+        guard sleepRemaining > .zero else { break }
+        do {
+          try await clock.sleep(for: min(RemoteOperationTimeoutPolicy.pollInterval, sleepRemaining))
+        } catch {
+          cancelPendingCLIRequest(for: prefix, requestID: requestID)
+          return
+        }
       }
     }
 
@@ -167,5 +198,12 @@ extension RemoteNodeService {
     }
 
     cliSlots[prefix]?.claimCompletion(requestID: pending.id)?.resume(returning: responseText)
+  }
+}
+
+private extension Clock where Duration == Swift.Duration {
+  func countdown(from duration: Duration) -> @Sendable () -> Duration {
+    let start = now
+    return { duration - start.duration(to: self.now) }
   }
 }

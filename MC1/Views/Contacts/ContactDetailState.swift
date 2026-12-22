@@ -19,6 +19,7 @@ final class ContactDetailState {
   var isClearingMessages = false
   var isSaving = false
   var isSettingFavorite = false
+  var isSettingWatchlistMembership = false
   var isFavorite: Bool {
     get { currentContact.isFavorite }
     set { requestFavorite(newValue) }
@@ -50,7 +51,6 @@ final class ContactDetailState {
 
   @ObservationIgnored private var contactServiceProvider: @MainActor () -> ContactService? = { nil }
   @ObservationIgnored private var dataStoreProvider: @MainActor () -> PersistenceStore? = { nil }
-  @ObservationIgnored private var advertisementServiceProvider: @MainActor () -> AdvertisementService? = { nil }
   @ObservationIgnored private var notificationServiceProvider: @MainActor () -> NotificationService? = { nil }
   @ObservationIgnored private var connectedDeviceProvider: @MainActor () -> DeviceDTO? = { nil }
   @ObservationIgnored private var appStateProvider: @MainActor () -> AppState? = { nil }
@@ -61,7 +61,7 @@ final class ContactDetailState {
   @ObservationIgnored private var activityServicesVersion: Int?
   @ObservationIgnored private var isActive = false
   @ObservationIgnored private var hasLoadedContact = false
-  @ObservationIgnored var favoriteTask: Task<Void, Never>?
+  private var loadedRadioPublicKey: Data?
   @ObservationIgnored var actionTasks: [Action: Task<Void, Never>] = [:]
   @ObservationIgnored var actionOperationIDs: [Action: UUID] = [:]
   @ObservationIgnored var ownedOperationContext: OperationContext?
@@ -89,10 +89,6 @@ final class ContactDetailState {
     hasPresentationOwnership ? dataStoreProvider() : nil
   }
 
-  var advertisementService: AdvertisementService? {
-    hasPresentationOwnership ? advertisementServiceProvider() : nil
-  }
-
   var notificationService: NotificationService? {
     hasPresentationOwnership ? notificationServiceProvider() : nil
   }
@@ -113,7 +109,12 @@ final class ContactDetailState {
   }
 
   var isVContact: Bool {
-    guard let selfKey = connectedDevice?.publicKey else { return false }
+    let selfKey: Data? = if let connectedDevice, connectedDevice.radioID == currentContact.radioID {
+      connectedDevice.publicKey
+    } else {
+      loadedRadioPublicKey
+    }
+    guard let selfKey else { return false }
     return VContactIdentity.isVContact(publicKey: currentContact.publicKey, selfPublicKey: selfKey)
   }
 
@@ -150,13 +151,11 @@ final class ContactDetailState {
       // The offline store is the same store the services use, and it is there with the radio
       // off: nickname and avatar are phone-only and save without a connection.
       dataStore: { [weak appState] in appState?.offlineDataStore },
-      advertisements: { [weak appState] in appState?.services?.advertisementService },
       notifications: { [weak appState] in appState?.services?.notificationService },
       connectedDevice: { [weak appState] in appState?.connectedDevice }
     )
     contactServiceProvider = dependencies.contactService
     dataStoreProvider = dependencies.dataStore
-    advertisementServiceProvider = dependencies.advertisements
     notificationServiceProvider = dependencies.notifications
     connectedDeviceProvider = dependencies.connectedDevice
     pathViewModel.configure(
@@ -181,6 +180,11 @@ final class ContactDetailState {
     activityTask = Task { [weak self] in
       guard let self, accepts(context), isActive else { return }
       if needsReload {
+        if loadedRadioPublicKey == nil, connectedDevice?.radioID != currentContact.radioID,
+           let deviceKey = try? await appState.offlineDataStore?.fetchDevice(radioID: currentContact.radioID)?.publicKey {
+          guard accepts(context), isActive else { return }
+          loadedRadioPublicKey = deviceKey
+        }
         await pathViewModel.loadContacts(radioID: currentContact.radioID)
         guard accepts(context), isActive else { return }
         if let fresh = try? await contactService?.getContact(
@@ -192,18 +196,6 @@ final class ContactDetailState {
         }
         guard accepts(context), isActive else { return }
         hasLoadedContact = true
-      }
-      guard let advertisements = advertisementService else { return }
-      for await event in advertisements.events() {
-        guard accepts(context), isActive else { return }
-        switch event {
-        case let .pathDiscoveryResponse(response) where response.matches(publicKey: currentContact.publicKey):
-          pathViewModel.handleDiscoveryResponse(hopCount: response.outHopCount)
-        case let .pathDiscoveryWriteFailed(response, error) where response.matches(publicKey: currentContact.publicKey):
-          pathViewModel.handleDiscoveryWriteFailure(error)
-        default:
-          break
-        }
       }
     }
   }

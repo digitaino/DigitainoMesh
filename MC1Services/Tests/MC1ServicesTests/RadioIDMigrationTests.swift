@@ -340,4 +340,35 @@ struct RadioIDMigrationTests {
     let fetchedDevice = try await store.fetchDevice(id: bleUUID)
     #expect(radioIDString == fetchedDevice?.radioID.uuidString)
   }
+
+  @MainActor
+  @Test
+  func `activate keeps GPS settings apart for radios sharing one identity`() async throws {
+    let suiteName = "test.activate-prefs.\(UUID().uuidString)"
+    nonisolated(unsafe) let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+
+    // Two radios carrying one node: separate rows, one shared radioID (docs/RADIO_SWAP.md, R1).
+    defaults.set(true, forKey: "hasPopulatedRadioIDs")
+    let withGPS = UUID()
+    let withoutGPS = UUID()
+    let sharedRadioID = UUID()
+    let before = DevicePreferenceStore(userDefaults: defaults)
+    before.setAutoUpdateLocationEnabled(true, deviceID: withGPS)
+    before.setGPSSource(.device, deviceID: withGPS)
+    before.setGPSSource(.phone, deviceID: withoutGPS)
+
+    let (manager, _) = try ConnectionManager.createForTesting(defaults: defaults)
+    for id in [withGPS, withoutGPS] {
+      try await manager.persistenceStore.saveDevice(DeviceDTO.testDevice(id: id, radioID: sharedRadioID))
+    }
+
+    await manager.activate()
+
+    let store = DevicePreferenceStore(userDefaults: defaults)
+    #expect(store.isAutoUpdateLocationEnabled(deviceID: withGPS))
+    #expect(store.gpsSource(deviceID: withGPS) == .device)
+    #expect(!store.isAutoUpdateLocationEnabled(deviceID: withoutGPS))
+    #expect(store.gpsSource(deviceID: withoutGPS) == .phone)
+  }
 }

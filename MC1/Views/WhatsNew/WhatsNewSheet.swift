@@ -48,7 +48,7 @@ struct WhatsNewSheet: View {
           Label {
             Text(L10n.WhatsNew.WhatsNew.supportButton)
           } icon: {
-            Image(systemName: "heart")
+            Image(systemName: "heart.fill")
               .foregroundStyle(.red)
           }
           .font(.headline)

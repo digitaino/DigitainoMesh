@@ -84,7 +84,7 @@ public enum CLIResponse: Sendable, Equatable {
 
     // Clock response: "06:40 - 18/4/2025 UTC". Gated on the query because the
     // ":" + "/" shape also appears in names and owner info like
-    // "Contact: KD7ABC / 145.230".
+    // "Contact: Alex / 145.230".
     if query == Query.clock, trimmed.contains("UTC") || (trimmed.contains(":") && trimmed.contains("/")) {
       return .deviceTime(trimmed)
     }
@@ -176,6 +176,28 @@ public enum CLIResponse: Sendable, Equatable {
   /// Whether the query's reply has a machine-checkable shape.
   public static func isStructuredQuery(_ query: String) -> Bool {
     structuredQueries.contains(query)
+  }
+
+  /// Read-only/idempotent CLI commands safe to retry once after route repair.
+  public static func isReadOnlyQuery(_ command: String) -> Bool {
+    let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    if structuredQueries.contains(trimmed) {
+      return true
+    }
+    switch trimmed {
+    case Query.version, Query.name, Query.ownerInfo, Query.clock, "sensor list":
+      return true
+    default:
+      if trimmed.hasPrefix("sensor list ") {
+        let offset = trimmed.dropFirst("sensor list ".count).trimmingCharacters(in: .whitespaces)
+        return Int(offset) != nil
+      }
+      if trimmed.hasPrefix("sensor get ") {
+        let key = trimmed.dropFirst("sensor get ".count).trimmingCharacters(in: .whitespaces)
+        return !key.isEmpty
+      }
+      return false
+    }
   }
 
   /// Whether a reply is plausible for the given pending query. Replies to

@@ -216,6 +216,62 @@ struct MeshCoreSessionCommandCorrelationTests {
     await session.stop()
   }
 
+  enum ErrorPropagatingQuery: String, CaseIterable, Sendable {
+    case getRepeatFreq
+    case getAutoAddConfig
+    case getSelfTelemetry
+    case getStatsCore
+    case getStatsRadio
+    case getStatsPackets
+    case exportContact
+
+    func invoke(on session: MeshCoreSession) async throws {
+      switch self {
+      case .getRepeatFreq: _ = try await session.getRepeatFreq()
+      case .getAutoAddConfig: _ = try await session.getAutoAddConfig()
+      case .getSelfTelemetry: _ = try await session.getSelfTelemetry()
+      case .getStatsCore: _ = try await session.getStatsCore()
+      case .getStatsRadio: _ = try await session.getStatsRadio()
+      case .getStatsPackets: _ = try await session.getStatsPackets()
+      case .exportContact: _ = try await session.exportContact(publicKey: nil)
+      }
+    }
+  }
+
+  @Test(arguments: ErrorPropagatingQuery.allCases)
+  func `device queries fail fast on matching device error`(query: ErrorPropagatingQuery) async throws {
+    let transport = MockTransport()
+    let clock = TestClock()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(defaultTimeout: commandTimeout, clientIdentifier: "MCTst"),
+      clock: clock
+    )
+
+    try await startSession(session, transport: transport)
+
+    let task = Task {
+      try await query.invoke(on: session)
+    }
+
+    try await waitUntil("query should be sent") {
+      await transport.sentData.count == 2
+    }
+
+    await transport.simulateError(code: 42)
+
+    let error = await #expect(throws: MeshCoreError.self) {
+      try await task.value
+    }
+    guard case let .deviceError(code)? = error else {
+      Issue.record("Expected deviceError, got \(String(describing: error))")
+      await session.stop()
+      return
+    }
+    #expect(code == 42)
+    await session.stop()
+  }
+
   @Test
   func `getSelfTelemetry ignores telemetry for other nodes`() async throws {
     let transport = MockTransport()
@@ -286,8 +342,7 @@ struct MeshCoreSessionCommandCorrelationTests {
   @Test
   func `getContacts succeeds when slow stream keeps making progress`() async throws {
     let transport = MockTransport()
-    // Inactivity timeout sits well above the 70ms send cadence so a slow
-    // runner that overshoots a sleep can't trip it mid-stream.
+    let clock = TestClock()
     let session = MeshCoreSession(
       transport: transport,
       configuration: SessionConfiguration(
@@ -295,7 +350,8 @@ struct MeshCoreSessionCommandCorrelationTests {
         clientIdentifier: "MCTst",
         contactStreamInactivityTimeout: 1.0,
         contactStreamHardTimeout: 10.0
-      )
+      ),
+      clock: clock
     )
 
     try await startSession(session, transport: transport)
@@ -305,17 +361,21 @@ struct MeshCoreSessionCommandCorrelationTests {
     }
 
     try await waitUntil("getContacts should be sent") {
-      await transport.sentData.count == 2
+      await transport.sentData.count == 2 && clock.sleeperCount >= 1
     }
 
     await transport.simulateReceive(makeContactsStartPacket(count: 3))
+    try await Task.sleep(for: .milliseconds(5))
     for index in 0..<3 {
-      try await Task.sleep(for: .milliseconds(70))
+      clock.advance(by: .seconds(1.0))
+      try await waitUntil("watchdog should re-park") { clock.sleeperCount >= 1 }
       await transport.simulateReceive(
         makeContactPacket(publicKey: Data(repeating: UInt8(index + 1), count: 32), name: "Node \(index)")
       )
+      try await Task.sleep(for: .milliseconds(5))
     }
-    try await Task.sleep(for: .milliseconds(70))
+    clock.advance(by: .seconds(1.0))
+    try await waitUntil("watchdog should re-park") { clock.sleeperCount >= 1 }
     await transport.simulateReceive(makeContactsEndPacket(lastModified: 1_704_067_200))
 
     let contacts = try await contactsTask.value
@@ -404,14 +464,16 @@ struct MeshCoreSessionCommandCorrelationTests {
   @Test
   func `getContacts times out after inactivity before contactsEnd`() async throws {
     let transport = MockTransport()
+    let clock = TestClock()
     let session = MeshCoreSession(
       transport: transport,
       configuration: SessionConfiguration(
         defaultTimeout: 10,
         clientIdentifier: "MCTst",
-        contactStreamInactivityTimeout: 0.08,
-        contactStreamHardTimeout: 1.0
-      )
+        contactStreamInactivityTimeout: 1.0,
+        contactStreamHardTimeout: 10.0
+      ),
+      clock: clock
     )
 
     try await startSession(session, transport: transport)
@@ -421,10 +483,14 @@ struct MeshCoreSessionCommandCorrelationTests {
     }
 
     try await waitUntil("getContacts should be sent") {
-      await transport.sentData.count == 2
+      await transport.sentData.count == 2 && clock.sleeperCount >= 1
     }
 
     await transport.simulateReceive(makeContactsStartPacket(count: 1))
+    try await Task.sleep(for: .milliseconds(5))
+    clock.advance(by: .seconds(1.0))
+    try await waitUntil("watchdog should re-park after contactsStart") { clock.sleeperCount >= 1 }
+    clock.advance(by: .seconds(1.0))
 
     let error = await #expect(throws: MeshCoreError.self) {
       try await contactsTask.value
@@ -576,7 +642,7 @@ struct MeshCoreSessionCommandCorrelationTests {
   }
 
   @Test
-  func `importPrivateKey rejects a key that is not the expanded private-key length`() async throws {
+  func `importPrivateKey rejects a key that is not the expanded private-key length`() async {
     let transport = MockTransport()
     let session = MeshCoreSession(
       transport: transport,
@@ -653,39 +719,6 @@ struct MeshCoreSessionCommandCorrelationTests {
   }
 
   @Test
-  func `requestStatus fails fast on device error before messageSent`() async throws {
-    let transport = MockTransport()
-    let session = MeshCoreSession(
-      transport: transport,
-      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MCTst")
-    )
-
-    try await startSession(session, transport: transport)
-
-    let target = Data(repeating: 0x31, count: 32)
-    let statusTask = Task {
-      try await session.requestStatus(from: target)
-    }
-
-    try await waitUntil("requestStatus should be sent") {
-      await transport.sentData.count == 2
-    }
-
-    await transport.simulateError(code: 10)
-
-    let error = await #expect(throws: MeshCoreError.self) {
-      try await statusTask.value
-    }
-    guard case let .deviceError(code)? = error else {
-      Issue.record("Expected deviceError for binary status request, got \(String(describing: error))")
-      await session.stop()
-      return
-    }
-    #expect(code == 10)
-    await session.stop()
-  }
-
-  @Test
   func `requestStatus uses dedicated status command and room layout for typed room targets`() async throws {
     let transport = MockTransport()
     let session = MeshCoreSession(
@@ -699,7 +732,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let expectedAck = Data([0xAA, 0xBB, 0xCC, 0xDD])
 
     let statusTask = Task {
-      try await session.requestStatus(from: target, type: .room)
+      try await session.requestStatus(from: target, type: .room, priority: .interactive)
     }
 
     try await waitUntil("requestStatus should be sent") {
@@ -753,7 +786,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let secondTag = Data([0x55, 0x66, 0x77, 0x88])
 
     let statusTask = Task {
-      try await session.requestStatus(from: target)
+      try await session.requestStatus(from: target, priority: .interactive)
     }
 
     try await waitUntil("first status request should be sent") {
@@ -796,10 +829,12 @@ struct MeshCoreSessionCommandCorrelationTests {
 
     let target = Data(repeating: 0x31, count: 32)
     let requestFrame = PacketBuilder.sendStatusRequest(to: target)
-    let status = Task { try await session.requestStatus(from: target) }
+    let status = Task { try await session.requestStatus(from: target, priority: .interactive) }
     try await waitUntil("initial status request") { await transport.sentData.count == 2 }
     await transport.simulateReceive(makeMessageSentPacket(expectedAck: Data([1, 2, 3, 4]), timeoutMs: 50))
-    try await waitUntil("retry timer starts") { clock.sleeperCount == 2 }
+    try await waitUntil("retry timer starts") {
+      clock.sleeperCount == 1 && clock.nextSleepDuration == .seconds(0.1)
+    }
     await transport.holdNextSend()
     clock.advanceToNextSleep()
     try await waitUntil("status retry is submitted and its write is pending") { await transport.sendIsWaiting }
@@ -828,13 +863,18 @@ struct MeshCoreSessionCommandCorrelationTests {
       try await channel.value
     } else {
       clock.advanceToNextSleep()
+      // The scope command waits on its own clock after status releases the slot.
+      try await waitUntil("scope command is submitted after status settles") {
+        await transport.sentData.count == 4 && clock.sleeperCount == 1
+      }
+      clock.advanceToNextSleep()
       await #expect {
         try await channel.value
       } throws: { error in
         if case MeshCoreError.timeout = error { return true }
         return false
       }
-      #expect(await transport.sentData.count == 3)
+      #expect(await transport.sentData.count == 4)
     }
     #expect(try await status.value.battery == 2200)
   }
@@ -852,14 +892,17 @@ struct MeshCoreSessionCommandCorrelationTests {
     defer { Task { await session.stop() } }
 
     let target = Data(repeating: 0x31, count: 32)
-    let telemetry = Task { try await session.requestTelemetry(from: target) }
-    try await waitUntil("telemetry is submitted and waiting") {
-      await transport.sentData.count == 2 && clock.nextSleepDuration == .seconds(1)
+    let telemetry = Task { try await session.requestTelemetry(from: target, priority: .interactive) }
+    try await waitUntil("telemetry is submitted and waiting for host reply") {
+      await transport.sentData.count == 2 && clock.sleeperCount == 1
     }
     if hostReplied {
       await session.dispatchForTesting(.messageSent(MessageSentInfo(
         route: 1, expectedAck: Data([1, 2, 3, 4]), suggestedTimeoutMs: 500
       )))
+      try await waitUntil("telemetry RF deadline parks on test clock") {
+        clock.sleeperCount == 1 && clock.nextSleepDuration == .seconds(1)
+      }
     }
     clock.advanceToNextSleep()
     await #expect {
@@ -878,14 +921,52 @@ struct MeshCoreSessionCommandCorrelationTests {
       try await acknowledgeChannelFrames(on: transport, after: 2, scope: scope, timestamp: timestamp)
       try await channel.value
     } else {
+      // The scope command waits on its own clock after telemetry releases the slot.
+      try await waitUntil("scope command is submitted after telemetry times out") {
+        await transport.sentData.count == 3 && clock.sleeperCount == 1
+      }
+      clock.advanceToNextSleep()
       await #expect {
         try await channel.value
       } throws: { error in
         if case MeshCoreError.timeout = error { return true }
         return false
       }
-      #expect(await transport.sentData.count == 2)
+      #expect(await transport.sentData.count == 3)
     }
+  }
+
+  @Test
+  func `requestTelemetry reports timeout budget via onTimeoutKnown`() async throws {
+    let transport = MockTransport()
+    let clock = TestClock()
+    let session = MeshCoreSession(
+      transport: transport,
+      configuration: SessionConfiguration(binaryRequestOverallTimeout: 17, binaryRequestRetransmitInterval: nil),
+      clock: clock
+    )
+    try await startSession(session, transport: transport)
+    defer { Task { await session.stop() } }
+
+    let target = Data(repeating: 0x32, count: 32)
+    let recordedBudgets = OSAllocatedUnfairLock<[TimeInterval]>(initialState: [])
+    let telemetry = Task {
+      try await session.requestTelemetry(from: target, priority: .background) { budget in
+        recordedBudgets.withLock { $0.append(budget) }
+      }
+    }
+    try await waitUntil("telemetry is submitted") {
+      await transport.sentData.count == 2 && clock.sleeperCount == 1
+    }
+    let tag = Data([0x11, 0x22, 0x33, 0x44])
+    await transport.simulateReceive(makeMessageSentPacket(expectedAck: tag, timeoutMs: 500))
+    try await waitUntil("onTimeoutKnown called") {
+      recordedBudgets.withLock { $0 } == [17]
+    }
+    var response = Data([ResponseCode.binaryResponse.rawValue, 0x00])
+    response.append(tag)
+    await transport.simulateReceive(response)
+    _ = try await telemetry.value
   }
 
   private struct CancellationSensitiveTransport: MeshTransport {
@@ -913,7 +994,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     }
   }
 
-  @Test(arguments: ["", "  KD7ABC\nch 31\n"], [Data(), Data(repeating: 0, count: 8)])
+  @Test(arguments: ["", "  Alex\nch 31\n"], [Data(), Data(repeating: 0, count: 8)])
   func `owner info stops at the null terminator and preserves text`(ownerInfo: String, padding: Data) async throws {
     let transport = MockTransport()
     let session = MeshCoreSession(
@@ -923,7 +1004,9 @@ struct MeshCoreSessionCommandCorrelationTests {
     try await startSession(session, transport: transport)
 
     let tag = Data([0x11, 0x22, 0x33, 0x44])
-    let request = Task { try await session.requestOwnerInfo(from: Data(repeating: 0x31, count: 32)) }
+    let request = Task {
+      try await session.requestOwnerInfo(from: Data(repeating: 0x31, count: 32), priority: .interactive)
+    }
     try await waitUntil("owner info request should be sent") {
       await transport.sentData.count == 2
     }
@@ -968,7 +1051,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let firstPayload = Data([0xA1])
 
     let telemetryTask = Task {
-      try await session.requestTelemetry(from: target)
+      try await session.requestTelemetry(from: target, priority: .interactive)
     }
 
     try await waitUntil("first telemetry request should be sent") {
@@ -1006,7 +1089,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let acceptedPayload = Data([0xA1])
 
     let telemetryTask = Task {
-      try await session.requestTelemetry(from: target)
+      try await session.requestTelemetry(from: target, priority: .interactive)
     }
 
     try await waitUntil("telemetry request should be sent") {
@@ -1042,7 +1125,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let acceptedPayload = Data([0xA1])
 
     let telemetryTask = Task {
-      try await session.requestTelemetry(from: target)
+      try await session.requestTelemetry(from: target, priority: .interactive)
     }
 
     try await waitUntil("telemetry request should be sent") {
@@ -1081,19 +1164,22 @@ struct MeshCoreSessionCommandCorrelationTests {
 
     let target = Data(repeating: 0x31, count: 32)
     let statusTask = Task {
-      try await session.requestStatus(from: target)
+      try await session.requestStatus(from: target, priority: .interactive)
     }
 
     try await waitUntil("requestStatus should be sent") {
-      await transport.sentData.count == 2
-    }
-    try await waitUntil("overall budget should park on the test clock") {
-      clock.sleeperCount == 1 && clock.nextSleepDuration == .seconds(overallTimeout)
+      await transport.sentData.count == 2 && clock.sleeperCount == 1
     }
     await transport.simulateReceive(
       makeMessageSentPacket(expectedAck: Data([0x01, 0x02, 0x03, 0x04]), timeoutMs: 50)
     )
     try await fireNextRetransmit(on: clock, transport: transport, minimumSentCount: 3)
+    await transport.simulateReceive(
+      makeMessageSentPacket(expectedAck: Data([0x05, 0x06, 0x07, 0x08]), timeoutMs: 50)
+    )
+    try await waitUntil("final budget timer should park on test clock") {
+      clock.sleeperCount == 1 && (clock.nextSleepDuration ?? .seconds(commandTimeout)) < .seconds(commandTimeout)
+    }
     clock.advance(by: .seconds(overallTimeout))
 
     let error = await #expect(throws: MeshCoreError.self) {
@@ -1108,41 +1194,41 @@ struct MeshCoreSessionCommandCorrelationTests {
     await session.stop()
   }
 
-  @Test
-  func `requestTelemetry fails fast on device error before messageSent`() async throws {
-    let transport = MockTransport()
-    let session = MeshCoreSession(
-      transport: transport,
-      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MCTst")
-    )
+  enum ErrorPropagatingCommand: String, CaseIterable, Sendable {
+    case requestStatus
+    case requestTelemetry
+    case sendMessage
+    case sendKeepAlive
+    case exportPrivateKey
 
-    try await startSession(session, transport: transport)
-
-    let target = Data(repeating: 0x31, count: 32)
-    let telemetryTask = Task {
-      try await session.requestTelemetry(from: target)
+    var errorCode: UInt8 {
+      switch self {
+      case .requestStatus: 10
+      case .requestTelemetry: 11
+      case .sendMessage: 5
+      case .sendKeepAlive: 3
+      case .exportPrivateKey: 8
+      }
     }
 
-    try await waitUntil("requestTelemetry should be sent") {
-      await transport.sentData.count == 2
+    func invoke(on session: MeshCoreSession) async throws {
+      switch self {
+      case .requestStatus:
+        _ = try await session.requestStatus(from: Data(repeating: 0x31, count: 32), priority: .interactive)
+      case .requestTelemetry:
+        _ = try await session.requestTelemetry(from: Data(repeating: 0x31, count: 32), priority: .interactive)
+      case .sendMessage:
+        _ = try await session.sendMessage(to: Data(repeating: 0x11, count: 32), text: "hello")
+      case .sendKeepAlive:
+        _ = try await session.sendKeepAlive(to: Data(repeating: 0x22, count: 32), syncSince: 0)
+      case .exportPrivateKey:
+        _ = try await session.exportPrivateKey()
+      }
     }
-
-    await transport.simulateError(code: 11)
-
-    let error = await #expect(throws: MeshCoreError.self) {
-      try await telemetryTask.value
-    }
-    guard case let .deviceError(code)? = error else {
-      Issue.record("Expected deviceError for binary telemetry request, got \(String(describing: error))")
-      await session.stop()
-      return
-    }
-    #expect(code == 11)
-    await session.stop()
   }
 
-  @Test
-  func `sendMessage fails fast on device error`() async throws {
+  @Test(arguments: ErrorPropagatingCommand.allCases)
+  func `commands fail fast on device error`(command: ErrorPropagatingCommand) async throws {
     let transport = MockTransport()
     let session = MeshCoreSession(
       transport: transport,
@@ -1151,95 +1237,25 @@ struct MeshCoreSessionCommandCorrelationTests {
 
     try await startSession(session, transport: transport)
 
-    let messageTask = Task {
-      try await session.sendMessage(
-        to: Data(repeating: 0x11, count: 32),
-        text: "hello"
-      )
+    let task = Task {
+      try await command.invoke(on: session)
     }
 
-    try await waitUntil("sendMessage should be sent") {
+    try await waitUntil("\(command.rawValue) should be sent") {
       await transport.sentData.count == 2
     }
 
-    await transport.simulateError(code: 5)
+    await transport.simulateError(code: command.errorCode)
 
     let error = await #expect(throws: MeshCoreError.self) {
-      try await messageTask.value
+      try await task.value
     }
     guard case let .deviceError(code)? = error else {
-      Issue.record("Expected deviceError, got \(String(describing: error))")
+      Issue.record("Expected deviceError for \(command.rawValue), got \(String(describing: error))")
       await session.stop()
       return
     }
-    #expect(code == 5)
-    await session.stop()
-  }
-
-  @Test
-  func `sendKeepAlive fails fast on device error`() async throws {
-    let transport = MockTransport()
-    let session = MeshCoreSession(
-      transport: transport,
-      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MCTst")
-    )
-
-    try await startSession(session, transport: transport)
-
-    let keepAliveTask = Task {
-      try await session.sendKeepAlive(
-        to: Data(repeating: 0x22, count: 32),
-        syncSince: 0
-      )
-    }
-
-    try await waitUntil("sendKeepAlive should be sent") {
-      await transport.sentData.count == 2
-    }
-
-    await transport.simulateError(code: 3)
-
-    let error = await #expect(throws: MeshCoreError.self) {
-      try await keepAliveTask.value
-    }
-    guard case let .deviceError(code)? = error else {
-      Issue.record("Expected deviceError, got \(String(describing: error))")
-      await session.stop()
-      return
-    }
-    #expect(code == 3)
-    await session.stop()
-  }
-
-  @Test
-  func `exportPrivateKey fails fast on device error`() async throws {
-    let transport = MockTransport()
-    let session = MeshCoreSession(
-      transport: transport,
-      configuration: SessionConfiguration(defaultTimeout: 10, clientIdentifier: "MCTst")
-    )
-
-    try await startSession(session, transport: transport)
-
-    let exportTask = Task {
-      try await session.exportPrivateKey()
-    }
-
-    try await waitUntil("exportPrivateKey should be sent") {
-      await transport.sentData.count == 2
-    }
-
-    await transport.simulateError(code: 8)
-
-    let error = await #expect(throws: MeshCoreError.self) {
-      try await exportTask.value
-    }
-    guard case let .deviceError(code)? = error else {
-      Issue.record("Expected deviceError, got \(String(describing: error))")
-      await session.stop()
-      return
-    }
-    #expect(code == 8)
+    #expect(code == command.errorCode)
     await session.stop()
   }
 
@@ -1265,14 +1281,13 @@ struct MeshCoreSessionCommandCorrelationTests {
       await transport.sentData.count == 2
     }
 
-    // Binary request must wait behind the text command, not run concurrently.
     let target = Data(repeating: 0x31, count: 32)
     let statusTask = Task {
-      try await session.requestStatus(from: target)
+      try await session.requestStatus(from: target, priority: .interactive)
     }
 
-    try await waitUntil("the next command should wait on the serializer") {
-      await session.requestResponseSerializer.waiterCountForTest == 1
+    try await waitUntil("the next command should wait on the gate") {
+      await session.meshRequestGate.queuedWaiterCount == 1
     }
     #expect(await transport.sentData.count == 2, "binary request must not send while a text command is in flight")
 
@@ -1330,7 +1345,7 @@ struct MeshCoreSessionCommandCorrelationTests {
     let secondTarget = Data(repeating: 0x42, count: 32)
 
     let statusTask = Task {
-      try await session.requestStatus(from: firstTarget)
+      try await session.requestStatus(from: firstTarget, priority: .interactive)
     }
     try await waitUntil("first binary request should be sent") {
       await transport.sentData.count == 2
@@ -1338,11 +1353,11 @@ struct MeshCoreSessionCommandCorrelationTests {
     #expect(await transport.sentData.last == PacketBuilder.sendStatusRequest(to: firstTarget))
 
     let telemetryTask = Task {
-      try await session.requestTelemetry(from: secondTarget)
+      try await session.requestTelemetry(from: secondTarget, priority: .interactive)
     }
 
-    try await waitUntil("the next command should wait on the serializer") {
-      await session.requestResponseSerializer.waiterCountForTest == 1
+    try await waitUntil("the next command should wait on the gate") {
+      await session.meshRequestGate.queuedWaiterCount == 1
     }
     #expect(await transport.sentData.count == 2)
 
@@ -1439,22 +1454,28 @@ struct MeshCoreSessionCommandCorrelationTests {
     let statusAck = Data([0xAA, 0xBB, 0xCC, 0xDD])
     let messageAck = Data([0x11, 0x22, 0x33, 0x44])
 
-    // Binary request goes first and owns the in-flight exchange.
-    let statusTask = Task { try await session.requestStatus(from: statusTarget, type: .room) }
+    let statusTask = Task { try await session.requestStatus(from: statusTarget, type: .room, priority: .interactive) }
     try await waitUntil("requestStatus should be sent") {
       await transport.sentData.count == 2
     }
 
-    // Unicast send issued while the binary request is outstanding.
     let messageTask = Task { try await session.sendMessage(to: messageTarget, text: "hi") }
 
-    // Confirm the sender is queued before any messageSent lands.
     try await waitUntil("the next command should wait on the serializer") {
       await session.requestResponseSerializer.waiterCountForTest == 1
     }
 
-    // The status request's own messageSent + dedicated STATUS_RESPONSE.
     await transport.simulateReceive(makeMessageSentPacket(expectedAck: statusAck))
+
+    try await waitUntil("sendMessage should send while status waits on RF") {
+      await transport.sentData.count == 3
+    }
+
+    await transport.simulateReceive(makeMessageSentPacket(expectedAck: messageAck))
+
+    let info = try await messageTask.value
+    #expect(info.expectedAck == messageAck, "sendMessage must not consume the binary request's messageSent")
+
     await transport.simulateReceive(
       makeStatusResponsePacket(
         publicKeyPrefix: Data(statusTarget.prefix(6)),
@@ -1466,16 +1487,6 @@ struct MeshCoreSessionCommandCorrelationTests {
 
     let status = try await statusTask.value
     #expect(status.battery == 1234)
-
-    try await waitUntil("sendMessage should be sent") {
-      await transport.sentData.count == 3
-    }
-
-    // The unicast send's own messageSent.
-    await transport.simulateReceive(makeMessageSentPacket(expectedAck: messageAck))
-
-    let info = try await messageTask.value
-    #expect(info.expectedAck == messageAck, "sendMessage must not consume the binary request's messageSent")
     await session.stop()
   }
 
@@ -1560,13 +1571,13 @@ private func fireNextRetransmit(
   minimumSentCount: Int
 ) async throws {
   try await waitUntil("retransmit timer should park on the test clock") {
-    clock.sleeperCount == 2
+    clock.sleeperCount == 1 && (clock.nextSleepDuration ?? .seconds(commandTimeout)) < .seconds(commandTimeout)
   }
   clock.advanceToNextSleep()
-  try await waitUntil("request should retransmit") {
-    await transport.sentData.count >= minimumSentCount
+  try await waitUntil("request should retransmit and keep overall budget parked") {
+    let sent = await transport.sentData.count >= minimumSentCount
+    return sent && clock.sleeperCount >= 1
   }
-  try #require(clock.sleeperCount >= 1, "overall budget should stay parked after one retransmit")
 }
 
 private func acknowledgeChannelFrames(
@@ -1696,25 +1707,6 @@ private func makeStatusResponsePacket(
   var trailing = UInt32(roomServerPostedCount)
   trailing |= UInt32(roomServerPostPushCount) << 16
   packet.append(contentsOf: withUnsafeBytes(of: trailing.littleEndian) { Array($0) })
-  return packet
-}
-
-private func makeBinaryStatusResponsePacket(
-  tag: Data,
-  battery: UInt16,
-  roomServerPostedCount: UInt16,
-  roomServerPostPushCount: UInt16
-) -> Data {
-  var packet = Data([ResponseCode.binaryResponse.rawValue])
-  packet.append(0x00)
-  packet.append(tag)
-
-  var payload = Data(repeating: 0, count: 52)
-  payload.replaceSubrange(0..<2, with: withUnsafeBytes(of: battery.littleEndian) { Array($0) })
-  payload.replaceSubrange(48..<50, with: withUnsafeBytes(of: roomServerPostedCount.littleEndian) { Array($0) })
-  payload.replaceSubrange(50..<52, with: withUnsafeBytes(of: roomServerPostPushCount.littleEndian) { Array($0) })
-
-  packet.append(payload)
   return packet
 }
 

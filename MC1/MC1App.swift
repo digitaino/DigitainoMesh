@@ -4,6 +4,7 @@ import os
 import SwiftData
 import SwiftUI
 import TipKit
+import UserNotifications
 
 private let logger = Logger(subsystem: "com.mc1", category: "MC1App")
 
@@ -31,19 +32,27 @@ struct MC1App: App {
   /// stored property registered once in `init()`, not `@State`.
   private let intentBridge = IntentBridge()
 
+  /// Process-lifetime notification delegate that outlives per-connection services
+  /// and BFU store swaps.
+  private let notificationRouter = NotificationCenterRouter()
+
   /// Stages externally opened URLs across launch; see `PendingExternalURL`.
   private let pendingExternalURL = PendingExternalURL()
 
   init() {
     MacSuspendLockMarker.markIfNeeded()
-    OfflineMapNetwork.configure()
     // Register the bridge synchronously here: a background-launched intent
     // runs only `App.init` (no scene, no `.task`), so a deferred
     // registration could let its `@Dependency` read throw before it lands.
     // Capture into a local so the escaping autoclosure does not capture the
     // still-initializing `self`.
     let intentBridge = intentBridge
+    let notificationRouter = notificationRouter
     AppDependencyManager.shared.add(dependency: intentBridge)
+    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+      UNUserNotificationCenter.current().delegate = notificationRouter
+      NotificationService.registerCategories(stringProvider: NotificationStringProviderImpl())
+    }
 
     // True on the before-first-unlock path and on the store-recovery path — both hold an
     // in-memory throwaway the bridge must not adopt.
@@ -86,9 +95,10 @@ struct MC1App: App {
         }
         let appState = AppState(modelContainer: container)
         _appState = State(initialValue: appState)
-        // Same rule as the BFU path: the bridge must not adopt a throwaway store.
+        // Same rule as the BFU path: neither bridge nor router may adopt a throwaway store.
         if !usingThrowawayStore {
           intentBridge.adopt(appState)
+          notificationRouter.adopt(appState)
         }
         return
       }
@@ -111,6 +121,7 @@ struct MC1App: App {
     // intent reads nil, not an empty store.
     if !usingThrowawayStore {
       intentBridge.adopt(appState)
+      notificationRouter.adopt(appState)
     }
   }
 
@@ -137,13 +148,13 @@ struct MC1App: App {
       .preferredColorScheme(appState.themeService.effectiveColorScheme)
       .propagatingMapColorSchemePreference()
     }
+    .backgroundTask(.appRefresh(BatteryRefreshScheduler.taskIdentifier)) {
+      await appState.handleBackgroundBatteryRefresh()
+    }
   }
 
   private var mainContent: some View {
     ContentView()
-    #if !SIDELOAD
-      .task(id: ObjectIdentifier(appState)) { await appState.storeState.service.load() }
-    #endif
       .task {
         if awaitingDataProtection {
           await waitForProtectedData()
@@ -160,6 +171,7 @@ struct MC1App: App {
             // First real store on the BFU path; the bridge was
             // left nil in `init()` until now.
             intentBridge.adopt(realAppState)
+            notificationRouter.adopt(realAppState)
             awaitingDataProtection = false
           } catch {
             let nsError = error as NSError
@@ -189,13 +201,15 @@ struct MC1App: App {
         // no navigation: this hands it both (docs/MESHWX_UI.md §16).
         WeatherAlertNotificationRouting.install(appState: appState)
 
-        try? Tips.configure([
-          .displayFrequency(.immediate)
-        ])
+        if scenePhase != .background {
+          Self.configureTipsIfNeeded()
+        }
 
         #if DEBUG
           if ProcessInfo.processInfo.isScreenshotMode {
             await setupScreenshotMode()
+          } else if let wifiTarget = ProcessInfo.processInfo.wifiLaunchTarget {
+            await setupWiFiLaunchConnect(wifiTarget)
           } else {
             await appState.initialize()
           }
@@ -246,6 +260,7 @@ struct MC1App: App {
       let realAppState = AppState(modelContainer: container)
       appState = realAppState
       intentBridge.adopt(realAppState)
+      notificationRouter.adopt(realAppState)
       storeFailure = nil
     } catch {
       logger.error("Store recovery attempt failed: \(error)")
@@ -279,6 +294,23 @@ struct MC1App: App {
     }
   #endif
 
+  #if DEBUG
+    @MainActor
+    private func setupWiFiLaunchConnect(_ target: WiFiLaunchTarget) async {
+      appState.onboarding.hasCompletedOnboarding = true
+      await appState.initialize()
+      do {
+        _ = try await appState.connectionManager.connectViaWiFi(
+          host: target.host,
+          port: target.port,
+          forceFullSync: true
+        )
+      } catch {
+        logger.error("WiFi launch connect failed for \(target.host):\(target.port): \(error.localizedDescription)")
+      }
+    }
+  #endif
+
   private func waitForProtectedData() async {
     guard !UIApplication.shared.isProtectedDataAvailable else { return }
     let notification = UIApplication.protectedDataDidBecomeAvailableNotification
@@ -304,10 +336,14 @@ struct MC1App: App {
     // here on purpose: Control Centre or a notification banner mid-ride must neither
     // sleep the screen nor tick the background budget (M3.5 review M16).
     appState.handleRideScenePhaseChange(isActive: newPhase != .background)
+    appState.updateScenePhase(newPhase)
     appState.logToolbarResumeProbe(
       source: "scenePhase",
       scene: "\(scenePhaseName(oldPhase))->\(scenePhaseName(newPhase))"
     )
+    if newPhase != .background {
+      Self.configureTipsIfNeeded()
+    }
     switch newPhase {
     case .active:
       Task {
@@ -319,8 +355,10 @@ struct MC1App: App {
       // (a failing reconnect is exactly that window) services is nil, and unflushed
       // entries die with the process if iOS terminates the suspended app.
       Task {
-        await DebugLogBuffer.shared?.flush()
-        try? await appState.connectionManager.persistenceStore.flushPendingRxLogEntries()
+        await BackgroundTaskRunner.live.run(named: "FlushBackgroundStores") {
+          await DebugLogBuffer.shared?.flush()
+          try? await appState.connectionManager.persistenceStore.flushDeferredWrites()
+        }
       }
     case .inactive:
       break
@@ -338,8 +376,21 @@ struct MC1App: App {
     }
   }
 
+  @MainActor private static var hasConfiguredTips = false
+
+  /// TipKit opens its datastore on configure, so it waits for the first foreground scene.
+  @MainActor
+  private static func configureTipsIfNeeded() {
+    guard !hasConfiguredTips else { return }
+    hasConfiguredTips = true
+    try? Tips.configure([
+      .displayFrequency(.immediate)
+    ])
+  }
+
   private func runInitialForegroundReconciliationIfNeeded() async {
     guard scenePhase == .active else { return }
+    appState.updateScenePhase(.active)
     await appState.handleReturnToForeground()
   }
 }
