@@ -14,7 +14,7 @@ Message search. From MeshCore One 1.8, replacing the search this app had: search
 
 Quick replies. From MeshCore One 1.9: ready-made replies and messages that can fill in details such as signal strength, path and grid square.
 
-Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it. View Path is now part of Path & Details: pick an arrival, tap the map to open it full screen, or use Reply with Route. Network View has its own row.
+Message actions. The sheet you get by holding a message is MeshCore One's new one, with this app's Network View, repeats map and observer count added to it. View Path is now part of Path & Details: pick an arrival, tap the map to open it full screen, or use Reply with Route. On a message you sent, View on Map is inside Repeat Details. Network View has its own row.
 
 Network View, rebuilt. It now opens with the answer: how many areas your message reached and how far north, west, south and east, the repeater that carried it out, and a map of the areas with the main route. Tap an area for the path that got there and the other paths to it. Stations that were online but did not report it are listed at the end and shown as empty rings. A repeater that can't be told apart from its ID is marked "Probably" and never counts as an area; messages with 1-byte repeater IDs are mostly like that. Town names come from Apple, which is sent the published locations of repeaters and stations, never yours. The first look takes about ten seconds while it learns the towns.
 

@@ -198,8 +198,9 @@ itself.
 **Server start-up.** While `X-CoreScope-Load-Status` is `loading`, a hash without reports is left out
 of the answer, so "No observer heard this packet" is never shown for a server that has not loaded.
 
-**On real messages (2026-12-22):** "morning", sent 8:02, reached 13 areas, 20 of 21 observers. The
-reply at 8:07 reached 8, and none of the stations north of Pflugerville reported it.
+**On real messages (2026-12-22):** one message reached 13 areas and 20 of 21 observers. Another, sent
+minutes later from the same place, reached 8, and the rings showed that a whole side of the region had
+not reported it.
 
 **Not done:** areas the user defines; comparing one message with an earlier one; a repeater's own page.
 

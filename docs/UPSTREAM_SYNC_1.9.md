@@ -349,7 +349,8 @@ Merged on `upstream-sync-1.9`. The five decisions in §6 were followed. What dif
   our View Path side by side. View Path is gone: Path & Details has Reply with Route, and its map
   preview opens our full map (`MessagePathDetailView`) on the same arrival. Preview, hop names and
   full map all use the message's own receive-time fix. `MessageRouteInfo` builds the "RX via" text
-  for both. Network View keeps its own row, and so does the repeats map on sent messages.
+  for both. Network View keeps its own row.
+  Sent messages got the same: the map of every echo is a button inside Repeat Details.
 - **Slot changes during a radio swap.** `applyRadioChannelInfo(_:to:keepingHistory:)` holds back every reset upstream added (pin, level, region, messages) while the channel guard is armed.
 - **Key import.** `importConnectionIdentity` rebuilds the connection without `prepareConnection`, so it arms the swap guard itself when the key is new and no other radio has it.
 - **Moved channel history.** `ChannelService.onChannelHistoryMoved` makes `HeardRepeatsService` reload its keys after a duplicate slot is emptied. `DeduplicationKey.movingChannel` covers picture and tune keys.

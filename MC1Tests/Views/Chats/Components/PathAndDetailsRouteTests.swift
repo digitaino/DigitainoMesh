@@ -19,7 +19,7 @@ struct PathAndDetailsRouteTests {
     MessageDTO(from: Message(
       radioID: UUID(), channelIndex: 0, text: "Test", timestamp: 1_700_000_000,
       directionRawValue: MessageDirection.incoming.rawValue, statusRawValue: MessageStatus.delivered.rawValue,
-      pathLength: UInt8(path.count), snr: 13, pathNodes: path, senderNodeName: "CryogenicPilot", heardRepeats: 1
+      pathLength: UInt8(path.count), snr: 13, pathNodes: path, senderNodeName: "Alice", heardRepeats: 1
     )).copy { $0.packetContentHash = packetHash }
   }
 
@@ -123,6 +123,49 @@ struct PathAndDetailsRouteTests {
       return
     }
     #expect(text.hasPrefix("RX via C3,D4,E5. 3 hops"))
+  }
+
+  /// A sent message has one row too: every echo on the map is behind Repeat Details.
+  @Test
+  func `a sent message has one details row, with the map of its echoes behind it`() async throws {
+    let preferences = IsolatedUserDefaults()
+    let appState = try AppState(
+      modelContainer: PersistenceStore.createContainer(inMemory: true), isPlaceholder: true, defaults: preferences.defaults
+    )
+    defer { appState.shutdown() }
+    let store = appState.connectionManager.persistenceStore
+    let message = MessageDTO(from: Message(
+      radioID: UUID(), channelIndex: 0, text: "morning", directionRawValue: MessageDirection.outgoing.rawValue,
+      statusRawValue: MessageStatus.sent.rawValue, heardRepeats: 1
+    ))
+    try await store.saveMessage(message)
+    // No repeater is known, so this echo has no preview: the button is the only way to the map.
+    try await store.saveMessageRepeat(MessageRepeatDTO(
+      messageID: message.id, receivedAt: Date(), pathNodes: Self.firstPath, pathLength: UInt8(Self.firstPath.count),
+      snr: 4, rssi: nil, rxLogEntryID: nil
+    ))
+    // The app reads saved messages for the radio it was last connected to.
+    appState.connectionManager.persistConnection(deviceID: UUID(), radioID: message.radioID, deviceName: "Radio")
+    let host = try HostedWindow(
+      frame: Self.viewport,
+      root: MessageActionsSheet(message: message, recentEmojis: ["👍"], onAction: { _ in })
+        .environment(\.appState, appState)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        .environment(\.accessibilityEnabled, true)
+    )
+    defer { host.close() }
+
+    let detailsRow = L10n.Chats.Chats.Message.Action.repeatDetails, map = L10n.Chats.Chats.Repeats.viewOnMap
+    try await waitUntil("the sheet did not appear") { Self.buttons(in: host, containing: detailsRow).count == 1 }
+    #expect(Self.buttons(in: host, containing: map).isEmpty)
+    #expect(Self.buttons(in: host, containing: detailsRow).first?.accessibilityActivate() == true)
+
+    try await waitUntil("View on Map did not appear in the details") { Self.buttons(in: host, containing: map).count == 1 }
+    #expect(Self.buttons(in: host, containing: map).first?.accessibilityActivate() == true)
+    try await waitUntil("the map did not open") {
+      host.layout()
+      return host.controller.presentedViewController != nil
+    }
   }
 
   private static func buttons(in host: HostedWindow, containing text: String) -> [NSObject] {

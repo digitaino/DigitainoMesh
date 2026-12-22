@@ -317,8 +317,11 @@ struct MessagePathMapView: View {
     let start: CLLocationCoordinate2D?
     switch sender {
     case .localDevice:
-      if let device = connectedDevice, device.hasLocation {
-        let coord = CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude)
+      // Fork: a sent message starts where it was sent, when it recorded that.
+      let deviceCoordinate = connectedDevice.flatMap { device in
+        device.hasLocation ? CLLocationCoordinate2D(latitude: device.latitude, longitude: device.longitude) : nil
+      }
+      if let device = connectedDevice, let coord = receiverFix?.coordinate ?? deviceCoordinate {
         start = coord
         points.append(MapPoint(
           id: device.id,

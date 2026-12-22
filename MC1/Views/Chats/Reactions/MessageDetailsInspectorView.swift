@@ -171,6 +171,14 @@ struct MessageDetailsInspectorView: View {
           .padding(Metrics.cardPadding)
         }
 
+        // The preview draws one echo and is missing when that one cannot be placed. This is every
+        // echo at once, so it is always here.
+        if message.isOutgoing {
+          ActionsGroupedCard {
+            cardButton(L10n.Chats.Chats.Repeats.viewOnMap, systemImage: "map", action: onShowFullMap)
+          }
+        }
+
         if !message.isOutgoing, let onReplyWithRoute {
           let received = MessageRouteInfo.message(message, by: activeArrival)
           if MessageRouteInfo.isShareable(received) {
@@ -186,7 +194,7 @@ struct MessageDetailsInspectorView: View {
   private func replyWithRouteButton(
     for received: MessageDTO, onReply: @escaping (String) -> Void
   ) -> some View {
-    Button {
+    cardButton(L10n.Chats.Chats.Path.replyWithRoute, systemImage: "arrowshape.turn.up.left") {
       let nodes = SharedRouteMapView.locatedNodes(
         for: .message(received),
         contacts: pathViewModel.contacts,
@@ -198,15 +206,19 @@ struct MessageDetailsInspectorView: View {
       if let text = MessageRouteInfo.text(for: received, locatedNodes: nodes) {
         onReply(text)
       }
-    } label: {
-      Label(L10n.Chats.Chats.Path.replyWithRoute, systemImage: "arrowshape.turn.up.left")
+    }
+    // The distance in the reply comes from the loaded nodes.
+    .disabled(pathViewModel.isLoading)
+  }
+
+  private func cardButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(title, systemImage: systemImage)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.cardPadding)
         .contentShape(.rect)
     }
     .buttonStyle(ActionsPressHighlightButtonStyle())
-    // The distance in the reply comes from the loaded nodes.
-    .disabled(pathViewModel.isLoading)
   }
 }
 
