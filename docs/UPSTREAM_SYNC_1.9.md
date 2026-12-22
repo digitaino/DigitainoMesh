@@ -394,4 +394,8 @@ reactions unchanged; no message group smaller, no channel name or pin changed.
   with the screen locked, a weather alert tap with the app closed, a reaction seen from a stock
   app, Bluetooth ↔ Wi-Fi.
 - Map screens under MapLibre 7.1, the search pill and the message sheet by eye; an iPad pass.
-- Push, merge to `main`, `fastlane beta`.
+- `fastlane beta`.
+
+**Merged into `main` and pushed 2026-12-22**, on the owner's word, with the changes made after the
+install: one details row per message, Path & Details at full height, and the rebuilt Network View
+(docs/PACKET_SCOPE.md).
