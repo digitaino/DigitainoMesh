@@ -51,6 +51,21 @@ struct TextRulesPreferenceTests {
   }
 
   @Test
+  func `an MCOimg body never matches a message rule but its sender still does`() throws {
+    var preference = TextRulesPreference()
+    let picture = try MCOImageCodec.text(fromAppPayload: Data([0x14, 0, 0, 0, 0]))
+    let phrase = String(picture.dropFirst("im4:".count).prefix(3))
+    let bodyRule = TextRulesPreference.Rule(phrase: phrase, lookIn: .messageOrSender, match: .contains)
+    preference.append(bodyRule)
+    #expect(preference.firstMatch(body: "text \(phrase) text", sender: nil)?.rule == bodyRule)
+    #expect(preference.firstMatch(body: picture, sender: nil) == nil)
+
+    let senderRule = TextRulesPreference.Rule(phrase: "Peer", lookIn: .sender, match: .wholeField)
+    preference.append(senderRule)
+    #expect(preference.firstMatch(body: picture, sender: "Peer")?.rule == senderRule)
+  }
+
+  @Test
   func `whole field keeps significant spaces and substring highlights expand to characters`() throws {
     var preference = TextRulesPreference()
     let whole = TextRulesPreference.Rule(phrase: " ALERT", lookIn: .messageOrSender, match: .wholeField)
@@ -122,6 +137,35 @@ struct TextRulesPreferenceTests {
     await manager.retryTextRulesLoad()
     #expect(manager.textRulesPreference == recovered)
     #expect(!manager.isTextRulesLoading)
+  }
+
+  @Test
+  func `mixed-prose sq1: matches stripped prose rules and excludes Base91 and embedded song titles`() throws {
+    let untitled = "sq1:#fKAyc7W0pXd1Em&+\"uJPY\""
+    let raw = try MeshSeqCodec.rawPayload(fromText: untitled)
+    var titledPayload = Data(raw)
+    titledPayload[2] |= 0x10
+    let titleBytes = Array("Hidden Title".utf8)
+    titledPayload.append(7)
+    titledPayload.append(UInt8(titleBytes.count))
+    titledPayload.append(contentsOf: titleBytes)
+    let titled = MeshSeqCodec.textPrefix + Base91.encode(titledPayload)
+
+    var preference = TextRulesPreference()
+    let base91Rule = TextRulesPreference.Rule(phrase: "fKAyc7", lookIn: .message, match: .contains)
+    let titleRule = TextRulesPreference.Rule(phrase: "Hidden Title", lookIn: .message, match: .contains)
+    let proseWholeRule = TextRulesPreference.Rule(phrase: "ALERT", lookIn: .message, match: .wholeField)
+    preference.append(base91Rule)
+    preference.append(titleRule)
+    preference.append(proseWholeRule)
+
+    #expect(preference.firstMatch(body: titled, sender: "Alice") == nil)
+    #expect(preference.firstMatch(body: "ok \(titled)", sender: "Alice") == nil)
+    #expect(preference.firstMatch(body: "alert \(titled)", sender: "Alice")?.rule == proseWholeRule)
+
+    let containsRule = TextRulesPreference.Rule(phrase: "evacuate", lookIn: .message, match: .contains)
+    preference.append(containsRule)
+    #expect(preference.firstMatch(body: "please evacuate \(titled)", sender: "Alice")?.rule == containsRule)
   }
 
   private func makeDirectory() throws -> URL {

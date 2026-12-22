@@ -357,6 +357,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "Эта функция отключена на устройстве.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "Фоновый запрос остановлен более важной операцией, которой потребовалась рация.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "Команда не поддерживается прошивкой устройства.";
 
@@ -507,6 +510,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "Не удалось поделиться узлом. Объявление узла отсутствует или устарело.";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "Убери из списка наблюдения, прежде чем убирать из избранного.";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "Нет подключения к устройству.";
 
@@ -524,6 +530,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "Сообщение превышает максимально допустимую длину.";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "Этому изображению нужна прошивка радио 1.15 или новее.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "Нет подключения к устройству.";
@@ -844,93 +853,62 @@
 "packetScope.title" = "Сетевой вид";
 "packetScope.refresh" = "Обновить";
 "packetScope.loading" = "Проверка наблюдателей…";
-"packetScope.observerCount" = "Наблюдатели (%d)";
 "packetScope.notObserved" = "Ни один наблюдатель не услышал этот пакет";
 "packetScope.notObservedFooter" = "Пакет не достиг сети наблюдателей — при этом он всё равно мог быть доставлен по mesh-сети. Наблюдатели покрывают только свой регион.";
 "packetScope.coverageFooter" = "Покрытие отражает только настроенную сеть наблюдателей. Сообщение может быть доставлено, не будучи замеченным.";
-"packetScope.signalFooter" = "Уровень сигнала показан только там, где наблюдатель услышал рацию отправителя напрямую. Через репитер он измеряет канал репитера.";
-"packetScope.heardDirectly" = "Принят напрямую";
-"packetScope.via" = "через %@";
 "packetScope.error.disabled" = "Packet Scope отключён в настройках.";
 "packetScope.error.invalidBaseUrl" = "Адрес сервера Packet Scope не является корректным HTTPS-URL.";
 "packetScope.error.invalidResponse" = "Сервер наблюдателей прислал ответ, который приложение не смогло прочитать.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
-"packetScope.bestSignal" = "Лучший прямой сигнал";
-"packetScope.shortestRoute" = "Кратчайший маршрут";
 "packetScope.direct" = "Напрямую, без ретрансляторов";
 "packetScope.hopCount" = "переходов: %d";
-"packetScope.propagation" = "Распространение";
-"packetScope.spreadSeconds" = "%@ с по сети";
-"packetScope.receptions" = "Всего приёмов";
-"packetScope.timesHeard" = "×%d";
 
 /* Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat */
 "packetScope.error.unreadableHash" = "Идентификатор пакета этого сообщения нечитаем, запрос не отправлялся.";
 "packetScope.retriedFooter" = "Отправлено %d раз; каждая попытка — отдельный пакет. Показан услышанный первым.";
 
-/* Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place */
-"packetScope.observerNotOnMap" = "Без координат";
 
 /* Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder */
-"packetScope.heardBy" = "Услышали: %d";
-"packetScope.best" = "лучший прямой: %@";
-"packetScope.shortest" = "кратчайший: %@";
 "packetScope.stillArriving" = "ещё поступают";
-"packetScope.settled" = "завершено";
-"packetScope.settledIn" = "завершено за %@ с";
 "packetScope.hopOne" = "1 переход";
-"packetScope.sort" = "Сортировка";
-"packetScope.sortFewestHops" = "Меньше переходов";
-"packetScope.sortMostObservers" = "Больше всего наблюдателей";
-"packetScope.sortFirstHeard" = "Услышано первым";
-"packetScope.new" = "Новый";
 "packetScope.showAll" = "Показать все";
 
 /* Packet Scope: focus (route / observer selection on the map) */
-"packetScope.filterAll" = "Все";
-"packetScope.tapHint" = "Коснитесь маршрута, затем наблюдателя, чтобы показать его на карте";
 "packetScope.hintRoute" = "Показывает этот маршрут на карте";
-"packetScope.hintPath" = "Показывает всех наблюдателей, услышавших её этим маршрутом";
-"packetScope.notOnMapRoute" = "Этот маршрут нельзя нарисовать на карте";
-"packetScope.notOnMapPath" = "Этот маршрут нельзя нарисовать на карте";
-"packetScope.notOnMapObserver" = "Этот наблюдатель не публикует координаты, и ни один из его ретрансляторов не удалось разместить";
 "packetScope.hopNotOnMap" = "Нет на карте";
-"packetScope.tailUnknown" = "+%d прыжков нет на карте";
-"packetScope.sameDrawnPath" = "%d маршрутов рисуют один и тот же путь";
-"packetScope.rssiBest" = "Прямой RSSI %@ дБм";
-"packetScope.heardOffset" = "+%@ с";
-"packetScope.heardDirectlyInline" = "принято напрямую";
-"packetScope.lowerBound" = "≥ %@";
-"packetScope.farthest" = "самый дальний %@";
-"packetScope.directCount" = "%d принято напрямую";
-"packetScope.sortFarthest" = "Самые дальние";
-"packetScope.drawn" = "%@ нарисовано";
-"packetScope.routeCount" = "%d маршрутов";
-"packetScope.previousRoute" = "Предыдущий маршрут";
-"packetScope.nextRoute" = "Следующий маршрут";
-"packetScope.showObservers" = "Показать наблюдателей";
-"packetScope.hideObservers" = "Скрыть наблюдателей";
 "packetScope.copySummary" = "Скопировать сводку";
-"packetScope.a11yExpanded" = "Развёрнуто";
-"packetScope.a11yCollapsed" = "Свёрнуто";
-"packetScope.a11yNotDrawable" = "Не показано на карте";
-"packetScope.a11yShowingRoute" = "Показан маршрут к %1$@ через %2$@";
-"packetScope.a11yShowingObserver" = "Показано %1$d маршрутов к %2$@";
-"packetScope.a11yShowingAll" = "Показаны все наблюдатели";
-"packetScope.routeOne" = "1 маршрут";
-"packetScope.pathObserverOne" = "1 наблюдатель";
-"packetScope.pathObservers" = "Наблюдателей: %d";
-"packetScope.tailUnknownOne" = "+1 прыжок нет на карте";
-"packetScope.a11yShowingObserverOne" = "Показан 1 маршрут к %@";
-"packetScope.a11yShowingPathOne" = "Показан 1 наблюдатель, услышавший её через %@";
-"packetScope.a11yShowingPath" = "Показаны наблюдатели (%1$d), услышавшие её через %2$@";
-"packetScope.a11yShowingDirect" = "Показан прямой приём у %@";
 
-/* Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer */
-"packetScope.groupBy" = "Группировать по";
-"packetScope.groupByPath" = "По пути";
-"packetScope.groupByObserver" = "По наблюдателю";
-"packetScope.sortMostRoutes" = "Больше всего маршрутов";
-"packetScope.hintObserver" = "Показывает маршруты этого наблюдателя на карте";
-"packetScope.tapHintObserver" = "Коснитесь наблюдателя, затем маршрута, чтобы проследить его на карте";
+
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.error.serverStarting" = "Сервер наблюдателей только что запустился и ещё не загрузил пакеты. Повторите попытку через минуту.";
+"packetScope.reachedAreas" = "Охвачено районов: %1$d (%2$@)";
+"packetScope.reachedList" = "Дошло до: %@";
+"packetScope.north" = "на север до %@";
+"packetScope.west" = "на запад до %@";
+"packetScope.south" = "на юг до %@";
+"packetScope.east" = "на восток до %@";
+"packetScope.reportedBy" = "Сообщили %1$d из %2$d наблюдателей в сети";
+"packetScope.reportedByCount" = "Сообщили наблюдатели: %d";
+"packetScope.farthestDistance" = "Дальше всего: %@";
+"packetScope.firstRepeater" = "Первый ретранслятор";
+"packetScope.probably" = "Вероятно, %@";
+"packetScope.unknownRepeater" = "Неизвестен, ID %@";
+"packetScope.guessOnlyMatch" = "ID %@ может быть у многих ретрансляторов. Этот телефон знает только этот.";
+"packetScope.guessOthers" = "ID %1$@ также подходит к: %2$@.";
+"packetScope.inReports" = "В %1$d из %2$d отчётов";
+"packetScope.heardDirectlyBy" = "Услышали без ретранслятора: %@";
+"packetScope.shortIDs" = "В этом сообщении короткие ID ретрансляторов. Ретрансляторы определены предположительно и не добавляют районы.";
+"packetScope.unknownStart" = "Местоположение отправителя неизвестно, поэтому расстояния не показаны.";
+"packetScope.findingTowns" = "Поиск названий мест: %1$d из %2$d";
+"packetScope.noLocationSection" = "Сообщили, но не указали местоположение";
+"packetScope.noReport" = "Нет отчёта";
+"packetScope.noReportFooter" = "Эти наблюдатели были в сети, но не сообщили о нём. Оно всё равно могло туда дойти.";
+"packetScope.offline" = "Не в сети";
+"packetScope.lastSeen" = "Последний раз в сети: %@";
+"packetScope.howItGotThere" = "Как оно туда дошло";
+"packetScope.otherPaths" = "Другие пути (%d)";
+"packetScope.sentBy" = "Отправитель";
+"packetScope.heardAt" = "Услышал";
+"packetScope.relayedBy" = "Передал";
+"packetScope.allAreas" = "Все районы";

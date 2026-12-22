@@ -325,19 +325,19 @@ public enum L10n {
         }
         public enum NoConversations {
           /// Location: ChatsView.swift - Description when no conversations exist
-          public static let description = L10n.tr("Chats", "chats.emptyState.noConversations.description", fallback: "Start a conversation from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noConversations.description", fallback: "Start a conversation from the Nodes tab")
           /// Location: ChatsView.swift - Title when no conversations exist
           public static let title = L10n.tr("Chats", "chats.emptyState.noConversations.title", fallback: "No Conversations")
         }
         public enum NoDirectMessages {
           /// Location: ChatsView.swift - Description when no direct messages
-          public static let description = L10n.tr("Chats", "chats.emptyState.noDirectMessages.description", fallback: "Start a chat from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noDirectMessages.description", fallback: "Start a chat from the Nodes tab")
           /// Location: ChatsView.swift - Title when no direct messages
           public static let title = L10n.tr("Chats", "chats.emptyState.noDirectMessages.title", fallback: "No Direct Messages")
         }
         public enum NoRooms {
           /// Location: ChatsView.swift - Description when no rooms exist
-          public static let description = L10n.tr("Chats", "chats.emptyState.noRooms.description", fallback: "Join a room from Contacts")
+          public static let description = L10n.tr("Chats", "chats.emptyState.noRooms.description", fallback: "Join a room from the Nodes tab")
           /// Location: ChatsView.swift - Title when no rooms exist
           public static let title = L10n.tr("Chats", "chats.emptyState.noRooms.title", fallback: "No Rooms")
         }
@@ -558,6 +558,106 @@ public enum L10n {
         /// Location: MalwareWarningCard.swift - Warning title for flagged domains
         public static let title = L10n.tr("Chats", "chats.malwareWarning.title", fallback: "Link flagged as suspicious")
       }
+      public enum Mcoimg {
+        /// VoiceOver label for the drawing size gauge; arguments are the encoded size and the conversation's limit
+        public static func budget(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.budget", p1, p2, fallback: "Drawing size %1$d of %2$d bytes")
+        }
+        /// VoiceOver name for the pixel drawing canvas
+        public static let canvas = L10n.tr("Chats", "chats.mcoimg.canvas", fallback: "Pixel canvas")
+        /// VoiceOver hint for the pixel canvas
+        public static let canvasHint = L10n.tr("Chats", "chats.mcoimg.canvasHint", fallback: "Swipe up or down to move. Double-tap to paint.")
+        /// Erases every pixel in the editor
+        public static let clear = L10n.tr("Chats", "chats.mcoimg.clear", fallback: "Clear Drawing")
+        /// Accessibility label for the button that clears an MCOimg from the channel composer
+        public static let clearComposer = L10n.tr("Chats", "chats.mcoimg.clearComposer", fallback: "Clear image")
+        /// VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit
+        public static func composerBudget(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.composerBudget", p1, p2, fallback: "Image size %1$d of %2$d bytes")
+        }
+        /// Title shown in the channel composer preview strip for an MCOimg
+        public static let composerTitle = L10n.tr("Chats", "chats.mcoimg.composerTitle", fallback: "Image")
+        /// VoiceOver value for the canvas cursor; arguments are 1-based column, 1-based row, and the colour name
+        public static func cursorPosition(_ p1: Int, _ p2: Int, _ p3: Any) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.cursorPosition", p1, p2, String(describing: p3), fallback: "Column %1$d, row %2$d, %3$@")
+        }
+        /// Placeholder when an MCOimg payload cannot be decoded
+        public static let damaged = L10n.tr("Chats", "chats.mcoimg.damaged", fallback: "Damaged image")
+        /// Destructive button that throws the pixel drawing away
+        public static let discard = L10n.tr("Chats", "chats.mcoimg.discard", fallback: "Discard Drawing")
+        /// Title of the confirmation shown when cancelling a pixel drawing that is not blank
+        public static let discardTitle = L10n.tr("Chats", "chats.mcoimg.discardTitle", fallback: "Discard Drawing?")
+        /// Progress label while a pixel drawing is encoded
+        public static let encoding = L10n.tr("Chats", "chats.mcoimg.encoding", fallback: "Encoding drawing")
+        /// Error when a pixel drawing cannot be encoded
+        public static let encodingFailed = L10n.tr("Chats", "chats.mcoimg.encodingFailed", fallback: "Unable to encode the drawing.")
+        /// Alert title when a pixel drawing cannot be encoded
+        public static let encodingFailedTitle = L10n.tr("Chats", "chats.mcoimg.encodingFailedTitle", fallback: "Unable to Encode")
+        /// Name for an MCOimg in VoiceOver, notifications, and the chat list
+        public static let image = L10n.tr("Chats", "chats.mcoimg.image", fallback: "Pixel drawing")
+        /// VoiceOver action that moves the canvas cursor down one cell
+        public static let moveDown = L10n.tr("Chats", "chats.mcoimg.moveDown", fallback: "Move down")
+        /// VoiceOver action that moves the canvas cursor left one cell
+        public static let moveLeft = L10n.tr("Chats", "chats.mcoimg.moveLeft", fallback: "Move left")
+        /// VoiceOver action that moves the canvas cursor right one cell
+        public static let moveRight = L10n.tr("Chats", "chats.mcoimg.moveRight", fallback: "Move right")
+        /// VoiceOver action that moves the canvas cursor up one cell
+        public static let moveUp = L10n.tr("Chats", "chats.mcoimg.moveUp", fallback: "Move up")
+        /// Reapplies the last undone stroke, fill, or clear
+        public static let redo = L10n.tr("Chats", "chats.mcoimg.redo", fallback: "Redo")
+        /// Sends the open pixel drawing
+        public static let send = L10n.tr("Chats", "chats.mcoimg.send", fallback: "Send")
+        /// Progress label once a pixel drawing has been handed to the conversation
+        public static let sending = L10n.tr("Chats", "chats.mcoimg.sending", fallback: "Sending drawing")
+        /// Toggle that shows or hides the pixel grid lines
+        public static let showGrid = L10n.tr("Chats", "chats.mcoimg.showGrid", fallback: "Show Grid")
+        /// Editor title and the compose-menu action for a pixel drawing
+        public static let title = L10n.tr("Chats", "chats.mcoimg.title", fallback: "Pixel Paint")
+        /// Error when a pixel drawing exceeds the conversation limit; arguments are size then limit
+        public static func tooLarge(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.tooLarge", p1, p2, fallback: "Drawing is %d bytes; this conversation allows %d. Simplify the drawing and try again.")
+        }
+        /// Error when a channel pixel drawing exceeds the limit; the size counts the sender node name; arguments are size then limit
+        public static func tooLargeChannel(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.mcoimg.tooLargeChannel", p1, p2, fallback: "Drawing is %d bytes, including your node name; this channel allows %d. Simplify the drawing and try again.")
+        }
+        /// Shown under the canvas when the encoded drawing exceeds the conversation's limit
+        public static let tooLargeInline = L10n.tr("Chats", "chats.mcoimg.tooLargeInline", fallback: "Too large to send")
+        /// Alert title when a pixel drawing exceeds the conversation limit
+        public static let tooLargeTitle = L10n.tr("Chats", "chats.mcoimg.tooLargeTitle", fallback: "Drawing Too Large")
+        /// Label for the pixel editor's tool picker
+        public static let toolPicker = L10n.tr("Chats", "chats.mcoimg.toolPicker", fallback: "Tool")
+        /// Restores the pixel drawing to its state before the last stroke, fill, or clear
+        public static let undo = L10n.tr("Chats", "chats.mcoimg.undo", fallback: "Undo")
+        /// Placeholder when an MCOimg version cannot be shown
+        public static let unsupported = L10n.tr("Chats", "chats.mcoimg.unsupported", fallback: "Unsupported image format")
+        public enum ColorName {
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let black = L10n.tr("Chats", "chats.mcoimg.colorName.black", fallback: "Black")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let blue = L10n.tr("Chats", "chats.mcoimg.colorName.blue", fallback: "Blue")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let gray = L10n.tr("Chats", "chats.mcoimg.colorName.gray", fallback: "Gray")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let green = L10n.tr("Chats", "chats.mcoimg.colorName.green", fallback: "Green")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let purple = L10n.tr("Chats", "chats.mcoimg.colorName.purple", fallback: "Purple")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let red = L10n.tr("Chats", "chats.mcoimg.colorName.red", fallback: "Red")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let white = L10n.tr("Chats", "chats.mcoimg.colorName.white", fallback: "White")
+          /// VoiceOver name for a Pixel Paint palette color
+          public static let yellow = L10n.tr("Chats", "chats.mcoimg.colorName.yellow", fallback: "Yellow")
+        }
+        public enum Tool {
+          /// Pixel editor tool that paints with the selected colour
+          public static let brush = L10n.tr("Chats", "chats.mcoimg.tool.brush", fallback: "Brush")
+          /// Pixel editor tool that paints the background colour
+          public static let eraser = L10n.tr("Chats", "chats.mcoimg.tool.eraser", fallback: "Eraser")
+          /// Pixel editor tool that fills a connected area with the selected colour
+          public static let fill = L10n.tr("Chats", "chats.mcoimg.tool.fill", fallback: "Fill")
+        }
+      }
       public enum Mention {
         public enum Accessibility {
           /// Location: MentionSuggestionRow.swift - Accessibility hint for channel sender mention
@@ -590,6 +690,92 @@ public enum L10n {
           }
         }
       }
+      public enum Meshseq {
+        /// Duration and tempo metadata shown inside a music sequence bubble; %1$@ is m:ss duration, %2$d is BPM
+        public static func bubbleMetadata(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.bubbleMetadata", String(describing: p1), p2, fallback: "%1$@ · %2$d BPM")
+        }
+        /// Accessibility label for the button that clears a MeshSeq sequence from the channel composer
+        public static let clearComposer = L10n.tr("Chats", "chats.meshseq.clearComposer", fallback: "Clear sequence")
+        /// VoiceOver label for the channel composer sequence size preview; arguments are byte count and byte limit
+        public static func composerBudget(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.composerBudget", p1, p2, fallback: "Sequence size %1$d of %2$d bytes")
+        }
+        /// Title shown in the channel composer preview strip for a MeshSeq sequence
+        public static let composerTitle = L10n.tr("Chats", "chats.meshseq.composerTitle", fallback: "meshseq tune")
+        /// Error shown when a MeshSeq sequence is corrupted or invalid
+        public static let damaged = L10n.tr("Chats", "chats.meshseq.damaged", fallback: "Damaged music sequence")
+        /// Accessibility value when MeshSeq loop playback is disabled
+        public static let loopOff = L10n.tr("Chats", "chats.meshseq.loopOff", fallback: "Looping disabled")
+        /// Accessibility value when MeshSeq loop playback is enabled
+        public static let loopOn = L10n.tr("Chats", "chats.meshseq.loopOn", fallback: "Looping enabled")
+        /// Accessibility label for playing a MeshSeq music sequence
+        public static let play = L10n.tr("Chats", "chats.meshseq.play", fallback: "Play sequence")
+        /// Error alert shown when audio playback fails to start for a MeshSeq sequence
+        public static let playbackFailed = L10n.tr("Chats", "chats.meshseq.playbackFailed", fallback: "Unable to play sequence.")
+        /// Fallback notification and label for a MeshSeq music sequence
+        public static let sequence = L10n.tr("Chats", "chats.meshseq.sequence", fallback: "Music sequence")
+        /// Accessibility label for stopping a MeshSeq music sequence
+        public static let stop = L10n.tr("Chats", "chats.meshseq.stop", fallback: "Stop sequence")
+        /// Accessibility label for the sequence timeline scrubber
+        public static let timelineLabel = L10n.tr("Chats", "chats.meshseq.timelineLabel", fallback: "Sequence timeline")
+        /// Accessibility value for the sequence timeline scrubber; arguments are formatted duration and tempo BPM
+        public static func timelineValue(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.timelineValue", String(describing: p1), p2, fallback: "%1$@, %2$d BPM")
+        }
+        /// Accessibility label and VoiceOver custom action for toggling loop playback
+        public static let toggleLoop = L10n.tr("Chats", "chats.meshseq.toggleLoop", fallback: "Toggle loop")
+        /// VoiceOver custom action to toggle playback on a MeshSeq bubble
+        public static let togglePlayback = L10n.tr("Chats", "chats.meshseq.togglePlayback", fallback: "Play or stop sequence")
+        /// Inline status label when a MeshSeq sequence exceeds the channel byte limit
+        public static let tooLargeInline = L10n.tr("Chats", "chats.meshseq.tooLargeInline", fallback: "Too large to send")
+        /// Error shown when a MeshSeq sequence uses an unsupported format revision
+        public static let unsupported = L10n.tr("Chats", "chats.meshseq.unsupported", fallback: "Unsupported sequence format")
+        /// VoiceOver summary for an untitled MeshSeq bubble; arguments are duration and BPM
+        public static func voiceOverSummary(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.voiceOverSummary", String(describing: p1), p2, fallback: "Music sequence, %1$@, %2$d BPM")
+        }
+        /// VoiceOver summary for a titled MeshSeq bubble; arguments are title, duration, and BPM
+        public static func voiceOverSummaryTitled(_ p1: Any, _ p2: Any, _ p3: Int) -> String {
+          return L10n.tr("Chats", "chats.meshseq.voiceOverSummaryTitled", String(describing: p1), String(describing: p2), p3, fallback: "Music sequence %1$@, %2$@, %3$d BPM")
+        }
+        public enum Detail {
+          /// Message details label for MeshSeq sequence duration
+          public static let duration = L10n.tr("Chats", "chats.meshseq.detail.duration", fallback: "Duration")
+          /// Message details label for MeshSeq active voices and drums
+          public static let parts = L10n.tr("Chats", "chats.meshseq.detail.parts", fallback: "Parts")
+          /// Message details value when sequence has only voices; argument is active voice count
+          public static func partsVoicesOnly(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.partsVoicesOnly", p1, fallback: "%1$d voices")
+          }
+          /// Message details value when sequence has voices and drums; argument is active voice count
+          public static func partsWithDrums(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.partsWithDrums", p1, fallback: "%1$d voices, drums")
+          }
+          /// Message details value for binary payload byte count
+          public static func payloadBytes(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.payloadBytes", p1, fallback: "%d bytes")
+          }
+          /// Message details label for binary payload size
+          public static let payloadSize = L10n.tr("Chats", "chats.meshseq.detail.payloadSize", fallback: "Payload Size")
+          /// Message details label for MeshSeq sequence tempo and meter
+          public static let tempo = L10n.tr("Chats", "chats.meshseq.detail.tempo", fallback: "Tempo")
+          /// Message details value for MeshSeq tempo and time signature; arguments are BPM and meter string
+          public static func tempoValue(_ p1: Int, _ p2: Any) -> String {
+            return L10n.tr("Chats", "chats.meshseq.detail.tempoValue", p1, String(describing: p2), fallback: "%1$d BPM, %2$@")
+          }
+          /// Message details label for embedded Type 7 sequence title
+          public static let titleMessage = L10n.tr("Chats", "chats.meshseq.detail.titleMessage", fallback: "Title")
+          /// Message details label for how a MeshSeq sequence was transmitted
+          public static let transport = L10n.tr("Chats", "chats.meshseq.detail.transport", fallback: "Transport")
+          /// Message details value when a MeshSeq sequence used channel data datagram transport
+          public static let transportDatagram = L10n.tr("Chats", "chats.meshseq.detail.transportDatagram", fallback: "Channel data")
+          /// Message details value when a MeshSeq sequence was sent as text
+          public static let transportText = L10n.tr("Chats", "chats.meshseq.detail.transportText", fallback: "Text message")
+          /// Message details summary value for a MeshSeq sequence
+          public static let type = L10n.tr("Chats", "chats.meshseq.detail.type", fallback: "Sequence")
+        }
+      }
       public enum Message {
         /// Location: MECPCatalog - Person count line in an MECP reading
         public static func mecpPersonCount(_ p1: Int) -> String {
@@ -614,18 +800,16 @@ public enum L10n {
           }
           /// Location: MessageActionsSheet.swift - Purpose: Block sender action
           public static let blockSender = L10n.tr("Chats", "chats.message.action.blockSender", fallback: "Block Sender")
-          /// Location: ActionsDetailsSection.swift - Accessibility value when the details row is collapsed
-          public static let collapsed = L10n.tr("Chats", "chats.message.action.collapsed", fallback: "Collapsed")
           /// Location: UnifiedMessageBubble.swift - Context menu action to copy
           public static let copy = L10n.tr("Chats", "chats.message.action.copy", fallback: "Copy")
           /// Location: UnifiedMessageBubble.swift - Context menu action to delete
           public static let delete = L10n.tr("Chats", "chats.message.action.delete", fallback: "Delete")
           /// Location: UnifiedMessageBubble.swift - Context menu submenu label
           public static let details = L10n.tr("Chats", "chats.message.action.details", fallback: "Details")
-          /// Location: ActionsDetailsSection.swift - Accessibility value when the details row is expanded
-          public static let expanded = L10n.tr("Chats", "chats.message.action.expanded", fallback: "Expanded")
           /// Location: MessageActionsSheet.swift - Context menu action to mention
           public static let mention = L10n.tr("Chats", "chats.message.action.mention", fallback: "Mention")
+          /// Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for message details
+          public static let messageDetails = L10n.tr("Chats", "chats.message.action.messageDetails", fallback: "Message Details")
           /// Location: ActionsDetailsSection.swift - opens the Packet Scope observer view
           public static let networkView = L10n.tr("Chats", "chats.message.action.networkView", fallback: "Network View")
           /// Location: MessageLinkAccessibility.swift - VoiceOver action to open a shared channel link, %@ is the channel name
@@ -648,8 +832,8 @@ public enum L10n {
           public static func openWebLink(_ p1: Any) -> String {
             return L10n.tr("Chats", "chats.message.action.openWebLink", String(describing: p1), fallback: "Open Link: %@")
           }
-          /// Location: MessagePathDetailBlock.swift - Disclosure row in the message actions sheet
-          public static let pathDetails = L10n.tr("Chats", "chats.message.action.pathDetails", fallback: "Path Details")
+          /// Location: MessageDetailsSummary.swift - Disclosure row in the message actions sheet for path and details
+          public static let pathAndDetails = L10n.tr("Chats", "chats.message.action.pathAndDetails", fallback: "Path & Details")
           /// Location: UnifiedMessageBubble.swift - Context menu action to view repeat details
           public static let repeatDetails = L10n.tr("Chats", "chats.message.action.repeatDetails", fallback: "Repeat Details")
           /// Location: UnifiedMessageBubble.swift - Context menu action to reply
@@ -670,8 +854,6 @@ public enum L10n {
           public static let translating = L10n.tr("Chats", "chats.message.action.translating", fallback: "Translating")
           /// Location: UnifiedMessageBubble.swift - VoiceOver action to open an attached image full-screen
           public static let viewImage = L10n.tr("Chats", "chats.message.action.viewImage", fallback: "View Image")
-          /// Location: UnifiedMessageBubble.swift - Context menu action to view path
-          public static let viewPath = L10n.tr("Chats", "chats.message.action.viewPath", fallback: "View Path")
           /// Location: UnifiedMessageBubble.swift - VoiceOver action to open the reactions detail sheet
           public static let viewReactions = L10n.tr("Chats", "chats.message.action.viewReactions", fallback: "View Reactions")
           public enum HeardTimes {
@@ -681,6 +863,68 @@ public enum L10n {
             }
             /// Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn
             public static let singular = L10n.tr("Chats", "chats.message.action.heardTimes.singular", fallback: "Heard 1 Time")
+          }
+        }
+        public enum Detail {
+          public enum Label {
+            /// Location: MessageMetadataItem.swift - Detail label for heard repeat count
+            public static let heardRepeats = L10n.tr("Chats", "chats.message.detail.label.heardRepeats", fallback: "Heard")
+            /// Location: MessageMetadataItem.swift - Detail label for hop count
+            public static let hops = L10n.tr("Chats", "chats.message.detail.label.hops", fallback: "Hops")
+            /// Location: MessageMetadataItem.swift - Detail label for stored MECP wire text
+            public static let mecp = L10n.tr("Chats", "chats.message.detail.label.mecp", fallback: "MECP")
+            /// Location: MessageMetadataItem.swift - Detail label for raw uncorrected wire send time
+            public static let originalSendTime = L10n.tr("Chats", "chats.message.detail.label.originalSendTime", fallback: "Original Send Time")
+            /// Location: MessageMetadataItem.swift - Detail label for path hash byte size
+            public static let pathHash = L10n.tr("Chats", "chats.message.detail.label.pathHash", fallback: "Path Hash")
+            /// Location: MessageMetadataItem.swift - Detail label for receive timestamp
+            public static let received = L10n.tr("Chats", "chats.message.detail.label.received", fallback: "Received")
+            /// Location: MessageMetadataItem.swift - Detail label when multiple known regions match the packet transport code
+            public static let regionAmbiguous = L10n.tr("Chats", "chats.message.detail.label.regionAmbiguous", fallback: "Region (Ambiguous)")
+            /// Location: MessageMetadataItem.swift - Detail label for round-trip latency
+            public static let roundTrip = L10n.tr("Chats", "chats.message.detail.label.roundTrip", fallback: "Round Trip")
+            /// Location: MessageMetadataItem.swift - Detail label for send timestamp
+            public static let sent = L10n.tr("Chats", "chats.message.detail.label.sent", fallback: "Sent")
+            /// Location: MessageMetadataItem.swift - Detail label for SNR
+            public static let snr = L10n.tr("Chats", "chats.message.detail.label.snr", fallback: "SNR")
+            /// Location: MessageMetadataItem.swift - Detail label for delivery status
+            public static let status = L10n.tr("Chats", "chats.message.detail.label.status", fallback: "Status")
+          }
+          public enum Summary {
+            /// Location: MessageDetailsSummary.swift - Selected non-first arrival in summary subtitle - %d is 1-based arrival number
+            public static func arrivalIndex(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.arrivalIndex", p1, fallback: "Arrival %d")
+            }
+            /// Location: MessageDetailsSummary.swift - Plural arrival count in summary subtitle - %d is arrival count
+            public static func arrivalsPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.arrivalsPlural", p1, fallback: "%d arrivals")
+            }
+            /// Location: MessageDetailsSummary.swift - Plural heard repeat count in summary subtitle - %d is repeat count
+            public static func heardRepeatsPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.heardRepeatsPlural", p1, fallback: "%d repeats")
+            }
+            /// Location: MessageDetailsSummary.swift - Singular heard repeat count in summary subtitle
+            public static let heardRepeatsSingular = L10n.tr("Chats", "chats.message.detail.summary.heardRepeatsSingular", fallback: "1 repeat")
+            /// Location: MessageDetailsSummary.swift - Plural hop count in summary subtitle - %d is hop count
+            public static func hopPlural(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.summary.hopPlural", p1, fallback: "%d hops")
+            }
+            /// Location: MessageDetailsSummary.swift - Singular hop count in summary subtitle
+            public static let hopSingular = L10n.tr("Chats", "chats.message.detail.summary.hopSingular", fallback: "1 hop")
+          }
+          public enum Value {
+            /// Location: MessageMetadataItem.swift - Badge shown when sender timestamp was clock-adjusted
+            public static let adjusted = L10n.tr("Chats", "chats.message.detail.value.adjusted", fallback: "Adjusted")
+            /// Location: MessageMetadataItem.swift - Detail value showing path hash size in bytes - %d is 1, 2, or 3
+            public static func pathHashBytes(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.value.pathHashBytes", p1, fallback: "%d-byte")
+            }
+            /// Location: MessageMetadataItem.swift - Detail value when region could not be resolved
+            public static let regionUnknown = L10n.tr("Chats", "chats.message.detail.value.regionUnknown", fallback: "Unknown")
+            /// Location: MessageMetadataItem.swift - Detail value showing round trip time in milliseconds - %d is milliseconds
+            public static func roundTripMs(_ p1: Int) -> String {
+              return L10n.tr("Chats", "chats.message.detail.value.roundTripMs", p1, fallback: "%d ms")
+            }
           }
         }
         public enum Duplicates {
@@ -706,56 +950,6 @@ public enum L10n {
         public enum Hops {
           /// Location: UnifiedMessageBubble.swift - Hop count direct
           public static let direct = L10n.tr("Chats", "chats.message.hops.direct", fallback: "Direct")
-        }
-        public enum Info {
-          /// Location: UnifiedMessageBubble.swift - Indicator that timestamp was adjusted
-          public static let adjusted = L10n.tr("Chats", "chats.message.info.adjusted", fallback: "(adjusted)")
-          /// Location: MessageActionsSheet.swift - Details row showing the radio region a flood-routed message was broadcast under - %@ is region name
-          public static func floodedUnder(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.floodedUnder", String(describing: p1), fallback: "Region: %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing heard repeats - %d is count, second %@ is "repeat" or "repeats"
-          public static func heardRepeats(_ p1: Int, _ p2: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.heardRepeats", p1, String(describing: p2), fallback: "Heard: %d %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct"
-          public static func hops(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.hops", String(describing: p1), fallback: "Hops: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Stored MECP wire string under SNR. %@ is the original text
-          public static func mecp(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.mecp", String(describing: p1), fallback: "MECP: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Info row showing the raw uncorrected wire send time when the timestamp was corrected - %@ is formatted date
-          public static func originalSendTime(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.originalSendTime", String(describing: p1), fallback: "Original send time: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Info row showing the path hash size in bytes - %d is 1, 2, or 3
-          public static func pathHash(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.message.info.pathHash", p1, fallback: "Path hash: %d-byte")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing received time - %@ is formatted date
-          public static func received(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.received", String(describing: p1), fallback: "Received: %@")
-          }
-          /// Location: ActionsDetailsSection.swift - Details row when multiple known regions match the packet transport code - %@ is localized list of names
-          public static func regionAmbiguous(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.regionAmbiguous", String(describing: p1), fallback: "Region (ambiguous): %@")
-          }
-          /// Location: MessageActionsSheet.swift - Details row shown when region could not be resolved
-          public static let regionUnresolved = L10n.tr("Chats", "chats.message.info.regionUnresolved", fallback: "Region: Unknown")
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing round trip time - %d is milliseconds
-          public static func roundTrip(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.message.info.roundTrip", p1, fallback: "Round trip: %dms")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing sent time - %@ is formatted date
-          public static func sent(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.sent", String(describing: p1), fallback: "Sent: %@")
-          }
-          /// Location: UnifiedMessageBubble.swift - Context menu text showing SNR - %@ is formatted value
-          public static func snr(_ p1: Any) -> String {
-            return L10n.tr("Chats", "chats.message.info.snr", String(describing: p1), fallback: "SNR: %@")
-          }
         }
         public enum NoRepeats {
           /// Location: NoRepeatsRetryCard.swift - Accessibility label for the no-repeats retry card
@@ -923,6 +1117,8 @@ public enum L10n {
         public static let copyHint = L10n.tr("Chats", "chats.path.copyHint", fallback: "Copies node IDs as hexadecimal values")
         /// Location: MessageActionsSheet.swift - Alert when extra path fetch fails
         public static let extrasLoadFailed = L10n.tr("Chats", "chats.path.extrasLoadFailed", fallback: "Couldn't load extra paths.")
+        /// Location: MessagePathMapView.swift - Path map button and sheet navigation title
+        public static let map = L10n.tr("Chats", "chats.path.map", fallback: "Path Map")
         /// Location: MessagePathDetailView.swift - Button that replies with this message's route info
         public static let replyWithRoute = L10n.tr("Chats", "chats.path.replyWithRoute", fallback: "Reply with Route")
         /// Location: MessagePathDetailView.swift - Navigation title for the combined path screen
@@ -966,6 +1162,10 @@ public enum L10n {
           public static let possibleMatchExplanation = L10n.tr("Chats", "chats.path.hop.possibleMatchExplanation", fallback: "Multiple nodes share this prefix. The displayed name may not be correct.")
           /// Location: FallbackMatchIndicatorView.swift - Title for possible match explanation popover
           public static let possibleMatchTitle = L10n.tr("Chats", "chats.path.hop.possibleMatchTitle", fallback: "Possible Match")
+          /// Location: PathHopRowView.swift - RSSI on the receiver row. %d is dBm
+          public static func rssi(_ p1: Int) -> String {
+            return L10n.tr("Chats", "chats.path.hop.rssi", p1, fallback: "RSSI %d dBm")
+          }
           /// Location: PathHopRowView.swift - Label for sender (first hop)
           public static let sender = L10n.tr("Chats", "chats.path.hop.sender", fallback: "Sender")
           /// Location: PathHopRowView.swift - Accessibility value format for last hop - %@ is quality, %@ is SNR
@@ -1013,6 +1213,56 @@ public enum L10n {
         public static let tapHint = L10n.tr("Chats", "chats.preview.tapHint", fallback: "Fetches title and image from the website")
         /// Location: TapToLoadPreview.swift - Idle state text
         public static let tapToLoad = L10n.tr("Chats", "chats.preview.tapToLoad", fallback: "Tap to load preview")
+      }
+      public enum QuickReply {
+        /// Pill button at the end of the Quick Reply strip opening Quick Replies settings
+        public static let customize = L10n.tr("Chats", "chats.quickReply.customize", fallback: "Customize")
+        /// Accessibility hint for the customize button at the end of the Quick Reply strip
+        public static let customizeAccessibilityHint = L10n.tr("Chats", "chats.quickReply.customizeAccessibilityHint", fallback: "Opens Quick Replies settings")
+        /// Accessibility label for the customize button at the end of the Quick Reply strip
+        public static let customizeAccessibilityLabel = L10n.tr("Chats", "chats.quickReply.customizeAccessibilityLabel", fallback: "Customize Quick Replies")
+        /// Empty-state description explaining which templates appear in Quick Messages
+        public static let emptyDescription = L10n.tr("Chats", "chats.quickReply.emptyDescription", fallback: "Create templates for check-ins, test pings, and status updates.")
+        /// Empty-state title when no standalone Quick Messages exist
+        public static let emptyTitle = L10n.tr("Chats", "chats.quickReply.emptyTitle", fallback: "No Quick Messages")
+        /// VoiceOver announcement after tapping a Quick Reply pill
+        public static let insertedAnnouncement = L10n.tr("Chats", "chats.quickReply.insertedAnnouncement", fallback: "Inserted quick reply into composer")
+        /// Toolbar button in Quick Messages sheet to open Quick Replies settings
+        public static let manageAction = L10n.tr("Chats", "chats.quickReply.manageAction", fallback: "Manage")
+        /// Empty-state CTA button to create a new standalone Quick Message
+        public static let newQuickMessageButton = L10n.tr("Chats", "chats.quickReply.newQuickMessageButton", fallback: "New Quick Message")
+        /// Accessibility hint for a Quick Reply pill
+        public static let pillAccessibilityHint = L10n.tr("Chats", "chats.quickReply.pillAccessibilityHint", fallback: "Inserts this reply into the message composer")
+        /// Accessibility label for a Quick Reply pill; %@ is the resolved reply text
+        public static func pillAccessibilityLabel(_ p1: Any) -> String {
+          return L10n.tr("Chats", "chats.quickReply.pillAccessibilityLabel", String(describing: p1), fallback: "Quick reply: %@")
+        }
+        /// Leaf action in the chat share menu opening the Quick Messages picker
+        public static let quickMessagesMenu = L10n.tr("Chats", "chats.quickReply.quickMessagesMenu", fallback: "Quick Messages")
+        /// Navigation title of the Quick Messages picker sheet
+        public static let quickMessagesTitle = L10n.tr("Chats", "chats.quickReply.quickMessagesTitle", fallback: "Quick Messages")
+        /// Search bar placeholder inside the Quick Messages picker sheet
+        public static let searchPrompt = L10n.tr("Chats", "chats.quickReply.searchPrompt", fallback: "Search quick messages")
+        /// Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number
+        public static func usingArrival(_ p1: Int) -> String {
+          return L10n.tr("Chats", "chats.quickReply.usingArrival", p1, fallback: "Using Arrival %d")
+        }
+        public enum Unavailable {
+          /// Subtitle when altitude is unavailable
+          public static let altitude = L10n.tr("Chats", "chats.quickReply.unavailable.altitude", fallback: "Altitude unavailable")
+          /// Subtitle when radio battery level is unavailable
+          public static let battery = L10n.tr("Chats", "chats.quickReply.unavailable.battery", fallback: "Battery level unavailable")
+          /// Subtitle when location coordinates are unavailable
+          public static let location = L10n.tr("Chats", "chats.quickReply.unavailable.location", fallback: "Location unavailable")
+          /// Subtitle when a Quick Message requires a connected radio
+          public static let radioNotConnected = L10n.tr("Chats", "chats.quickReply.unavailable.radioNotConnected", fallback: "Connect a radio to use this message")
+          /// Subtitle when no active flood region is available
+          public static let region = L10n.tr("Chats", "chats.quickReply.unavailable.region", fallback: "No active region")
+          /// Subtitle when a message-only variable is used in a Quick Message
+          public static let repliesOnly = L10n.tr("Chats", "chats.quickReply.unavailable.repliesOnly", fallback: "Only available when replying to a message")
+          /// Subtitle while waiting for an updated location fix
+          public static let waitingForLocation = L10n.tr("Chats", "chats.quickReply.unavailable.waitingForLocation", fallback: "Waiting for location…")
+        }
       }
       public enum Repeats {
         /// Location: RepeatRowView.swift - Unknown repeater name
@@ -1115,39 +1365,51 @@ public enum L10n {
         }
       }
       public enum Search {
+        /// Location: ChatConversationView.swift - Toolbar search button label
+        public static let action = L10n.tr("Chats", "chats.search.action", fallback: "Search")
+        /// Location: ChatSearchFindBar.swift - Clear search query button label
+        public static let clear = L10n.tr("Chats", "chats.search.clear", fallback: "Clear search")
+        /// Location: ChatSearchState.swift - Inline error when conversation search fails
+        public static let error = L10n.tr("Chats", "chats.search.error", fallback: "Search failed")
+        /// Location: ChatSearchFindBar.swift - Scoped search placeholder - %@ is conversation title
+        public static func inConversation(_ p1: Any) -> String {
+          return L10n.tr("Chats", "chats.search.inConversation", String(describing: p1), fallback: "Search in %@")
+        }
+        /// Location: ChatSearchFindBar.swift - Match position label - %d is 1-based match index, %d is total matches
+        public static func matchPosition(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.search.matchPosition", p1, p2, fallback: "%d of %d")
+        }
+        /// Location: ChatSearchFindBar.swift - Compact match position label - %d is 1-based match index, %d is total matches
+        public static func matchPositionCompact(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Chats", "chats.search.matchPositionCompact", p1, p2, fallback: "%d/%d")
+        }
+        /// Location: ChatSearchState.swift - Inline error when a matched message cannot be shown
+        public static let messageUnavailable = L10n.tr("Chats", "chats.search.messageUnavailable", fallback: "Message is no longer available")
+        /// Location: ChatSearchFindBar.swift - Step to newer match button label
+        public static let nextMatch = L10n.tr("Chats", "chats.search.nextMatch", fallback: "Newer match")
+        /// Location: ChatSearchFindBar.swift - Empty search results counter label
+        public static let noMatches = L10n.tr("Chats", "chats.search.noMatches", fallback: "No matches")
         /// Location: ChatsView.swift - Search placeholder
         public static let placeholder = L10n.tr("Chats", "chats.search.placeholder", fallback: "Search conversations")
-        public enum InConversation {
-          /// Location: ConversationMessageSearchBar.swift - Closes the find-in-conversation bar
-          public static let done = L10n.tr("Chats", "chats.search.inConversation.done", fallback: "Done")
-          /// Location: ConversationMessageSearchBar.swift - Which match the user is on - %1$d is the position, %2$d is the total
-          public static func matchPosition(_ p1: Int, _ p2: Int) -> String {
-            return L10n.tr("Chats", "chats.search.inConversation.matchPosition", p1, p2, fallback: "%1$d of %2$d")
-          }
-          /// Location: ConversationMessageSearchBar.swift - Accessibility label for the next-match button
-          public static let next = L10n.tr("Chats", "chats.search.inConversation.next", fallback: "Next match")
-          /// Location: ConversationMessageSearchBar.swift - Shown when the conversation holds no match
-          public static let noResults = L10n.tr("Chats", "chats.search.inConversation.noResults", fallback: "No results")
-          /// Location: ChatConversationView.swift - Toolbar button that opens find-in-conversation
-          public static let `open` = L10n.tr("Chats", "chats.search.inConversation.open", fallback: "Search")
-          /// Location: ConversationMessageSearchBar.swift - Placeholder in the find-in-conversation field
-          public static let placeholder = L10n.tr("Chats", "chats.search.inConversation.placeholder", fallback: "Find in conversation")
-          /// Location: ConversationMessageSearchBar.swift - Accessibility label for the previous-match button
-          public static let previous = L10n.tr("Chats", "chats.search.inConversation.previous", fallback: "Previous match")
+        /// Location: ChatSearchFindBar.swift - Step to older match button label
+        public static let previousMatch = L10n.tr("Chats", "chats.search.previousMatch", fallback: "Older match")
+        /// Location: ChatSearchResultsSheet.swift - Title for in-conversation search results sheet
+        public static let resultsTitle = L10n.tr("Chats", "chats.search.resultsTitle", fallback: "Search Results")
+        /// Location: ChatSearchFindBar.swift - Notice shown when searching a disconnected room
+        public static let savedMessagesNotice = L10n.tr("Chats", "chats.search.savedMessagesNotice", fallback: "Searching saved messages")
+        /// Location: GlobalSearchResultsView.swift - Button to expand hidden conversation matches - %d is total count
+        public static func seeAllConversations(_ p1: Int) -> String {
+          return L10n.tr("Chats", "chats.search.seeAllConversations", p1, fallback: "See All (%d)")
         }
-        public enum Messages {
-          /// Location: MessageSearchResultsSection.swift - Shown when a search matched no message text
-          public static let empty = L10n.tr("Chats", "chats.search.messages.empty", fallback: "No messages found")
-          /// Location: MessageSearchResultsSection.swift - Header above the message hits in the chats-list search results
-          public static let section = L10n.tr("Chats", "chats.search.messages.section", fallback: "Messages")
-          /// Location: MessageSearchResultsSection.swift - Header caption when the page is full and older matches may remain - %d is how many are on screen
-          public static func showingFirst(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.search.messages.showingFirst", p1, fallback: "Showing first %d")
-          }
-          /// Location: MessageSearchResultsSection.swift - Expands a conversation's collapsed hits - %d is how many more there are
-          public static func showMore(_ p1: Int) -> String {
-            return L10n.tr("Chats", "chats.search.messages.showMore", p1, fallback: "Show %d more")
-          }
+        /// Location: GlobalSearchResultsView.swift - Button to collapse expanded conversation matches
+        public static let showFewerConversations = L10n.tr("Chats", "chats.search.showFewerConversations", fallback: "Show Fewer")
+        /// Location: ChatSearchFindBar.swift - Button to open search results list sheet
+        public static let showResultsList = L10n.tr("Chats", "chats.search.showResultsList", fallback: "Show results list")
+        public enum Section {
+          /// Location: GlobalSearchResultsView.swift - Section header for matching conversations
+          public static let conversations = L10n.tr("Chats", "chats.search.section.conversations", fallback: "Conversations")
+          /// Location: GlobalSearchResultsView.swift - Section header for matching messages
+          public static let messages = L10n.tr("Chats", "chats.search.section.messages", fallback: "Messages")
         }
       }
       public enum SendDM {
@@ -1277,8 +1539,12 @@ public enum L10n {
   public enum Contacts {
     public enum Contacts {
       public enum Action {
+        /// Add a repeater to the Watchlist
+        public static let addToWatchlist = L10n.tr("Contacts", "contacts.action.addToWatchlist", fallback: "Add to Watchlist")
         /// Location: ContactContextMenuModifier - Purpose: Block action
         public static let block = L10n.tr("Contacts", "contacts.action.block", fallback: "Block")
+        /// Remove a repeater from the Watchlist
+        public static let removeFromWatchlist = L10n.tr("Contacts", "contacts.action.removeFromWatchlist", fallback: "Remove from Watchlist")
         /// Location: ContactContextMenuModifier - Purpose: Unblock action
         public static let unblock = L10n.tr("Contacts", "contacts.action.unblock", fallback: "Unblock")
         /// Location: ContactContextMenuModifier - Purpose: Unfavorite action
@@ -1683,6 +1949,8 @@ public enum L10n {
         public static let syncNodes = L10n.tr("Contacts", "contacts.list.syncNodes", fallback: "Sync Nodes")
         /// Location: ContactsListView.swift - Purpose: Navigation title
         public static let title = L10n.tr("Contacts", "contacts.list.title", fallback: "Nodes")
+        /// Directory button title
+        public static let watchlist = L10n.tr("Contacts", "contacts.list.watchlist", fallback: "Watchlist")
         public enum Empty {
           public enum Contacts {
             /// Location: ContactsListView.swift - Purpose: No contacts empty description
@@ -2368,6 +2636,76 @@ public enum L10n {
         /// Location: ContactsViewModel.swift - Purpose: Delete radio command timed out error
         public static let removeTimedOut = L10n.tr("Contacts", "contacts.viewModel.removeTimedOut", fallback: "Deleting the node timed out. Try again.")
       }
+      public enum Watchlist {
+        /// Footer explaining that adding to the Watchlist also sets Favorite
+        public static let addMarksFavorite = L10n.tr("Contacts", "contacts.watchlist.addMarksFavorite", fallback: "Adding to your Watchlist also makes this node a Favorite, so your radio keeps it when its node list is full.")
+        /// Card footnote for when the battery was last checked; the argument is a relative time
+        public static func checked(_ p1: Any) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.checked", String(describing: p1), fallback: "Checked %@")
+        }
+        /// Row warning when a Watchlist refresh fetched firmware but could not fetch battery status
+        public static let couldNotFetchBattery = L10n.tr("Contacts", "contacts.watchlist.couldNotFetchBattery", fallback: "Couldn't fetch battery")
+        /// Row warning when a Watchlist refresh fetched battery status but could not fetch firmware version
+        public static let couldNotFetchFirmware = L10n.tr("Contacts", "contacts.watchlist.couldNotFetchFirmware", fallback: "Couldn't fetch firmware")
+        /// Row failure after a refresh request
+        public static let couldNotRefresh = L10n.tr("Contacts", "contacts.watchlist.couldNotRefresh", fallback: "Couldn't refresh")
+        /// Joins two card detail segments, such as firmware and last heard
+        public static func detailSeparator(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.detailSeparator", String(describing: p1), String(describing: p2), fallback: "%@ · %@")
+        }
+        /// Empty board
+        public static let empty = L10n.tr("Contacts", "contacts.watchlist.empty", fallback: "No nodes on your Watchlist")
+        /// Empty board guidance
+        public static let emptyDescription = L10n.tr("Contacts", "contacts.watchlist.emptyDescription", fallback: "Open a node and choose Add to Watchlist.")
+        /// Card detail segment showing the repeater's firmware version
+        public static func firmwareVersion(_ p1: Any) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.firmwareVersion", String(describing: p1), fallback: "Firmware %@")
+        }
+        /// Card detail segment; the argument is a relative time such as 3m ago
+        public static func heard(_ p1: Any) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.heard", String(describing: p1), fallback: "Heard %@")
+        }
+        /// Login recovery after the status request times out
+        public static let logInAndRetry = L10n.tr("Contacts", "contacts.watchlist.logInAndRetry", fallback: "Log In")
+        /// Row note when the repeater did not answer
+        public static let noReply = L10n.tr("Contacts", "contacts.watchlist.noReply", fallback: "No reply")
+        /// Reading that has not been checked
+        public static let notChecked = L10n.tr("Contacts", "contacts.watchlist.notChecked", fallback: "Not checked")
+        /// Repeater with no last-heard time
+        public static let notHeard = L10n.tr("Contacts", "contacts.watchlist.notHeard", fallback: "Not heard")
+        /// Active Watchlist row status while probing status on an existing session
+        public static let phaseCheckingStatus = L10n.tr("Contacts", "contacts.watchlist.phaseCheckingStatus", fallback: "Checking status…")
+        /// Active Watchlist row status while requesting firmware version
+        public static let phaseFetchingFirmware = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingFirmware", fallback: "Fetching firmware…")
+        /// Active Watchlist row status while requesting status after logging in
+        public static let phaseFetchingStatus = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingStatus", fallback: "Fetching status…")
+        /// Active Watchlist row status while requesting telemetry
+        public static let phaseFetchingTelemetry = L10n.tr("Contacts", "contacts.watchlist.phaseFetchingTelemetry", fallback: "Fetching telemetry…")
+        /// Active Watchlist row status while logging in over the saved direct path
+        public static let phaseLoggingInDirect = L10n.tr("Contacts", "contacts.watchlist.phaseLoggingInDirect", fallback: "Logging in via saved path…")
+        /// Active Watchlist row status while logging in over flood routing
+        public static let phaseLoggingInFlood = L10n.tr("Contacts", "contacts.watchlist.phaseLoggingInFlood", fallback: "Logging in via flood…")
+        /// Active Watchlist row status when retrying login over flood after a direct-path timeout
+        public static let phaseRetryingViaFlood = L10n.tr("Contacts", "contacts.watchlist.phaseRetryingViaFlood", fallback: "No reply on path — retrying via flood…")
+        /// Refresh progress; first number is the repeater being checked, second is the total
+        public static func progress(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.progress", p1, p2, fallback: "Refreshing %d of %d")
+        }
+        /// Refresh button
+        public static let refresh = L10n.tr("Contacts", "contacts.watchlist.refresh", fallback: "Refresh")
+        /// Toolbar menu action to refresh Watchlist repeaters that have not failed previously; argument is the repeater count
+        public static func refreshActive(_ p1: Int) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.refreshActive", p1, fallback: "Refresh Active (%d)")
+        }
+        /// Toolbar menu action to refresh every repeater on the Watchlist, including failed ones; argument is the total count
+        public static func refreshAll(_ p1: Int) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.refreshAll", p1, fallback: "Refresh All (%d)")
+        }
+        /// Toolbar menu action to retry only previously failed Watchlist repeaters; argument is the repeater count
+        public static func retryFailed(_ p1: Int) -> String {
+          return L10n.tr("Contacts", "contacts.watchlist.retryFailed", p1, fallback: "Retry Failed (%d)")
+        }
+      }
     }
   }
   public enum Localizable {
@@ -2617,6 +2955,8 @@ public enum L10n {
         public static let invalidResponse = L10n.tr("Localizable", "error.contactService.invalidResponse", fallback: "Invalid response from device")
         /// Location: ContactServiceError+UserFacingMessage.swift - No active connection to the radio
         public static let notConnected = L10n.tr("Localizable", "error.contactService.notConnected", fallback: "Not connected to radio")
+        /// Marked repeater must leave the Watchlist before Favorite is turned off
+        public static let removeFromWatchlistBeforeUnfavorite = L10n.tr("Localizable", "error.contactService.removeFromWatchlistBeforeUnfavorite", fallback: "Remove from your Watchlist before turning off Favorite.")
         /// Location: ContactServiceError+UserFacingMessage.swift - Contact operation message failed to send
         public static let sendFailed = L10n.tr("Localizable", "error.contactService.sendFailed", fallback: "Failed to send message")
         /// Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared
@@ -2725,6 +3065,8 @@ public enum L10n {
         public static func parseError(_ p1: Any) -> String {
           return L10n.tr("Localizable", "error.meshCore.parseError", String(describing: p1), fallback: "Failed to parse device response: %@")
         }
+        /// Location: MeshCoreError+UserFacingMessage.swift - Background request yielded to a higher-priority operation
+        public static let preempted = L10n.tr("Localizable", "error.meshCore.preempted", fallback: "The background request was preempted by a higher-priority operation.")
         /// Location: MeshCoreError+UserFacingMessage.swift - Session not started
         public static let sessionNotStarted = L10n.tr("Localizable", "error.meshCore.sessionNotStarted", fallback: "Session has not been started.")
         /// Location: MeshCoreError+UserFacingMessage.swift - Cryptographic signing failed - %@ is the failure reason
@@ -2745,6 +3087,8 @@ public enum L10n {
         public static let pollingFailed = L10n.tr("Localizable", "error.messagePolling.pollingFailed", fallback: "Message polling failed.")
       }
       public enum MessageService {
+        /// Location: MessageServiceError+UserFacingMessage.swift - Channel datagram image sent on firmware without group data support
+        public static let channelDataUnsupported = L10n.tr("Localizable", "error.messageService.channelDataUnsupported", fallback: "This image needs radio firmware 1.15 or later.")
         /// Location: MessageServiceError+UserFacingMessage.swift - Target channel missing from the database
         public static let channelNotFound = L10n.tr("Localizable", "error.messageService.channelNotFound", fallback: "Channel not found.")
         /// Location: MessageServiceError+UserFacingMessage.swift - Recipient contact missing from the database
@@ -2936,89 +3280,43 @@ public enum L10n {
       }
     }
     public enum PacketScope {
-      /// Collapsed
-      public static let a11yCollapsed = L10n.tr("Localizable", "packetScope.a11yCollapsed", fallback: "Collapsed")
-      /// Expanded
-      public static let a11yExpanded = L10n.tr("Localizable", "packetScope.a11yExpanded", fallback: "Expanded")
-      /// Not shown on the map
-      public static let a11yNotDrawable = L10n.tr("Localizable", "packetScope.a11yNotDrawable", fallback: "Not shown on the map")
-      /// Showing every observer
-      public static let a11yShowingAll = L10n.tr("Localizable", "packetScope.a11yShowingAll", fallback: "Showing every observer")
-      /// Showing the direct reception at %@
-      public static func a11yShowingDirect(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingDirect", String(describing: p1), fallback: "Showing the direct reception at %@")
-      }
-      /// Showing %1$d routes to %2$@
-      public static func a11yShowingObserver(_ p1: Int, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingObserver", p1, String(describing: p2), fallback: "Showing %1$d routes to %2$@")
-      }
-      /// Showing 1 route to %@
-      public static func a11yShowingObserverOne(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingObserverOne", String(describing: p1), fallback: "Showing 1 route to %@")
-      }
-      /// Showing %1$d observers that heard it via %2$@
-      public static func a11yShowingPath(_ p1: Int, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingPath", p1, String(describing: p2), fallback: "Showing %1$d observers that heard it via %2$@")
-      }
-      /// Showing 1 observer that heard it via %@
-      public static func a11yShowingPathOne(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingPathOne", String(describing: p1), fallback: "Showing 1 observer that heard it via %@")
-      }
-      /// Showing the route to %1$@ via %2$@
-      public static func a11yShowingRoute(_ p1: Any, _ p2: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.a11yShowingRoute", String(describing: p1), String(describing: p2), fallback: "Showing the route to %1$@ via %2$@")
-      }
-      /// best direct %@
-      public static func best(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.best", String(describing: p1), fallback: "best direct %@")
-      }
-      /// Location: PacketScopeDetailView.swift - propagation summary and per-observer detail
-      public static let bestSignal = L10n.tr("Localizable", "packetScope.bestSignal", fallback: "Best direct signal")
+      /// All areas
+      public static let allAreas = L10n.tr("Localizable", "packetScope.allAreas", fallback: "All areas")
       /// Copy summary
       public static let copySummary = L10n.tr("Localizable", "packetScope.copySummary", fallback: "Copy summary")
       /// Coverage reflects only the configured observer network. A message can be delivered without being observed.
       public static let coverageFooter = L10n.tr("Localizable", "packetScope.coverageFooter", fallback: "Coverage reflects only the configured observer network. A message can be delivered without being observed.")
-      /// Direct, no repeaters
+      /// Location: PacketScopeDetailView.swift - propagation summary and per-observer detail
       public static let direct = L10n.tr("Localizable", "packetScope.direct", fallback: "Direct, no repeaters")
-      /// %d heard directly
-      public static func directCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.directCount", p1, fallback: "%d heard directly")
+      /// east to %@
+      public static func east(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.east", String(describing: p1), fallback: "east to %@")
       }
-      /// %@ drawn
-      public static func drawn(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.drawn", String(describing: p1), fallback: "%@ drawn")
+      /// Farthest %@
+      public static func farthestDistance(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.farthestDistance", String(describing: p1), fallback: "Farthest %@")
       }
-      /// farthest %@
-      public static func farthest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.farthest", String(describing: p1), fallback: "farthest %@")
+      /// Looking up town names: %1$d of %2$d
+      public static func findingTowns(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.findingTowns", p1, p2, fallback: "Looking up town names: %1$d of %2$d")
+      }
+      /// First repeater
+      public static let firstRepeater = L10n.tr("Localizable", "packetScope.firstRepeater", fallback: "First repeater")
+      /// Many repeaters can share the ID %@. This is the only one this phone knows.
+      public static func guessOnlyMatch(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.guessOnlyMatch", String(describing: p1), fallback: "Many repeaters can share the ID %@. This is the only one this phone knows.")
+      }
+      /// The ID %1$@ also matches %2$@.
+      public static func guessOthers(_ p1: Any, _ p2: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.guessOthers", String(describing: p1), String(describing: p2), fallback: "The ID %1$@ also matches %2$@.")
+      }
+      /// Heard by
+      public static let heardAt = L10n.tr("Localizable", "packetScope.heardAt", fallback: "Heard by")
+      /// Heard without a repeater by %@
+      public static func heardDirectlyBy(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.heardDirectlyBy", String(describing: p1), fallback: "Heard without a repeater by %@")
       }
       /// Packet Scope: focus (route / observer selection on the map)
-      public static let filterAll = L10n.tr("Localizable", "packetScope.filterAll", fallback: "All")
-      /// Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer
-      public static let groupBy = L10n.tr("Localizable", "packetScope.groupBy", fallback: "Group by")
-      /// By observer
-      public static let groupByObserver = L10n.tr("Localizable", "packetScope.groupByObserver", fallback: "By observer")
-      /// By path
-      public static let groupByPath = L10n.tr("Localizable", "packetScope.groupByPath", fallback: "By path")
-      /// Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder
-      public static func heardBy(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.heardBy", p1, fallback: "Heard by %d")
-      }
-      /// Heard directly
-      public static let heardDirectly = L10n.tr("Localizable", "packetScope.heardDirectly", fallback: "Heard directly")
-      /// heard directly
-      public static let heardDirectlyInline = L10n.tr("Localizable", "packetScope.heardDirectlyInline", fallback: "heard directly")
-      /// +%@ s
-      public static func heardOffset(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.heardOffset", String(describing: p1), fallback: "+%@ s")
-      }
-      /// Hide observers
-      public static let hideObservers = L10n.tr("Localizable", "packetScope.hideObservers", fallback: "Hide observers")
-      /// Shows this observer’s routes on the map
-      public static let hintObserver = L10n.tr("Localizable", "packetScope.hintObserver", fallback: "Shows this observer’s routes on the map")
-      /// Shows every observer that heard it by this path
-      public static let hintPath = L10n.tr("Localizable", "packetScope.hintPath", fallback: "Shows every observer that heard it by this path")
-      /// Shows this route on the map
       public static let hintRoute = L10n.tr("Localizable", "packetScope.hintRoute", fallback: "Shows this route on the map")
       /// %d hops
       public static func hopCount(_ p1: Int) -> String {
@@ -3028,119 +3326,89 @@ public enum L10n {
       public static let hopNotOnMap = L10n.tr("Localizable", "packetScope.hopNotOnMap", fallback: "Not on the map")
       /// 1 hop
       public static let hopOne = L10n.tr("Localizable", "packetScope.hopOne", fallback: "1 hop")
+      /// How it got there
+      public static let howItGotThere = L10n.tr("Localizable", "packetScope.howItGotThere", fallback: "How it got there")
+      /// In %1$d of %2$d reports
+      public static func inReports(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.inReports", p1, p2, fallback: "In %1$d of %2$d reports")
+      }
+      /// Last seen %@
+      public static func lastSeen(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.lastSeen", String(describing: p1), fallback: "Last seen %@")
+      }
       /// Checking observers…
       public static let loading = L10n.tr("Localizable", "packetScope.loading", fallback: "Checking observers…")
-      /// ≥ %@
-      public static func lowerBound(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.lowerBound", String(describing: p1), fallback: "≥ %@")
+      /// Reported, but publishes no location
+      public static let noLocationSection = L10n.tr("Localizable", "packetScope.noLocationSection", fallback: "Reported, but publishes no location")
+      /// No report
+      public static let noReport = L10n.tr("Localizable", "packetScope.noReport", fallback: "No report")
+      /// These observers were online but didn’t report it. It may still have arrived there.
+      public static let noReportFooter = L10n.tr("Localizable", "packetScope.noReportFooter", fallback: "These observers were online but didn’t report it. It may still have arrived there.")
+      /// north to %@
+      public static func north(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.north", String(describing: p1), fallback: "north to %@")
       }
-      /// New
-      public static let new = L10n.tr("Localizable", "packetScope.new", fallback: "New")
-      /// Next route
-      public static let nextRoute = L10n.tr("Localizable", "packetScope.nextRoute", fallback: "Next route")
       /// No observer heard this packet
       public static let notObserved = L10n.tr("Localizable", "packetScope.notObserved", fallback: "No observer heard this packet")
       /// The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.
       public static let notObservedFooter = L10n.tr("Localizable", "packetScope.notObservedFooter", fallback: "The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.")
-      /// This observer publishes no location, and none of its repeaters could be placed
-      public static let notOnMapObserver = L10n.tr("Localizable", "packetScope.notOnMapObserver", fallback: "This observer publishes no location, and none of its repeaters could be placed")
-      /// This path can't be drawn on the map
-      public static let notOnMapPath = L10n.tr("Localizable", "packetScope.notOnMapPath", fallback: "This path can't be drawn on the map")
-      /// This route can't be drawn on the map
-      public static let notOnMapRoute = L10n.tr("Localizable", "packetScope.notOnMapRoute", fallback: "This route can't be drawn on the map")
-      /// Observers (%d)
-      public static func observerCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.observerCount", p1, fallback: "Observers (%d)")
+      /// Offline
+      public static let offline = L10n.tr("Localizable", "packetScope.offline", fallback: "Offline")
+      /// Other paths (%d)
+      public static func otherPaths(_ p1: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.otherPaths", p1, fallback: "Other paths (%d)")
       }
-      /// Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place
-      public static let observerNotOnMap = L10n.tr("Localizable", "packetScope.observerNotOnMap", fallback: "No location")
-      /// 1 observer
-      public static let pathObserverOne = L10n.tr("Localizable", "packetScope.pathObserverOne", fallback: "1 observer")
-      /// %d observers
-      public static func pathObservers(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.pathObservers", p1, fallback: "%d observers")
+      /// Probably %@
+      public static func probably(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.probably", String(describing: p1), fallback: "Probably %@")
       }
-      /// Previous route
-      public static let previousRoute = L10n.tr("Localizable", "packetScope.previousRoute", fallback: "Previous route")
-      /// Propagation
-      public static let propagation = L10n.tr("Localizable", "packetScope.propagation", fallback: "Propagation")
-      /// Total receptions
-      public static let receptions = L10n.tr("Localizable", "packetScope.receptions", fallback: "Total receptions")
+      /// Reached %1$d areas: %2$@
+      public static func reachedAreas(_ p1: Int, _ p2: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.reachedAreas", p1, String(describing: p2), fallback: "Reached %1$d areas: %2$@")
+      }
+      /// Reached %@
+      public static func reachedList(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.reachedList", String(describing: p1), fallback: "Reached %@")
+      }
       /// Refresh
       public static let refresh = L10n.tr("Localizable", "packetScope.refresh", fallback: "Refresh")
+      /// Relayed by
+      public static let relayedBy = L10n.tr("Localizable", "packetScope.relayedBy", fallback: "Relayed by")
+      /// Reported by %1$d of %2$d online observers
+      public static func reportedBy(_ p1: Int, _ p2: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.reportedBy", p1, p2, fallback: "Reported by %1$d of %2$d online observers")
+      }
+      /// Reported by %d observers
+      public static func reportedByCount(_ p1: Int) -> String {
+        return L10n.tr("Localizable", "packetScope.reportedByCount", p1, fallback: "Reported by %d observers")
+      }
       /// Sent %d times; each attempt is a separate packet. This shows the one an observer heard first.
       public static func retriedFooter(_ p1: Int) -> String {
         return L10n.tr("Localizable", "packetScope.retriedFooter", p1, fallback: "Sent %d times; each attempt is a separate packet. This shows the one an observer heard first.")
       }
-      /// %d routes
-      public static func routeCount(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.routeCount", p1, fallback: "%d routes")
-      }
-      /// 1 route
-      public static let routeOne = L10n.tr("Localizable", "packetScope.routeOne", fallback: "1 route")
-      /// Direct RSSI %@ dBm
-      public static func rssiBest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.rssiBest", String(describing: p1), fallback: "Direct RSSI %@ dBm")
-      }
-      /// %d routes draw this same path
-      public static func sameDrawnPath(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.sameDrawnPath", p1, fallback: "%d routes draw this same path")
-      }
-      /// settled
-      public static let settled = L10n.tr("Localizable", "packetScope.settled", fallback: "settled")
-      /// settled in %@ s
-      public static func settledIn(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.settledIn", String(describing: p1), fallback: "settled in %@ s")
-      }
-      /// shortest %@
-      public static func shortest(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.shortest", String(describing: p1), fallback: "shortest %@")
-      }
-      /// Shortest route
-      public static let shortestRoute = L10n.tr("Localizable", "packetScope.shortestRoute", fallback: "Shortest route")
+      /// Sent by
+      public static let sentBy = L10n.tr("Localizable", "packetScope.sentBy", fallback: "Sent by")
+      /// This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.
+      public static let shortIDs = L10n.tr("Localizable", "packetScope.shortIDs", fallback: "This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.")
       /// Show all
       public static let showAll = L10n.tr("Localizable", "packetScope.showAll", fallback: "Show all")
-      /// Show observers
-      public static let showObservers = L10n.tr("Localizable", "packetScope.showObservers", fallback: "Show observers")
-      /// A signal figure appears only where an observer heard the sender’s radio directly. Through a repeater it measures the repeater’s link instead.
-      public static let signalFooter = L10n.tr("Localizable", "packetScope.signalFooter", fallback: "A signal figure appears only where an observer heard the sender’s radio directly. Through a repeater it measures the repeater’s link instead.")
-      /// Sort
-      public static let sort = L10n.tr("Localizable", "packetScope.sort", fallback: "Sort")
-      /// Farthest
-      public static let sortFarthest = L10n.tr("Localizable", "packetScope.sortFarthest", fallback: "Farthest")
-      /// Fewest hops
-      public static let sortFewestHops = L10n.tr("Localizable", "packetScope.sortFewestHops", fallback: "Fewest hops")
-      /// First heard
-      public static let sortFirstHeard = L10n.tr("Localizable", "packetScope.sortFirstHeard", fallback: "First heard")
-      /// Most observers
-      public static let sortMostObservers = L10n.tr("Localizable", "packetScope.sortMostObservers", fallback: "Most observers")
-      /// Most routes
-      public static let sortMostRoutes = L10n.tr("Localizable", "packetScope.sortMostRoutes", fallback: "Most routes")
-      /// %@ s across the mesh
-      public static func spreadSeconds(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.spreadSeconds", String(describing: p1), fallback: "%@ s across the mesh")
+      /// south to %@
+      public static func south(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.south", String(describing: p1), fallback: "south to %@")
       }
-      /// still arriving
+      /// Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder
       public static let stillArriving = L10n.tr("Localizable", "packetScope.stillArriving", fallback: "still arriving")
-      /// +%d hops not on the map
-      public static func tailUnknown(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.tailUnknown", p1, fallback: "+%d hops not on the map")
-      }
-      /// +1 hop not on the map
-      public static let tailUnknownOne = L10n.tr("Localizable", "packetScope.tailUnknownOne", fallback: "+1 hop not on the map")
-      /// Tap a path, then an observer, to trace it on the map
-      public static let tapHint = L10n.tr("Localizable", "packetScope.tapHint", fallback: "Tap a path, then an observer, to trace it on the map")
-      /// Tap an observer, then a route, to trace it on the map
-      public static let tapHintObserver = L10n.tr("Localizable", "packetScope.tapHintObserver", fallback: "Tap an observer, then a route, to trace it on the map")
-      /// ×%d
-      public static func timesHeard(_ p1: Int) -> String {
-        return L10n.tr("Localizable", "packetScope.timesHeard", p1, fallback: "×%d")
-      }
       /// Location: PacketScopeDetailView.swift - observer coverage for one message
       public static let title = L10n.tr("Localizable", "packetScope.title", fallback: "Network View")
-      /// via %@
-      public static func via(_ p1: Any) -> String {
-        return L10n.tr("Localizable", "packetScope.via", String(describing: p1), fallback: "via %@")
+      /// Unknown, ID %@
+      public static func unknownRepeater(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.unknownRepeater", String(describing: p1), fallback: "Unknown, ID %@")
+      }
+      /// The sender’s location isn’t known, so distances aren’t shown.
+      public static let unknownStart = L10n.tr("Localizable", "packetScope.unknownStart", fallback: "The sender’s location isn’t known, so distances aren’t shown.")
+      /// west to %@
+      public static func west(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.west", String(describing: p1), fallback: "west to %@")
       }
       public enum Error {
         /// Packet Scope is turned off in Settings.
@@ -3149,6 +3417,8 @@ public enum L10n {
         public static let invalidBaseUrl = L10n.tr("Localizable", "packetScope.error.invalidBaseUrl", fallback: "The Packet Scope server address is not a valid HTTPS URL.")
         /// Location: PacketScopeService.swift - error shown when the observer server returns a response the app cannot decode
         public static let invalidResponse = L10n.tr("Localizable", "packetScope.error.invalidResponse", fallback: "The observer server sent a response the app couldn’t read.")
+        /// Location: PacketScopeDetailView.swift - where a message got to, told in areas
+        public static let serverStarting = L10n.tr("Localizable", "packetScope.error.serverStarting", fallback: "The observer server has only just started and hasn’t loaded its packets yet. Try again in a minute.")
         /// Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat
         public static let unreadableHash = L10n.tr("Localizable", "packetScope.error.unreadableHash", fallback: "This message's packet identifier is unreadable, so nothing was looked up.")
       }
@@ -3347,6 +3617,8 @@ public enum L10n {
       public enum Controls {
         /// Location: MapView.swift - Purpose: Accessibility label for center on all contacts button
         public static let centerAll = L10n.tr("Map", "map.controls.centerAll", fallback: "Center on all contacts")
+        /// Location: TracePathMapToolbarView.swift, LineOfSightMapView.swift - Purpose: Accessibility label for center on all repeaters button
+        public static let centerAllRepeaters = L10n.tr("Map", "map.controls.centerAllRepeaters", fallback: "Center on all repeaters")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility label for user location button
         public static let centerOnMyLocation = L10n.tr("Map", "map.controls.centerOnMyLocation", fallback: "Center on my location")
         /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that clusters nearby pins
@@ -3357,6 +3629,8 @@ public enum L10n {
         public static let filter = L10n.tr("Map", "map.controls.filter", fallback: "Filter")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility value when filter differs from host defaults
         public static let filterActive = L10n.tr("Map", "map.controls.filterActive", fallback: "Filters active")
+        /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that draws Maidenhead grid squares
+        public static let grid = L10n.tr("Map", "map.controls.grid", fallback: "Maidenhead grid")
         /// Location: MapControlsToolbar.swift - Purpose: Map options menu toggle that locks the map bearing to north
         public static let lockNorth = L10n.tr("Map", "map.controls.lockNorth", fallback: "North up")
         /// Location: MapControlsToolbar.swift - Purpose: Accessibility label for map options menu button
@@ -3371,6 +3645,8 @@ public enum L10n {
       public enum Detail {
         /// Location: MapView.swift ContactDetailSheet - Purpose: Value showing contact is favorited
         public static let favorite = L10n.tr("Map", "map.detail.favorite", fallback: "Favorite")
+        /// Location: MaidenheadGridSquareRow.swift - Purpose: Six-character Maidenhead grid square beside coordinates
+        public static let gridSquare = L10n.tr("Map", "map.detail.gridSquare", fallback: "Grid square")
         /// Location: MapView.swift ContactDetailSheet - Purpose: Path length value with hop count
         public static func hops(_ p1: Int) -> String {
           return L10n.tr("Map", "map.detail.hops", p1, fallback: "%d hops")
@@ -3563,6 +3839,18 @@ public enum L10n {
       public enum OfflineBadge {
         /// Label shown on map when device has no internet connection
         public static let label = L10n.tr("Map", "map.offlineBadge.label", fallback: "Offline")
+      }
+      public enum Outlier {
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Accessibility label for dismissing the outlier exclusion pill
+        public static let dismiss = L10n.tr("Map", "map.outlier.dismiss", fallback: "Dismiss")
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Count of distant pins excluded from auto-zoom (pluralized via Map.stringsdict)
+        public static func excluded(_ p1: Int) -> String {
+          return L10n.tr("Map", "map.outlier.excluded", p1, fallback: "%d distant pins excluded")
+        }
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Action label to expand map bounds to include excluded pins
+        public static let showAll = L10n.tr("Map", "map.outlier.showAll", fallback: "Show All")
+        /// Location: MapOutlierExclusionPill.swift - Purpose: Accessibility hint for the Show All action
+        public static let showAllHint = L10n.tr("Map", "map.outlier.showAllHint", fallback: "Zooms out to include all pins")
       }
       public enum Pin {
         public enum Accessibility {
@@ -3905,6 +4193,8 @@ public enum L10n {
         public static let name = L10n.tr("RemoteNodes", "remoteNodes.auth.name", fallback: "Name")
         /// Location: NodeAuthenticationSheet.swift - Node details section header
         public static let nodeDetails = L10n.tr("RemoteNodes", "remoteNodes.auth.nodeDetails", fallback: "Node Details")
+        /// Location: NodeAuthenticationSheet.swift - Error shown when authentication times out without a reply
+        public static let noReply = L10n.tr("RemoteNodes", "remoteNodes.auth.noReply", fallback: "No reply. Check the password, or the node may be out of range.")
         /// Location: NodeAuthenticationSheet.swift - Path section footer when no route is set
         public static let noRouteFooter = L10n.tr("RemoteNodes", "remoteNodes.auth.noRouteFooter", fallback: "No known route to this node. The network will find a path automatically.")
         /// Location: NodeAuthenticationSheet.swift - Label when no route is set
@@ -3945,6 +4235,8 @@ public enum L10n {
         public static let typeRoom = L10n.tr("RemoteNodes", "remoteNodes.auth.typeRoom", fallback: "Room")
         /// Sensor
         public static let typeSensor = L10n.tr("RemoteNodes", "remoteNodes.auth.typeSensor", fallback: "Sensor")
+        /// Location: NodeAuthenticationSheet.swift - Status shown while waiting for the radio to accept a login request
+        public static let waitingForRadio = L10n.tr("RemoteNodes", "remoteNodes.auth.waitingForRadio", fallback: "Waiting for the radio…")
       }
       public enum History {
         /// Location: NodeStatusHistoryView.swift - Time range picker
@@ -4682,6 +4974,8 @@ public enum L10n {
           }
         }
         public enum ThemeCard {
+          /// Previews this theme
+          public static let lockedHint = L10n.tr("Settings", "Appearance.Accessibility.ThemeCard.LockedHint", fallback: "Previews this theme")
           /// Applies this theme
           public static let ownedHint = L10n.tr("Settings", "Appearance.Accessibility.ThemeCard.OwnedHint", fallback: "Applies this theme")
           /// MARK: Appearance accessibility
@@ -4695,8 +4989,40 @@ public enum L10n {
         }
       }
       public enum MoreThemes {
-        /// Purchase More Themes
-        public static let link = L10n.tr("Settings", "Appearance.MoreThemes.Link", fallback: "Purchase More Themes")
+        /// Unlock All Themes
+        public static let link = L10n.tr("Settings", "Appearance.MoreThemes.Link", fallback: "Unlock All Themes")
+      }
+      public enum Preview {
+        /// Preview
+        public static let badge = L10n.tr("Settings", "Appearance.Preview.Badge", fallback: "Preview")
+        /// Dark Only
+        public static let darkOnly = L10n.tr("Settings", "Appearance.Preview.DarkOnly", fallback: "Dark Only")
+        /// Light and Dark
+        public static let dualMode = L10n.tr("Settings", "Appearance.Preview.DualMode", fallback: "Light and Dark")
+        /// One-time purchase. Includes future themes.
+        public static let footnote = L10n.tr("Settings", "Appearance.Preview.Footnote", fallback: "One-time purchase. Includes future themes.")
+        /// #public
+        public static let sampleChannel = L10n.tr("Settings", "Appearance.Preview.SampleChannel", fallback: "#public")
+        /// Signal check
+        public static let sampleIncoming = L10n.tr("Settings", "Appearance.Preview.SampleIncoming", fallback: "Signal check")
+        /// Test
+        public static let sampleMessage = L10n.tr("Settings", "Appearance.Preview.SampleMessage", fallback: "Test")
+        /// Received 2 hops away
+        public static let sampleOutgoing = L10n.tr("Settings", "Appearance.Preview.SampleOutgoing", fallback: "Received 2 hops away")
+        /// Alice
+        public static let sampleSender = L10n.tr("Settings", "Appearance.Preview.SampleSender", fallback: "Alice")
+        /// Unlock All Themes — %@
+        public static func unlockButton(_ p1: Any) -> String {
+          return L10n.tr("Settings", "Appearance.Preview.UnlockButton", String(describing: p1), fallback: "Unlock All Themes — %@")
+        }
+        /// Unlock All Themes
+        public static let unlockButtonNoPrice = L10n.tr("Settings", "Appearance.Preview.UnlockButtonNoPrice", fallback: "Unlock All Themes")
+        public enum Accessibility {
+          /// Sample conversation preview using the %@ theme
+          public static func sampleLabel(_ p1: Any) -> String {
+            return L10n.tr("Settings", "Appearance.Preview.Accessibility.SampleLabel", String(describing: p1), fallback: "Sample conversation preview using the %@ theme")
+          }
+        }
       }
       public enum Scheme {
         /// Dark
@@ -4709,8 +5035,14 @@ public enum L10n {
         public static let system = L10n.tr("Settings", "Appearance.Scheme.System", fallback: "System")
       }
       public enum Themes {
+        /// All themes unlocked. Thank you for your support.
+        public static let allUnlockedFooter = L10n.tr("Settings", "Appearance.Themes.AllUnlockedFooter", fallback: "All themes unlocked. Thank you for your support.")
+        /// Includes all current and future themes and supports MeshCore One.
+        public static let footer = L10n.tr("Settings", "Appearance.Themes.Footer", fallback: "Includes all current and future themes and supports MeshCore One.")
         /// Choose a theme
         public static let header = L10n.tr("Settings", "Appearance.Themes.Header", fallback: "Choose a theme")
+        /// Theme
+        public static let sectionTitle = L10n.tr("Settings", "Appearance.Themes.SectionTitle", fallback: "Theme")
         /// Selected
         public static let selected = L10n.tr("Settings", "Appearance.Themes.Selected", fallback: "Selected")
       }
@@ -4823,8 +5155,8 @@ public enum L10n {
         public static let upstream = L10n.tr("Settings", "Support.Fork.Upstream", fallback: "MeshCore One on GitHub")
       }
       public enum Header {
-        /// If you love MC1, here are some ways to support its development! Everything here is optional, just a few tips and some extra themes.
-        public static let body = L10n.tr("Settings", "Support.Header.Body", fallback: "If you love MC1, here are some ways to support its development! Everything here is optional, just a few tips and some extra themes.")
+        /// MeshCore One is free and open source. Unlock extra themes or leave a tip to support ongoing work.
+        public static let body = L10n.tr("Settings", "Support.Header.Body", fallback: "MeshCore One is free and open source. Unlock extra themes or leave a tip to support ongoing work.")
       }
       public enum Pending {
         /// Waiting for approval. Your purchase unlocks as soon as it's approved.
@@ -4841,6 +5173,14 @@ public enum L10n {
         public static let button = L10n.tr("Settings", "Support.Restore.Button", fallback: "Restore Purchases")
         /// Restoring…
         public static let syncing = L10n.tr("Settings", "Support.Restore.Syncing", fallback: "Restoring…")
+      }
+      public enum Row {
+        /// GitHub Sponsors
+        public static let sideloadSubtitle = L10n.tr("Settings", "Support.Row.SideloadSubtitle", fallback: "GitHub Sponsors")
+        /// Optional themes and tips
+        public static let subtitle = L10n.tr("Settings", "Support.Row.Subtitle", fallback: "Optional themes and tips")
+        /// Thank you for your support
+        public static let supporterSubtitle = L10n.tr("Settings", "Support.Row.SupporterSubtitle", fallback: "Thank you for your support")
       }
       public enum ThankYou {
         /// Thanks for your support, it means a lot. I'll keep working on making MC1 better!
@@ -4861,6 +5201,8 @@ public enum L10n {
         public static let marine = L10n.tr("Settings", "Support.Theme.Marine", fallback: "Marine")
         /// Olive
         public static let olive = L10n.tr("Settings", "Support.Theme.Olive", fallback: "Olive")
+        /// Spruce
+        public static let spruce = L10n.tr("Settings", "Support.Theme.Spruce", fallback: "Spruce")
       }
       public enum Themes {
         /// All themes unlocked!
@@ -5841,9 +6183,9 @@ public enum L10n {
       /// Picker label for number of acknowledgments
       public static let acknowledgments = L10n.tr("Settings", "directMessages.acknowledgments", fallback: "Acknowledgments")
       /// Footer when Fall Back to Flood is off
-      public static let attemptsFooterOff = L10n.tr("Settings", "directMessages.attemptsFooterOff", fallback: "Attempts on Path stay on the known route, and the route is left in place. A contact with no known route is sent by flood.")
+      public static let attemptsFooterOff = L10n.tr("Settings", "directMessages.attemptsFooterOff", fallback: "If the direct path doesn't work, the message is tried again on the direct path. Messages to a contact with no direct path are flooded.")
       /// Footer when Fall Back to Flood is on
-      public static let attemptsFooterOn = L10n.tr("Settings", "directMessages.attemptsFooterOn", fallback: "The route is cleared after Attempts on Path. Flood Attempts are sent by flood after that. A contact with no known route is sent by flood.")
+      public static let attemptsFooterOn = L10n.tr("Settings", "directMessages.attemptsFooterOn", fallback: "If the direct path doesn't work, the message is tried again by flood. Messages to a contact with no direct path are flooded.")
       /// Picker label for attempts on the known route
       public static let directAttempts = L10n.tr("Settings", "directMessages.directAttempts", fallback: "Attempts on Path")
       /// Switch that clears the known route after the path attempts
@@ -6164,6 +6506,8 @@ public enum L10n {
       public static let header = L10n.tr("Settings", "notifications.header", fallback: "Notifications")
       /// Toggle label for low battery warnings
       public static let lowBattery = L10n.tr("Settings", "notifications.lowBattery", fallback: "Low Battery Warnings")
+      /// Picker label for the low battery alert percentage
+      public static let lowBatteryThreshold = L10n.tr("Settings", "notifications.lowBatteryThreshold", fallback: "Alert At")
       /// Toggle label for new contact discovered notifications
       public static let newContactDiscovered = L10n.tr("Settings", "notifications.newContactDiscovered", fallback: "New Contact Discovered")
       /// Button to open system settings
@@ -6172,6 +6516,26 @@ public enum L10n {
       public static let reactions = L10n.tr("Settings", "notifications.reactions", fallback: "Reactions")
       /// Toggle label for room messages notifications
       public static let roomMessages = L10n.tr("Settings", "notifications.roomMessages", fallback: "Room Messages")
+      public enum Discovery {
+        /// Section header for discovery notification toggles
+        public static let header = L10n.tr("Settings", "notifications.discovery.header", fallback: "Discovery")
+      }
+      public enum LowBatteryFooter {
+        /// Footer when low battery alerts are off
+        public static let off = L10n.tr("Settings", "notifications.lowBatteryFooter.off", fallback: "Get notified when your radio's battery runs low.")
+        /// Footer when the alert percentage is the 5% floor. %@ is the formatted percentage.
+        public static func singleAlert(_ p1: Any) -> String {
+          return L10n.tr("Settings", "notifications.lowBatteryFooter.singleAlert", String(describing: p1), fallback: "Notifies you once at %@.")
+        }
+        /// Footer when a higher alert percentage also warns at 5%. %1$@ is the chosen percentage, %2$@ is 5%.
+        public static func twoAlerts(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Settings", "notifications.lowBatteryFooter.twoAlerts", String(describing: p1), String(describing: p2), fallback: "Notifies you once at %1$@ and again at %2$@.")
+        }
+      }
+      public enum Messages {
+        /// Section header for message notification toggles
+        public static let header = L10n.tr("Settings", "notifications.messages.header", fallback: "Messages")
+      }
     }
     public enum OfflineMaps {
       /// Offline map download detail
@@ -6270,8 +6634,8 @@ public enum L10n {
       }
     }
     public enum PacketScope {
-      /// Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches.
-      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches.")
+      /// Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.
+      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.")
       /// Packet Scope (opt-in CoreScope observer lookup)
       public static let header = L10n.tr("Settings", "packetScope.header", fallback: "Packet Scope")
       /// Show observer counts on messages
@@ -6287,9 +6651,9 @@ public enum L10n {
       /// Switch that clears the known route after a timeout
       public static let fallback = L10n.tr("Settings", "pathFallback.fallback", fallback: "Fall Back to Flood")
       /// Footer when path fallback is off
-      public static let footerOff = L10n.tr("Settings", "pathFallback.footerOff", fallback: "Sign-in, commands, and contact telemetry stay on the known route. If there is no reply, they stop and the route stays. Flood Routing on the sign-in screen clears that node's saved route.")
+      public static let footerOff = L10n.tr("Settings", "pathFallback.footerOff", fallback: "If sign-in, a command, or contact telemetry doesn't work on the direct path, it stops. Flood Routing on the sign-in screen clears that node's saved path.")
       /// Footer when path fallback is on
-      public static let footerOn = L10n.tr("Settings", "pathFallback.footerOn", fallback: "Sign-in, repeater and room commands that expect a reply, and contact telemetry use the known route. If there is no reply, the route is cleared and tried once by flood.")
+      public static let footerOn = L10n.tr("Settings", "pathFallback.footerOn", fallback: "If sign-in, a repeater or room command, or contact telemetry doesn't work on the direct path, it's tried again once by flood.")
       /// Section header for sign-in, command, and contact telemetry path fallback
       public static let header = L10n.tr("Settings", "pathFallback.header", fallback: "Path Fallback")
     }
@@ -6323,6 +6687,130 @@ public enum L10n {
       public enum Base64 {
         /// Section header for base64 representation
         public static let header = L10n.tr("Settings", "publicKey.base64.header", fallback: "Base64")
+      }
+    }
+    public enum QuickReplies {
+      /// Navigation title and Chat Settings row for Quick Replies
+      public static let title = L10n.tr("Settings", "quickReplies.title", fallback: "Quick Replies")
+      public enum Editor {
+        /// Destructive button inside editor when editing an existing Quick Message
+        public static let deleteQuickMessageButton = L10n.tr("Settings", "quickReplies.editor.deleteQuickMessageButton", fallback: "Delete Quick Message")
+        /// Destructive button inside editor when editing an existing Reply
+        public static let deleteReplyButton = L10n.tr("Settings", "quickReplies.editor.deleteReplyButton", fallback: "Delete Reply")
+        /// Navigation title when editing an existing Quick Message
+        public static let editQuickMessageTitle = L10n.tr("Settings", "quickReplies.editor.editQuickMessageTitle", fallback: "Edit Quick Message")
+        /// Navigation title when editing an existing Reply
+        public static let editTitle = L10n.tr("Settings", "quickReplies.editor.editTitle", fallback: "Edit Reply")
+        /// Accessibility label for variable chip bar
+        public static let insertVariable = L10n.tr("Settings", "quickReplies.editor.insertVariable", fallback: "Insert variable")
+        /// Section header above the template text field
+        public static let messageHeader = L10n.tr("Settings", "quickReplies.editor.messageHeader", fallback: "Message")
+        /// Navigation title when creating a new Quick Message
+        public static let newQuickMessageTitle = L10n.tr("Settings", "quickReplies.editor.newQuickMessageTitle", fallback: "New Quick Message")
+        /// Navigation title when creating a new Reply
+        public static let newTitle = L10n.tr("Settings", "quickReplies.editor.newTitle", fallback: "New Reply")
+        /// Placeholder inside Reply editor text field
+        public static let placeholder = L10n.tr("Settings", "quickReplies.editor.placeholder", fallback: "Type a reply or insert variables below")
+        /// Preview text in editor footer; %@ is the resolved sample output
+        public static func previewSample(_ p1: Any) -> String {
+          return L10n.tr("Settings", "quickReplies.editor.previewSample", String(describing: p1), fallback: "Preview: %@")
+        }
+        /// Placeholder inside Quick Message editor text field
+        public static let quickMessagePlaceholder = L10n.tr("Settings", "quickReplies.editor.quickMessagePlaceholder", fallback: "Type a message or insert variables below")
+      }
+      public enum MessageReplies {
+        /// Action button inside Replies section to add a new reply
+        public static let addButton = L10n.tr("Settings", "quickReplies.messageReplies.addButton", fallback: "Add Reply")
+        /// Section footer explaining automatic placement and DM path gating
+        public static let footer = L10n.tr("Settings", "quickReplies.messageReplies.footer", fallback: "Shown when long-pressing an incoming message. Templates requiring a path are hidden on direct DMs.")
+        /// Section header for incoming message replies
+        public static let header = L10n.tr("Settings", "quickReplies.messageReplies.header", fallback: "Replies")
+      }
+      public enum PathFormat {
+        /// Section footer for global path formatting options
+        public static let footer = L10n.tr("Settings", "quickReplies.pathFormat.footer", fallback: "Applies to Path, First Hop, and Last Hop.")
+        /// Section header for global path formatting options
+        public static let header = L10n.tr("Settings", "quickReplies.pathFormat.header", fallback: "Path Format")
+        /// Toggle label for uppercase hop hex bytes
+        public static let uppercaseHex = L10n.tr("Settings", "quickReplies.pathFormat.uppercaseHex", fallback: "Uppercase Hex")
+        public enum Separator {
+          /// Arrow separator option
+          public static let arrow = L10n.tr("Settings", "quickReplies.pathFormat.separator.arrow", fallback: "A1 → 2B")
+          /// Comma separator option
+          public static let comma = L10n.tr("Settings", "quickReplies.pathFormat.separator.comma", fallback: "A1,2B")
+          /// Picker label for path hop separator
+          public static let label = L10n.tr("Settings", "quickReplies.pathFormat.separator.label", fallback: "Separator")
+          /// Space separator option
+          public static let space = L10n.tr("Settings", "quickReplies.pathFormat.separator.space", fallback: "A1 2B")
+        }
+        public enum ZeroHop {
+          /// 0-hop label option: direct
+          public static let direct = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.direct", fallback: "direct")
+          /// Picker label for 0-hop arrival formatting
+          public static let label = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.label", fallback: "0-Hop Label")
+          /// 0-hop label option: 0-hop
+          public static let zeroHop = L10n.tr("Settings", "quickReplies.pathFormat.zeroHop.zeroHop", fallback: "0-hop")
+        }
+      }
+      public enum QuickMessages {
+        /// Action button inside Quick Messages section to add a new quick message
+        public static let addButton = L10n.tr("Settings", "quickReplies.quickMessages.addButton", fallback: "Add Quick Message")
+        /// Section footer for standalone messages
+        public static let footer = L10n.tr("Settings", "quickReplies.quickMessages.footer", fallback: "Available from the plus menu in any channel or DM.")
+        /// Section header for standalone plain-text messages
+        public static let header = L10n.tr("Settings", "quickReplies.quickMessages.header", fallback: "Quick Messages")
+      }
+      public enum RestoreDefaults {
+        /// Button to reset Quick Replies to starter defaults
+        public static let button = L10n.tr("Settings", "quickReplies.restoreDefaults.button", fallback: "Restore Defaults")
+        /// Confirmation button to restore default Quick Replies
+        public static let confirm = L10n.tr("Settings", "quickReplies.restoreDefaults.confirm", fallback: "Restore")
+        /// Confirmation message before restoring default Quick Replies
+        public static let message = L10n.tr("Settings", "quickReplies.restoreDefaults.message", fallback: "Your custom Quick Replies and path formatting will be replaced with the defaults.")
+        /// Confirmation title before restoring default Quick Replies
+        public static let title = L10n.tr("Settings", "quickReplies.restoreDefaults.title", fallback: "Restore Defaults?")
+      }
+      public enum Token {
+        /// Variable chip label for current altitude
+        public static let altitude = L10n.tr("Settings", "quickReplies.token.altitude", fallback: "Altitude")
+        /// Variable chip label for arrival count
+        public static let arrivals = L10n.tr("Settings", "quickReplies.token.arrivals", fallback: "Arrivals")
+        /// Variable chip label for connected radio battery percentage
+        public static let battery = L10n.tr("Settings", "quickReplies.token.battery", fallback: "Battery")
+        /// Variable chip label for latitude and longitude coordinates
+        public static let coords = L10n.tr("Settings", "quickReplies.token.coords", fallback: "Coordinates")
+        /// Variable chip label for current local date
+        public static let date = L10n.tr("Settings", "quickReplies.token.date", fallback: "Date")
+        /// Variable chip label for first repeater hop
+        public static let firstHop = L10n.tr("Settings", "quickReplies.token.firstHop", fallback: "First Hop")
+        /// Variable chip label for first repeater name
+        public static let firstHopName = L10n.tr("Settings", "quickReplies.token.firstHopName", fallback: "First Hop Name")
+        /// Variable chip label for Maidenhead grid square
+        public static let grid = L10n.tr("Settings", "quickReplies.token.grid", fallback: "Grid")
+        /// Variable chip label for hop count
+        public static let hops = L10n.tr("Settings", "quickReplies.token.hops", fallback: "Hops")
+        /// Variable chip label for last repeater hop
+        public static let lastHop = L10n.tr("Settings", "quickReplies.token.lastHop", fallback: "Last Hop")
+        /// Variable chip label for last repeater name
+        public static let lastHopName = L10n.tr("Settings", "quickReplies.token.lastHopName", fallback: "Last Hop Name")
+        /// Variable chip label for received message time
+        public static let msgTime = L10n.tr("Settings", "quickReplies.token.msgTime", fallback: "Message Time")
+        /// Variable chip label for packet path
+        public static let path = L10n.tr("Settings", "quickReplies.token.path", fallback: "Path")
+        /// Variable chip label for active region scope
+        public static let region = L10n.tr("Settings", "quickReplies.token.region", fallback: "Region")
+        /// Variable chip label for signal strength in dBm
+        public static let rssi = L10n.tr("Settings", "quickReplies.token.rssi", fallback: "RSSI")
+        /// Variable chip label for message sender
+        public static let sender = L10n.tr("Settings", "quickReplies.token.sender", fallback: "Sender")
+        /// Variable chip label for signal-to-noise ratio
+        public static let snr = L10n.tr("Settings", "quickReplies.token.snr", fallback: "SNR")
+        /// Variable chip label for current local time
+        public static let time = L10n.tr("Settings", "quickReplies.token.time", fallback: "Time")
+        /// Variable chip label for current UTC time
+        public static let utc = L10n.tr("Settings", "quickReplies.token.utc", fallback: "UTC")
+        /// Variable chip label for connected radio battery voltage
+        public static let voltage = L10n.tr("Settings", "quickReplies.token.voltage", fallback: "Voltage")
       }
     }
     public enum Radio {
@@ -7056,28 +7544,142 @@ public enum L10n {
       }
     }
     public enum Telemetry {
-      /// Toggle label for allowing telemetry requests
-      public static let allowRequests = L10n.tr("Settings", "telemetry.allowRequests", fallback: "Allow Telemetry Requests")
-      /// Description for telemetry requests toggle
-      public static let allowRequestsDescription = L10n.tr("Settings", "telemetry.allowRequestsDescription", fallback: "Required for other users to manually trace a path to you. Shares battery level.")
-      /// Footer explaining telemetry
-      public static let footer = L10n.tr("Settings", "telemetry.footer", fallback: "When enabled, other nodes can request your device's telemetry data.")
       /// Section header for telemetry settings
       public static let header = L10n.tr("Settings", "telemetry.header", fallback: "Telemetry")
-      /// Toggle label for including environment sensors
-      public static let includeEnvironment = L10n.tr("Settings", "telemetry.includeEnvironment", fallback: "Include Environment Sensors")
-      /// Description for include environment toggle
-      public static let includeEnvironmentDescription = L10n.tr("Settings", "telemetry.includeEnvironmentDescription", fallback: "Share temperature, humidity, etc.")
-      /// Toggle label for including location in telemetry
-      public static let includeLocation = L10n.tr("Settings", "telemetry.includeLocation", fallback: "Include Location")
-      /// Description for include location toggle
-      public static let includeLocationDescription = L10n.tr("Settings", "telemetry.includeLocationDescription", fallback: "Share GPS coordinates in telemetry")
-      /// Link to manage trusted contacts
-      public static let manageTrusted = L10n.tr("Settings", "telemetry.manageTrusted", fallback: "Manage Trusted Contacts")
-      /// Toggle label for trusted contacts only
-      public static let trustedOnly = L10n.tr("Settings", "telemetry.trustedOnly", fallback: "Only Share with Trusted Contacts")
-      /// Description for trusted contacts toggle
-      public static let trustedOnlyDescription = L10n.tr("Settings", "telemetry.trustedOnlyDescription", fallback: "Limit telemetry to selected contacts")
+      /// Row label on Advanced settings opening telemetry sharing settings
+      public static let `open` = L10n.tr("Settings", "telemetry.open", fallback: "Sharing Permissions")
+      /// Menu picker row label for selecting who can request a telemetry category
+      public static let whoCanRequest = L10n.tr("Settings", "telemetry.whoCanRequest", fallback: "Who Can Request")
+      public enum Audience {
+        /// Audience picker option: Contacts
+        public static let contacts = L10n.tr("Settings", "telemetry.audience.contacts", fallback: "Contacts")
+        /// Audience picker option: Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.audience.everyone", fallback: "Everyone")
+        /// Audience picker option: Off
+        public static let off = L10n.tr("Settings", "telemetry.audience.off", fallback: "Off")
+      }
+      public enum Category {
+        /// Telemetry category noun: Battery
+        public static let battery = L10n.tr("Settings", "telemetry.category.battery", fallback: "Battery")
+        /// Telemetry category noun: Location
+        public static let location = L10n.tr("Settings", "telemetry.category.location", fallback: "Location")
+        /// Telemetry category noun: Sensors
+        public static let sensors = L10n.tr("Settings", "telemetry.category.sensors", fallback: "Sensors")
+      }
+      public enum Contacts {
+        /// Toggle label for showing only favorite contacts
+        public static let favoritesOnly = L10n.tr("Settings", "telemetry.contacts.favoritesOnly", fallback: "Favorites Only")
+        /// Footer under the telemetry contacts section
+        public static let footer = L10n.tr("Settings", "telemetry.contacts.footer", fallback: "Choose which contacts can request any category set to Contacts. Repeaters, rooms, and sensor nodes are managed separately.")
+        /// Section header for the telemetry contact list
+        public static let header = L10n.tr("Settings", "telemetry.contacts.header", fallback: "Contacts")
+        /// Empty state title when there are no chat contacts
+        public static let noContacts = L10n.tr("Settings", "telemetry.contacts.noContacts", fallback: "No Contacts")
+        /// Empty state description when there are no chat contacts
+        public static let noContactsDescription = L10n.tr("Settings", "telemetry.contacts.noContactsDescription", fallback: "Add contacts to choose who can request telemetry.")
+        /// Empty state title when Favorites Only has no matching contacts
+        public static let noFavorites = L10n.tr("Settings", "telemetry.contacts.noFavorites", fallback: "No Favorites")
+        /// Empty state description when Favorites Only has no matching contacts
+        public static let noFavoritesDescription = L10n.tr("Settings", "telemetry.contacts.noFavoritesDescription", fallback: "Mark contacts as favorites to see them here.")
+        /// Empty state title when search has no matching contacts
+        public static let noResults = L10n.tr("Settings", "telemetry.contacts.noResults", fallback: "No Results")
+        /// Empty state description when search has no matching contacts
+        public static func noResultsDescription(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.contacts.noResultsDescription", String(describing: p1), fallback: "No contacts match \"%@\".")
+        }
+        /// Search prompt for the telemetry contact list
+        public static let searchPrompt = L10n.tr("Settings", "telemetry.contacts.searchPrompt", fallback: "Search Contacts")
+      }
+      public enum Location {
+        /// Confirmation dialog message before sharing location with everyone
+        public static let confirmMessage = L10n.tr("Settings", "telemetry.location.confirmMessage", fallback: "Anyone who requests telemetry will get your location.")
+        /// Confirmation dialog message before sharing location with everyone while Battery is Contacts
+        public static let confirmMessageContacts = L10n.tr("Settings", "telemetry.location.confirmMessageContacts", fallback: "Allowed contacts will receive your location now. If you later set Battery to Everyone, anyone on the mesh will receive it.")
+        /// Confirmation button to share location with everyone
+        public static let confirmShare = L10n.tr("Settings", "telemetry.location.confirmShare", fallback: "Share Location")
+        /// Confirmation dialog title before sharing location with everyone
+        public static let confirmTitle = L10n.tr("Settings", "telemetry.location.confirmTitle", fallback: "Share Location with Everyone?")
+        /// Footer when Location is set to Contacts and Requests is Everyone
+        public static let contacts = L10n.tr("Settings", "telemetry.location.contacts", fallback: "Selected contacts receive your location. Everyone else can still request telemetry without it.")
+        /// Footer when Location is set to Contacts and Requests is Contacts
+        public static let contactsLimited = L10n.tr("Settings", "telemetry.location.contactsLimited", fallback: "Only contacts you allow below receive your location.")
+        /// Footer when Location is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.location.everyone", fallback: "Anyone who requests telemetry also gets your location.")
+        /// Footer when Location is set to Everyone and Battery is Contacts
+        public static let everyoneLimited = L10n.tr("Settings", "telemetry.location.everyoneLimited", fallback: "Your location is included for every contact allowed to request telemetry.")
+        /// Section header and Sharing row label for location
+        public static let header = L10n.tr("Settings", "telemetry.location.header", fallback: "Location")
+        /// Footer when Location is set to Off
+        public static let off = L10n.tr("Settings", "telemetry.location.off", fallback: "Share Location Publicly isn't affected.")
+      }
+      public enum Requests {
+        /// Footer when Requests is set to Contacts
+        public static let contacts = L10n.tr("Settings", "telemetry.requests.contacts", fallback: "Only selected contacts can request your battery level or trace a path to you.")
+        /// Footer when Requests is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.requests.everyone", fallback: "Anyone can request your battery level or trace a path to you.")
+        /// Row label for battery requests
+        public static let header = L10n.tr("Settings", "telemetry.requests.header", fallback: "Battery")
+        /// Footer when Requests is set to Off
+        public static let off = L10n.tr("Settings", "telemetry.requests.off", fallback: "No one can request your battery level or trace a path to you.")
+      }
+      public enum Sensors {
+        /// Footer when Sensors is set to Contacts and Requests is Everyone
+        public static let contacts = L10n.tr("Settings", "telemetry.sensors.contacts", fallback: "Selected contacts receive temperature, humidity, and other sensor readings.")
+        /// Footer when Sensors is set to Contacts and Requests is Contacts
+        public static let contactsLimited = L10n.tr("Settings", "telemetry.sensors.contactsLimited", fallback: "Only contacts you allow below receive temperature, humidity, and other sensor readings.")
+        /// Footer when Sensors is set to Everyone
+        public static let everyone = L10n.tr("Settings", "telemetry.sensors.everyone", fallback: "Anyone who requests telemetry also gets sensor readings.")
+        /// Footer when Sensors is set to Everyone and Battery is Contacts
+        public static let everyoneLimited = L10n.tr("Settings", "telemetry.sensors.everyoneLimited", fallback: "Sensor readings are included for every contact allowed to request telemetry.")
+        /// Section header and Sharing row label for sensors
+        public static let header = L10n.tr("Settings", "telemetry.sensors.header", fallback: "Sensors")
+      }
+      public enum Settings {
+        /// Footer when Requests is Off in the Who Can Request section
+        public static let requestsRequired = L10n.tr("Settings", "telemetry.settings.requestsRequired", fallback: "Allow Battery sharing to include location or sensor readings.")
+      }
+      public enum Sharing {
+        /// Contact sharing status when base is Contacts, category is Everyone, and contact has Requests
+        public static let included = L10n.tr("Settings", "telemetry.sharing.included", fallback: "Included")
+        /// Sharing screen footer when one or more items are controlled globally
+        public static let managedInSettings = L10n.tr("Settings", "telemetry.sharing.managedInSettings", fallback: "Change who can request each category in Sharing Permissions.")
+        /// Sharing screen footer when contact lacks base request permission
+        public static let needsRequests = L10n.tr("Settings", "telemetry.sharing.needsRequests", fallback: "Allow Battery to share telemetry with this contact.")
+        /// Sharing screen footer when contact lacks base request permission and dependent categories use Contacts
+        public static func needsRequestsWithDependent(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.sharing.needsRequestsWithDependent", String(describing: p1), fallback: "Allow Battery to share telemetry with this contact. Allowing %@ also allows Battery.")
+        }
+        /// Contact sharing status when base requests are required and not granted
+        public static let noAccess = L10n.tr("Settings", "telemetry.sharing.noAccess", fallback: "Not Shared")
+        /// Contact sharing status when telemetry requests are off
+        public static let repliesOff = L10n.tr("Settings", "telemetry.sharing.repliesOff", fallback: "Off")
+        /// Sharing screen footer when telemetry requests are off
+        public static let repliesOffFooter = L10n.tr("Settings", "telemetry.sharing.repliesOffFooter", fallback: "Telemetry sharing is turned off in Sharing Permissions.")
+        /// Sharing screen footer when disabling Requests also removes dependent categories
+        public static func requestsStopsSharing(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.sharing.requestsStopsSharing", String(describing: p1), fallback: "Turning off Battery sharing also stops sharing %@ with this contact.")
+        }
+        /// Contact sharing status when Battery is Contacts, category is Everyone, and contact lacks Battery
+        public static let requiresBattery = L10n.tr("Settings", "telemetry.sharing.requiresBattery", fallback: "Requires Battery")
+        /// Navigation title for the per-contact telemetry sharing screen
+        public static let title = L10n.tr("Settings", "telemetry.sharing.title", fallback: "Telemetry Sharing")
+        /// Contact sharing status when no matching radio is connected
+        public static let unavailable = L10n.tr("Settings", "telemetry.sharing.unavailable", fallback: "Unavailable")
+        /// Sharing screen footer when no matching radio is connected
+        public static let unavailableFooter = L10n.tr("Settings", "telemetry.sharing.unavailableFooter", fallback: "Connect this contact's radio to change telemetry sharing.")
+      }
+      public enum Summary {
+        /// Summary segment when telemetry items are open to everyone
+        public static func forEveryone(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.summary.forEveryone", String(describing: p1), fallback: "Everyone: %@")
+        }
+        /// Summary segment when telemetry items are limited to selected contacts
+        public static func forSelectedContacts(_ p1: Any) -> String {
+          return L10n.tr("Settings", "telemetry.summary.forSelectedContacts", String(describing: p1), fallback: "Contacts: %@")
+        }
+        /// Summary on Advanced settings when telemetry requests are off
+        public static let off = L10n.tr("Settings", "telemetry.summary.off", fallback: "Off")
+      }
     }
     public enum TextRules {
       /// No Filter Rules
@@ -7198,26 +7800,6 @@ public enum L10n {
         /// Public
         public static let publicChannel = L10n.tr("Settings", "textRules.types.publicChannel", fallback: "Public")
       }
-    }
-    public enum TrustedContacts {
-      /// Apply button label
-      public static let apply = L10n.tr("Settings", "trustedContacts.apply", fallback: "Apply")
-      /// Toggle label for showing only favorite contacts
-      public static let favoritesOnly = L10n.tr("Settings", "trustedContacts.favoritesOnly", fallback: "Favorites Only")
-      /// Title for empty state when no contacts exist
-      public static let noContacts = L10n.tr("Settings", "trustedContacts.noContacts", fallback: "No Contacts")
-      /// Description for empty state
-      public static let noContactsDescription = L10n.tr("Settings", "trustedContacts.noContactsDescription", fallback: "Add contacts to select trusted ones")
-      /// Title for empty state when search returns no results
-      public static let noResults = L10n.tr("Settings", "trustedContacts.noResults", fallback: "No Results")
-      /// Description for empty state when search returns no results
-      public static func noResultsDescription(_ p1: Any) -> String {
-        return L10n.tr("Settings", "trustedContacts.noResultsDescription", String(describing: p1), fallback: "No contacts match \"%@\"")
-      }
-      /// Search prompt for trusted contacts list
-      public static let searchPrompt = L10n.tr("Settings", "trustedContacts.searchPrompt", fallback: "Search Contacts")
-      /// Navigation title for trusted contacts picker
-      public static let title = L10n.tr("Settings", "trustedContacts.title", fallback: "Trusted Contacts")
     }
     public enum Wifi {
       /// Label for IP address
@@ -7719,6 +8301,8 @@ public enum L10n {
         public static let elevationAttribution = L10n.tr("Tools", "tools.lineOfSight.elevationAttribution", fallback: "Elevation data: Copernicus DEM GLO-90 via Open-Meteo")
         /// Location: LineOfSightView.swift - Elevation unavailable warning
         public static let elevationUnavailable = L10n.tr("Tools", "tools.lineOfSight.elevationUnavailable", fallback: "Elevation data unavailable. Using sea level (0m) as approximation.")
+        /// Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name
+        public static let findRepeater = L10n.tr("Tools", "tools.lineOfSight.findRepeater", fallback: "Find repeater")
         /// Location: ResultsCardView.swift - Free space loss label
         public static let freeSpaceLoss = L10n.tr("Tools", "tools.lineOfSight.freeSpaceLoss", fallback: "Free space loss")
         /// Location: LineOfSightView.swift - Frequency label
@@ -7737,6 +8321,8 @@ public enum L10n {
         public static let mhz = L10n.tr("Tools", "tools.lineOfSight.mhz", fallback: "MHz")
         /// Location: TerrainProfileCanvas.swift - Empty state title
         public static let noData = L10n.tr("Tools", "tools.lineOfSight.noData", fallback: "No Data")
+        /// Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location
+        public static let noRepeatersWithLocation = L10n.tr("Tools", "tools.lineOfSight.noRepeatersWithLocation", fallback: "No repeaters with a location")
         /// Location: LineOfSightView.swift - Not selected placeholder
         public static let notSelected = L10n.tr("Tools", "tools.lineOfSight.notSelected", fallback: "Not selected")
         /// Location: ResultsCardView.swift - Obstructions found label
@@ -7763,6 +8349,8 @@ public enum L10n {
         public static let repeater = L10n.tr("Tools", "tools.lineOfSight.repeater", fallback: "Repeater")
         /// Location: LineOfSightView.swift - Repeater location map item name
         public static let repeaterLocation = L10n.tr("Tools", "tools.lineOfSight.repeaterLocation", fallback: "Repeater Location")
+        /// Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker
+        public static let repeaterNamePrompt = L10n.tr("Tools", "tools.lineOfSight.repeaterNamePrompt", fallback: "Repeater name")
         /// Location: ResultsCardView.swift - Section title
         public static let results = L10n.tr("Tools", "tools.lineOfSight.results", fallback: "Results")
         /// Location: LineOfSightView.swift - Retry button
@@ -7787,6 +8375,44 @@ public enum L10n {
         public static let totalHeight = L10n.tr("Tools", "tools.lineOfSight.totalHeight", fallback: "Total height")
         /// Location: ResultsCardView.swift - Worst clearance short label
         public static let worstClearanceShort = L10n.tr("Tools", "tools.lineOfSight.worstClearanceShort", fallback: "Worst clearance")
+        public enum Coverage {
+          /// Location: CoverageSectionView.swift - Caveat under the coverage map
+          public static let bareEarthNote = L10n.tr("Tools", "tools.lineOfSight.coverage.bareEarthNote", fallback: "Bare-earth terrain: buildings and trees are not included.")
+          /// Location: CoverageSectionView.swift - Progress while the coverage is computed
+          public static let computing = L10n.tr("Tools", "tools.lineOfSight.coverage.computing", fallback: "Calculating coverage…")
+          /// Location: CoverageSectionView.swift - Error when terrain could not be loaded
+          public static let failed = L10n.tr("Tools", "tools.lineOfSight.coverage.failed", fallback: "Couldn't load terrain. Check your connection and try again.")
+          /// Location: CoverageSectionView.swift - Button that removes the coverage map
+          public static let hide = L10n.tr("Tools", "tools.lineOfSight.coverage.hide", fallback: "Hide")
+          /// Location: CoverageSectionView.swift - Legend: clear line of sight
+          public static let legendClear = L10n.tr("Tools", "tools.lineOfSight.coverage.legendClear", fallback: "Clear line of sight")
+          /// Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked
+          public static let legendPartial = L10n.tr("Tools", "tools.lineOfSight.coverage.legendPartial", fallback: "Line of sight, Fresnel zone partly blocked")
+          /// Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total)
+          public static func loading(_ p1: Int, _ p2: Int) -> String {
+            return L10n.tr("Tools", "tools.lineOfSight.coverage.loading", p1, p2, fallback: "Loading terrain %d of %d")
+          }
+          /// Location: CoverageSectionView.swift - Progress before tile count is known
+          public static let loadingStart = L10n.tr("Tools", "tools.lineOfSight.coverage.loadingStart", fallback: "Loading terrain…")
+          /// Location: CoverageSectionView.swift - Shown when no known repeater can see point A
+          public static let noRepeatersInView = L10n.tr("Tools", "tools.lineOfSight.coverage.noRepeatersInView", fallback: "No known repeaters in view")
+          /// Location: CoverageSectionView.swift - Coverage radius picker label
+          public static let radius = L10n.tr("Tools", "tools.lineOfSight.coverage.radius", fallback: "Radius")
+          /// Location: CoverageSectionView.swift - Receiver antenna height label
+          public static let receiverHeight = L10n.tr("Tools", "tools.lineOfSight.coverage.receiverHeight", fallback: "Receiver height")
+          /// Location: CoverageSectionView.swift - Header for repeaters that can see point A
+          public static let repeatersInView = L10n.tr("Tools", "tools.lineOfSight.coverage.repeatersInView", fallback: "Repeaters in view of A")
+          /// Location: CoverageSectionView.swift - Accessibility hint on a repeater row
+          public static let setAsPointB = L10n.tr("Tools", "tools.lineOfSight.coverage.setAsPointB", fallback: "Sets this repeater as point B")
+          /// Location: CoverageSectionView.swift - Button that computes the coverage map
+          public static let show = L10n.tr("Tools", "tools.lineOfSight.coverage.show", fallback: "Show coverage")
+          /// Location: CoverageSectionView.swift - Coverage section header
+          public static let title = L10n.tr("Tools", "tools.lineOfSight.coverage.title", fallback: "Coverage from A")
+          /// Location: CoverageSectionView.swift - Summary, %@ is a percentage
+          public static func visibleShare(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.lineOfSight.coverage.visibleShare", String(describing: p1), fallback: "%@ of the area has line of sight to A")
+          }
+        }
         public enum Legend {
           /// Location: TerrainProfileCanvas.swift - Legend: clear
           public static let clear = L10n.tr("Tools", "tools.lineOfSight.legend.clear", fallback: "Clear")
@@ -7816,6 +8442,158 @@ public enum L10n {
           public static let marginal = L10n.tr("Tools", "tools.lineOfSight.status.marginal", fallback: "Marginal")
           /// Location: ClearanceStatusView.swift, ResultsCardView.swift - Clearance status: partial obstruction
           public static let partialObstruction = L10n.tr("Tools", "tools.lineOfSight.status.partialObstruction", fallback: "Partial obstruction")
+        }
+      }
+      public enum LiveMap {
+        /// Location: LiveMapView.swift - Back button shown while the sheet is up
+        public static let back = L10n.tr("Tools", "tools.liveMap.back", fallback: "Back")
+        /// Location: LiveMapPacketDetailView.swift - Closes the packet detail and returns to the feed
+        public static let close = L10n.tr("Tools", "tools.liveMap.close", fallback: "Close")
+        /// Location: LiveMapSummary.swift - Panel title while showing live packets
+        public static let live = L10n.tr("Tools", "tools.liveMap.live", fallback: "Live")
+        /// Location: LiveMapTimeline.swift - Label under the timeline ruler's playhead
+        public static let now = L10n.tr("Tools", "tools.liveMap.now", fallback: "Now")
+        /// Location: LiveMapSummary.swift - Pause the live map
+        public static let pause = L10n.tr("Tools", "tools.liveMap.pause", fallback: "Pause")
+        /// Location: LiveMapSummary.swift - Play the replay
+        public static let play = L10n.tr("Tools", "tools.liveMap.play", fallback: "Play")
+        /// Location: LiveMapSummary.swift - Panel title while replaying stored packets
+        public static let replayTitle = L10n.tr("Tools", "tools.liveMap.replayTitle", fallback: "Replay")
+        /// Location: LiveMapSummary.swift - Resume the live map
+        public static let resume = L10n.tr("Tools", "tools.liveMap.resume", fallback: "Resume")
+        /// Location: LiveMapSummary.swift - Expands the sheet to the full packet feed
+        public static let seeAll = L10n.tr("Tools", "tools.liveMap.seeAll", fallback: "See All")
+        /// Location: LiveMapView.swift - Tool title and navigation title
+        public static let title = L10n.tr("Tools", "tools.liveMap.title", fallback: "Live Map")
+        public enum Accessibility {
+          /// Location: LiveMapMapCanvas.swift - Accessibility label for the packet type filter button
+          public static let filter = L10n.tr("Tools", "tools.liveMap.accessibility.filter", fallback: "Filter packet types")
+          /// Location: LiveMapTimeline.swift - Accessibility action on the timeline ruler that opens Replay
+          public static let openReplay = L10n.tr("Tools", "tools.liveMap.accessibility.openReplay", fallback: "Open Replay")
+          /// Location: LiveMapMapCanvas.swift - Accessibility label for the replayed time shown on the map; %@ is the time
+          public static func replayTime(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.accessibility.replayTime", String(describing: p1), fallback: "Replaying %@")
+          }
+          /// Location: LiveMapTimeline.swift - Accessibility label for the timeline ruler
+          public static let scrubber = L10n.tr("Tools", "tools.liveMap.accessibility.scrubber", fallback: "Replay position")
+          /// Location: LiveMapMapCanvas.swift - Toolbox button that zooms the map to fit every node in the current traffic
+          public static let showAllNodes = L10n.tr("Tools", "tools.liveMap.accessibility.showAllNodes", fallback: "Show all nodes")
+          /// Location: LiveMapView.swift - Accessibility label for the sound toolbar button
+          public static let sound = L10n.tr("Tools", "tools.liveMap.accessibility.sound", fallback: "Sound")
+          /// Location: LiveMapView.swift - Sound toolbar button state
+          public static let soundOff = L10n.tr("Tools", "tools.liveMap.accessibility.soundOff", fallback: "Off")
+          /// Location: LiveMapView.swift - Sound toolbar button state
+          public static let soundOn = L10n.tr("Tools", "tools.liveMap.accessibility.soundOn", fallback: "On")
+          /// Location: LiveMapSummary.swift - Accessibility label for the replay speed menu
+          public static let speed = L10n.tr("Tools", "tools.liveMap.accessibility.speed", fallback: "Replay speed")
+        }
+        public enum Confidence {
+          /// Location: LiveMapPacketText.swift - Path note for an ambiguous hop; %lld is how many located repeaters share its prefix
+          public static func fallback(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.confidence.fallback", p1, fallback: "Location uncertain · %lld repeaters match · nearest shown")
+          }
+          /// Location: LiveMapPacketText.swift - Path note for a hop too far from its neighbors to be right
+          public static let implausible = L10n.tr("Tools", "tools.liveMap.confidence.implausible", fallback: "Location uncertain · too far from neighbors")
+          /// Location: LiveMapPacketText.swift - Path note for a trace target the packet has not reached
+          public static let notReached = L10n.tr("Tools", "tools.liveMap.confidence.notReached", fallback: "Not reached yet")
+          /// Location: LiveMapPacketText.swift - Path note for a hop matched to one repeater
+          public static let repeater = L10n.tr("Tools", "tools.liveMap.confidence.repeater", fallback: "Repeater")
+          /// Location: LiveMapPacketText.swift - Path note for a hop with no located repeater
+          public static let unresolved = L10n.tr("Tools", "tools.liveMap.confidence.unresolved", fallback: "Location unknown")
+        }
+        public enum Detail {
+          /// Location: LiveMapPacketDetailView.swift - Detail label for how many times the packet arrived
+          public static let arrivals = L10n.tr("Tools", "tools.liveMap.detail.arrivals", fallback: "Arrivals")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for hop count and route type
+          public static let hops = L10n.tr("Tools", "tools.liveMap.detail.hops", fallback: "Hops")
+          /// Location: LiveMapPacketDetailView.swift - Shown when a packet's route is not known
+          public static let noPath = L10n.tr("Tools", "tools.liveMap.detail.noPath", fallback: "Route not known")
+          /// Location: LiveMapPacketDetailView.swift - Path list heading
+          public static let path = L10n.tr("Tools", "tools.liveMap.detail.path", fallback: "Path")
+          /// Location: LiveMapPacketDetailView.swift - Path list heading when a packet took several routes; %lld is the route number
+          public static func pathNumbered(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.detail.pathNumbered", p1, fallback: "Path %lld")
+          }
+          /// Location: LiveMapPacketDetailView.swift - Detail label for the receive time
+          public static let received = L10n.tr("Tools", "tools.liveMap.detail.received", fallback: "Received")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for received signal strength
+          public static let rssi = L10n.tr("Tools", "tools.liveMap.detail.rssi", fallback: "RSSI")
+          /// Location: LiveMapPacketDetailView.swift - RSSI value; %lld is dBm
+          public static func rssiValue(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.detail.rssiValue", p1, fallback: "%lld dBm")
+          }
+          /// Location: LiveMapPacketDetailView.swift - Role note for the packet's sender in the path list
+          public static let sender = L10n.tr("Tools", "tools.liveMap.detail.sender", fallback: "Sender")
+          /// Location: LiveMapPacketDetailView.swift - Role note for a sender whose identity is not verified
+          public static let senderUncertain = L10n.tr("Tools", "tools.liveMap.detail.senderUncertain", fallback: "Sender · not verified")
+          /// Location: LiveMapPacketDetailView.swift - Detail label for signal-to-noise ratio
+          public static let snr = L10n.tr("Tools", "tools.liveMap.detail.snr", fallback: "SNR")
+        }
+        public enum Feed {
+          /// Location: LiveMapPacketText.swift - Feed detail line for a direct packet; %@ is the next hop
+          public static func next(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.next", String(describing: p1), fallback: "next %@")
+          }
+          /// Location: LiveMapFeedRow.swift - Repeat count badge; %lld is how many times the packet was heard
+          public static func repeats(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.repeats", p1, fallback: "×%lld")
+          }
+          /// Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard
+          public static func via(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.feed.via", String(describing: p1), fallback: "via %@")
+          }
+        }
+        public enum PacketType {
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet
+          public static let ack = L10n.tr("Tools", "tools.liveMap.packetType.ack", fallback: "ACK")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an advert packet
+          public static let advert = L10n.tr("Tools", "tools.liveMap.packetType.advert", fallback: "Advert")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request
+          public static let anonRequest = L10n.tr("Tools", "tools.liveMap.packetType.anonRequest", fallback: "Anonymous Request")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet
+          public static let control = L10n.tr("Tools", "tools.liveMap.packetType.control", fallback: "Control")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route
+          public static let directMessage = L10n.tr("Tools", "tools.liveMap.packetType.directMessage", fallback: "Direct Message")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet
+          public static let groupData = L10n.tr("Tools", "tools.liveMap.packetType.groupData", fallback: "Channel Data")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet
+          public static let groupText = L10n.tr("Tools", "tools.liveMap.packetType.groupText", fallback: "Channel Message")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet
+          public static let multipart = L10n.tr("Tools", "tools.liveMap.packetType.multipart", fallback: "Multipart")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet
+          public static let path = L10n.tr("Tools", "tools.liveMap.packetType.path", fallback: "Path")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet
+          public static let rawCustom = L10n.tr("Tools", "tools.liveMap.packetType.rawCustom", fallback: "Custom")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet
+          public static let request = L10n.tr("Tools", "tools.liveMap.packetType.request", fallback: "Request")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet
+          public static let response = L10n.tr("Tools", "tools.liveMap.packetType.response", fallback: "Response")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a trace packet
+          public static let trace = L10n.tr("Tools", "tools.liveMap.packetType.trace", fallback: "Trace")
+          /// Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined
+          public static let unknown = L10n.tr("Tools", "tools.liveMap.packetType.unknown", fallback: "Unknown")
+        }
+        public enum Replay {
+          /// Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration
+          public static func gap(_ p1: Any) -> String {
+            return L10n.tr("Tools", "tools.liveMap.replay.gap", String(describing: p1), fallback: "%@ idle")
+          }
+          /// Location: LiveMapSummary.swift - Replay speed menu; %lld is the multiplier
+          public static func speed(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.replay.speed", p1, fallback: "%lld×")
+          }
+        }
+        public enum Status {
+          /// Location: LiveMapSummary.swift - Status line; %lld is the number of packets heard in the last 5 minutes
+          public static func listening(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.status.listening", p1, fallback: "Listening · %lld packets in 5 min")
+          }
+          /// Location: LiveMapSummary.swift - Status line with no radio connected
+          public static let notConnected = L10n.tr("Tools", "tools.liveMap.status.notConnected", fallback: "Not connected")
+          /// Location: LiveMapSummary.swift - Status line while paused; %lld is the number of packets held
+          public static func paused(_ p1: Int) -> String {
+            return L10n.tr("Tools", "tools.liveMap.status.paused", p1, fallback: "Paused · %lld held")
+          }
         }
       }
       public enum NodeDiscovery {
@@ -7940,11 +8718,15 @@ public enum L10n {
         /// Location: RxLogView.swift - Bytes suffix for size display
         public static let bytes = L10n.tr("Tools", "tools.rxLog.bytes", fallback: "bytes")
         /// Location: RxLogView.swift - Channel hash label
-        public static let channelHashLabel = L10n.tr("Tools", "tools.rxLog.channelHashLabel", fallback: "Channel Hash:")
-        /// Location: RxLogView.swift - Channel name label
-        public static let channelNameLabel = L10n.tr("Tools", "tools.rxLog.channelNameLabel", fallback: "Channel Name:")
+        public static let channelHashLabel = L10n.tr("Tools", "tools.rxLog.channelHashLabel", fallback: "Channel Hash")
+        /// Location: RxLogStatusBar.swift - Button that resets all filters
+        public static let clearFilters = L10n.tr("Tools", "tools.rxLog.clearFilters", fallback: "Clear Filters")
         /// Location: RxLogView.swift - Copy button
         public static let copy = L10n.tr("Tools", "tools.rxLog.copy", fallback: "Copy")
+        /// Location: RxLogRowView.swift - Context menu action to copy the packet hash
+        public static let copyHash = L10n.tr("Tools", "tools.rxLog.copyHash", fallback: "Copy Hash")
+        /// Location: RxLogRowView.swift - Context menu action to copy the raw payload hex
+        public static let copyRawPayload = L10n.tr("Tools", "tools.rxLog.copyRawPayload", fallback: "Copy Raw Payload")
         /// Location: RxLogView.swift - Filter menu section header
         public static let decryptStatus = L10n.tr("Tools", "tools.rxLog.decryptStatus", fallback: "Decrypt Status")
         /// Location: RxLogView.swift - Delete confirmation button
@@ -7957,12 +8739,16 @@ public enum L10n {
         public static let direct = L10n.tr("Tools", "tools.rxLog.direct", fallback: "Direct")
         /// Location: RxLogView.swift - Filter button label
         public static let filter = L10n.tr("Tools", "tools.rxLog.filter", fallback: "Filter")
-        /// Location: RxLogView.swift - From label
-        public static let fromLabel = L10n.tr("Tools", "tools.rxLog.fromLabel", fallback: "From:")
+        /// Location: RxLogEntryDetailView.swift - Flood route label
+        public static let flood = L10n.tr("Tools", "tools.rxLog.flood", fallback: "Flood")
         /// Location: RxLogView.swift - Group duplicates toggle
         public static let groupDuplicates = L10n.tr("Tools", "tools.rxLog.groupDuplicates", fallback: "Group Duplicates")
         /// Location: RxLogView.swift - Hash label
-        public static let hashLabel = L10n.tr("Tools", "tools.rxLog.hashLabel", fallback: "Hash:")
+        public static let hashLabel = L10n.tr("Tools", "tools.rxLog.hashLabel", fallback: "Hash")
+        /// Location: RxLogRowView.swift - Context menu action to hide a packet type, %@ is the type name
+        public static func hideType(_ p1: Any) -> String {
+          return L10n.tr("Tools", "tools.rxLog.hideType", String(describing: p1), fallback: "Hide %@")
+        }
         /// Location: RxLogView.swift - Path detail for multiple hops
         public static let hopPlural = L10n.tr("Tools", "tools.rxLog.hopPlural", fallback: "hops")
         /// Location: RxLogView.swift - Path detail for single hop
@@ -7975,20 +8761,42 @@ public enum L10n {
         public static let live = L10n.tr("Tools", "tools.rxLog.live", fallback: "Live")
         /// Location: RxLogView.swift - Overflow menu button label
         public static let more = L10n.tr("Tools", "tools.rxLog.more", fallback: "More")
+        /// Location: RxLogStatusBar.swift - Count of packets held while paused, %lld is count
+        public static func newPackets(_ p1: Int) -> String {
+          return L10n.tr("Tools", "tools.rxLog.newPackets", p1, fallback: "%lld new")
+        }
+        /// Location: RxLogView.swift - Empty state title when filters hide every packet
+        public static let noMatchingPackets = L10n.tr("Tools", "tools.rxLog.noMatchingPackets", fallback: "No Matching Packets")
+        /// Location: RxLogView.swift - Empty state description when filters hide every packet
+        public static let noMatchingPacketsDescription = L10n.tr("Tools", "tools.rxLog.noMatchingPacketsDescription", fallback: "No packets match the current filters.")
         /// Location: RxLogView.swift - Disconnected state title
         public static let notConnected = L10n.tr("Tools", "tools.rxLog.notConnected", fallback: "Not Connected")
         /// Location: RxLogView.swift - Disconnected state description
         public static let notConnectedDescription = L10n.tr("Tools", "tools.rxLog.notConnectedDescription", fallback: "Connect to a mesh radio to view RF packets.")
         /// Location: RxLogView.swift - Offline status indicator
         public static let offline = L10n.tr("Tools", "tools.rxLog.offline", fallback: "Offline")
+        /// Location: RxLogEntryDetailView.swift - Packet detail title
+        public static let packetDetails = L10n.tr("Tools", "tools.rxLog.packetDetails", fallback: "Packet Details")
         /// Location: RxLogView.swift - Packet count in header, %lld is count
         public static func packetsCount(_ p1: Int) -> String {
           return L10n.tr("Tools", "tools.rxLog.packetsCount", p1, fallback: "%lld packets")
         }
-        /// Location: RxLogView.swift - Path label
-        public static let pathLabel = L10n.tr("Tools", "tools.rxLog.pathLabel", fallback: "Path:")
+        /// Location: RxLogEntryDetailView.swift - Packet detail section header
+        public static let packetSection = L10n.tr("Tools", "tools.rxLog.packetSection", fallback: "Packet")
+        /// Location: RxLogStatusBar.swift - Packet count when filters hide some packets, %1$lld is shown, %2$lld is total
+        public static func packetsFilteredCount(_ p1: Int, _ p2: Int) -> String {
+          return L10n.tr("Tools", "tools.rxLog.packetsFilteredCount", p1, p2, fallback: "%1$lld of %2$lld packets")
+        }
+        /// Location: RxLogView.swift - Filter menu section header for packet types
+        public static let packetType = L10n.tr("Tools", "tools.rxLog.packetType", fallback: "Packet Type")
+        /// Location: RxLogEntryDetailView.swift - Packet detail section header
+        public static let pathSection = L10n.tr("Tools", "tools.rxLog.pathSection", fallback: "Path")
         /// Location: RxLogRowView - Label for local device in path display
         public static let pathYou = L10n.tr("Tools", "tools.rxLog.pathYou", fallback: "You")
+        /// Location: RxLogStatusBar.swift - Paused status indicator
+        public static let paused = L10n.tr("Tools", "tools.rxLog.paused", fallback: "Paused")
+        /// Location: RxLogStatusBar.swift - Accessibility hint when live
+        public static let pauseHint = L10n.tr("Tools", "tools.rxLog.pauseHint", fallback: "Pauses live updates")
         /// Location: RxLogView.swift - Raw payload section title
         public static let rawPayload = L10n.tr("Tools", "tools.rxLog.rawPayload", fallback: "Raw Payload")
         /// Location: RxLogView.swift - Duplicate count accessibility label, %lld is count
@@ -7996,31 +8804,29 @@ public enum L10n {
           return L10n.tr("Tools", "tools.rxLog.receivedTimes", p1, fallback: "Received %lld times")
         }
         /// Location: RxLogView.swift - Region label
-        public static let regionLabel = L10n.tr("Tools", "tools.rxLog.regionLabel", fallback: "Region:")
+        public static let regionLabel = L10n.tr("Tools", "tools.rxLog.regionLabel", fallback: "Region")
         /// Location: RxLogView.swift - Unresolved region value
         public static let regionUnresolved = L10n.tr("Tools", "tools.rxLog.regionUnresolved", fallback: "Unknown")
         /// Location: RxLogView.swift - Unscoped region value
         public static let regionUnscoped = L10n.tr("Tools", "tools.rxLog.regionUnscoped", fallback: "Unscoped")
+        /// Location: RxLogStatusBar.swift - Accessibility hint when paused
+        public static let resumeHint = L10n.tr("Tools", "tools.rxLog.resumeHint", fallback: "Shows new packets and scrolls to the top")
+        /// Location: RxLogEntryDetailView.swift - Route label
+        public static let routeLabel = L10n.tr("Tools", "tools.rxLog.routeLabel", fallback: "Route Type")
         /// Location: RxLogView.swift - Filter menu section header
         public static let routeType = L10n.tr("Tools", "tools.rxLog.routeType", fallback: "Route Type")
-        /// Location: RxLogView.swift - RSSI label
-        public static let rssiLabel = L10n.tr("Tools", "tools.rxLog.rssiLabel", fallback: "RSSI:")
+        /// Location: RxLogView.swift - Search field prompt
+        public static let searchPrompt = L10n.tr("Tools", "tools.rxLog.searchPrompt", fallback: "Text, channel, node, or hash")
         /// Location: RxLogView.swift - Signal strength accessibility label, %@ is quality
         public static func signalStrength(_ p1: Any) -> String {
           return L10n.tr("Tools", "tools.rxLog.signalStrength", String(describing: p1), fallback: "Signal strength: %@")
         }
         /// Location: RxLogView.swift - Size label
-        public static let sizeLabel = L10n.tr("Tools", "tools.rxLog.sizeLabel", fallback: "Size:")
-        /// Location: RxLogView.swift - SNR label
-        public static let snrLabel = L10n.tr("Tools", "tools.rxLog.snrLabel", fallback: "SNR:")
-        /// Location: RxLogView.swift - Text label
-        public static let textLabel = L10n.tr("Tools", "tools.rxLog.textLabel", fallback: "Text:")
-        /// Location: RxLogView.swift - To label
-        public static let toLabel = L10n.tr("Tools", "tools.rxLog.toLabel", fallback: "To:")
-        /// Location: RxLogRowView - Route label for TRACE target hashes
-        public static let traceRouteLabel = L10n.tr("Tools", "tools.rxLog.traceRouteLabel", fallback: "Route:")
-        /// Location: RxLogView.swift - Type label
-        public static let typeLabel = L10n.tr("Tools", "tools.rxLog.typeLabel", fallback: "Type:")
+        public static let sizeLabel = L10n.tr("Tools", "tools.rxLog.sizeLabel", fallback: "Size")
+        /// Location: RxLogEntryPathSection.swift - Section header for repeaters that have not yet relayed a direct packet
+        public static let stillToRelay = L10n.tr("Tools", "tools.rxLog.stillToRelay", fallback: "Still to Relay")
+        /// Location: RxLogEntryDetailView.swift - Payload version label
+        public static let versionLabel = L10n.tr("Tools", "tools.rxLog.versionLabel", fallback: "Version")
         public enum DecryptStatus {
           /// Location: DecryptStatus+Display.swift - Decrypt status: decrypted successfully
           public static let decrypted = L10n.tr("Tools", "tools.rxLog.decryptStatus.decrypted", fallback: "Decrypted")
@@ -10218,7 +11024,7 @@ public enum L10n {
         /// What's New - heading of the credit to the app this fork is built on
         public static let title = L10n.tr("WhatsNew", "whatsNew.credit.title", fallback: "Built on MeshCore One")
         /// What's New - link to MeshCore One's own release notes for this version
-        public static let upstreamNotes = L10n.tr("WhatsNew", "whatsNew.credit.upstreamNotes", fallback: "What's new in MeshCore One 1.7")
+        public static let upstreamNotes = L10n.tr("WhatsNew", "whatsNew.credit.upstreamNotes", fallback: "What's new in MeshCore One 1.9")
       }
       public enum DirectMessages {
         /// What's New v1.7 - Direct messages, description
@@ -10262,6 +11068,36 @@ public enum L10n {
         /// What's New v1.7 - Live Activity, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.liveActivity.title", fallback: "Live Activity")
       }
+      public enum LiveMap {
+        /// What's New v1.8 - Live Map, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.liveMap.description", fallback: "Watch live mesh activity in the new Live Map in the Tools tab. Inspired by packet analyzers such as CoreScope.")
+        /// What's New v1.8 - Live Map, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.liveMap.title", fallback: "Live Map")
+      }
+      public enum LosCoverage {
+        /// What's New v1.9 (fork) - Line of Sight coverage map, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.losCoverage.description", fallback: "Pick a point and Line of Sight shades where a radio there should reach. You can type antenna heights and find a repeater by name.")
+        /// What's New v1.9 (fork) - Line of Sight coverage map, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.losCoverage.title", fallback: "Line of Sight coverage")
+      }
+      public enum MaidenheadGrid {
+        /// What's New v1.9 - Maidenhead grid, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.maidenheadGrid.description", fallback: "Toggle the Maidenhead grid overlay from the map options menu, and view six-character grid squares in contact and node details.")
+        /// What's New v1.9 - Maidenhead grid, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.maidenheadGrid.title", fallback: "Maidenhead grid")
+      }
+      public enum MessageActions {
+        /// What's New v1.9 - Redesigned message actions, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.messageActions.description", fallback: "Long-press a message for a cleaner sheet with reactions at the top, quick replies, and inline path and repeat details.")
+        /// What's New v1.9 - Redesigned message actions, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.messageActions.title", fallback: "Redesigned message actions")
+      }
+      public enum MessageSearch {
+        /// What's New v1.9 - Message search, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.messageSearch.description", fallback: "Search across all conversations from the Chats tab, or search inside any open DM, channel, or room to jump straight to a match.")
+        /// What's New v1.9 - Message search, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.messageSearch.title", fallback: "Message search")
+      }
       public enum MoreChanges {
         /// What's New v1.6 - More changes, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.moreChanges.description", fallback: "Tap \"See all new changes\" below to view the full list of bug fixes and other features.")
@@ -10286,6 +11122,18 @@ public enum L10n {
         /// What's New v1.6 - Pinned chats, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.pinnedChats.title", fallback: "Pinned chats")
       }
+      public enum PixelPaint {
+        /// What's New v1.8 - Pixel Paint, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.pixelPaint.description", fallback: "Send and receive pixel photos that only take 1 packet. These are only viewable by other clients that support MCOimg. Pixel paintings in channels send as datagrams, so clients that don't support MCOimg won't see text they can't decode. Direct messages send pixel paintings as regular text messages.")
+        /// What's New v1.8 - Pixel Paint, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.pixelPaint.title", fallback: "Pixel Paint")
+      }
+      public enum QuickReplies {
+        /// What's New v1.9 - Quick Replies & Messages, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.quickReplies.description", fallback: "Create customizable reply and message templates with variables like signal strength, path, and grid square. Manage them in Settings > Chats > Quick Replies, and send from message actions or the chat share menu.")
+        /// What's New v1.9 - Quick Replies & Messages, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.quickReplies.title", fallback: "Quick Replies & Messages")
+      }
       public enum RadarLoops {
         /// What's New v1.5 (fork) - weather radar loops, description
         public static let description = L10n.tr("WhatsNew", "whatsNew.radarLoops.description", fallback: "In Weather, ask for the last hour of radar and play it as a loop.")
@@ -10309,6 +11157,24 @@ public enum L10n {
         public static let description = L10n.tr("WhatsNew", "whatsNew.readAndUnread.description", fallback: "Mark a conversation as read or unread by long pressing on the chat.")
         /// What's New v1.6 - Read and unread, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.readAndUnread.title", fallback: "Read and unread")
+      }
+      public enum RxLog {
+        /// What's New v1.8 - Revamped RX Log, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.rxLog.description", fallback: "Search packets, filter by packet type, and the log no longer moves unless you're at the top.")
+        /// What's New v1.8 - Revamped RX Log, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.rxLog.title", fallback: "Revamped RX Log")
+      }
+      public enum Spruce {
+        /// What's New v1.9 - Spruce, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.spruce.description", fallback: "A light and dark theme inspired by a warm cabin in snowy woods. Find it in Settings > Appearance.")
+        /// What's New v1.9 - Spruce, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.spruce.title", fallback: "Spruce")
+      }
+      public enum Watchlist {
+        /// What's New v1.8 - Watchlist, description
+        public static let description = L10n.tr("WhatsNew", "whatsNew.watchlist.description", fallback: "Add nodes to see their battery and firmware version at a glance in the new Watchlist at the top of the Nodes tab.")
+        /// What's New v1.8 - Watchlist, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.watchlist.title", fallback: "Watchlist")
       }
       public enum WeatherBots {
         /// What's New v1.6 (fork) - several weather radios on one channel, description

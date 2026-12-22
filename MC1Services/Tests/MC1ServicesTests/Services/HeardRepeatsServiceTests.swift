@@ -8,68 +8,25 @@ import Testing
 struct HeardRepeatsServiceTests {
   // MARK: - ChannelMessageFormat.parse Tests
 
-  @Test
-  func `parse with valid format returns sender and message`() {
-    let result = ChannelMessageFormat.parse("NodeName: Hello world")
+  @Test(arguments: [
+    ("NodeName: Hello world", Optional("NodeName"), Optional("Hello world")),
+    ("No colon here", nil, nil),
+    (": Message without sender", nil, nil),
+    ("Sender:", Optional("Sender"), Optional("")),
+    ("Sender: Time is 10:30:00", Optional("Sender"), Optional("Time is 10:30:00")),
+    ("Node:   Padded message   ", Optional("Node"), Optional("Padded message")),
+    ("Node With Spaces: Message", Optional("Node With Spaces"), Optional("Message")),
+    ("Alice : hello", Optional("Alice"), Optional("hello"))
+  ])
+  func `ChannelMessageFormat.parse splits sender and body`(
+    input: String,
+    expectedSender: String?,
+    expectedText: String?
+  ) {
+    let result = ChannelMessageFormat.parse(input)
 
-    #expect(result != nil)
-    #expect(result?.senderName == "NodeName")
-    #expect(result?.messageText == "Hello world")
-  }
-
-  @Test
-  func `parse with no colon returns nil`() {
-    let result = ChannelMessageFormat.parse("No colon here")
-
-    #expect(result == nil)
-  }
-
-  @Test
-  func `parse with colon at start returns nil`() {
-    let result = ChannelMessageFormat.parse(": Message without sender")
-
-    #expect(result == nil)
-  }
-
-  @Test
-  func `parse with empty message returns empty text`() {
-    let result = ChannelMessageFormat.parse("Sender:")
-
-    #expect(result != nil)
-    #expect(result?.senderName == "Sender")
-    #expect(result?.messageText == "")
-  }
-
-  @Test
-  func `parse with message containing colons only splits on first`() {
-    let result = ChannelMessageFormat.parse("Sender: Time is 10:30:00")
-
-    #expect(result != nil)
-    #expect(result?.senderName == "Sender")
-    #expect(result?.messageText == "Time is 10:30:00")
-  }
-
-  @Test
-  func `parse trims whitespace from message`() {
-    let result = ChannelMessageFormat.parse("Node:   Padded message   ")
-
-    #expect(result != nil)
-    #expect(result?.messageText == "Padded message")
-  }
-
-  @Test
-  func `parse preserves spaces in sender name`() {
-    let result = ChannelMessageFormat.parse("Node With Spaces: Message")
-
-    #expect(result != nil)
-    #expect(result?.senderName == "Node With Spaces")
-  }
-
-  @Test
-  func `parse trims leading and trailing whitespace from sender`() {
-    let result = ChannelMessageFormat.parse("Alice : hello")
-    #expect(result?.senderName == "Alice")
-    #expect(result?.messageText == "hello")
+    #expect(result?.senderName == expectedSender)
+    #expect(result?.messageText == expectedText)
   }
 
   // MARK: - processForRepeats Matching Tests
@@ -94,13 +51,16 @@ struct HeardRepeatsServiceTests {
     id: UUID = UUID(),
     pathNodes: [UInt8] = [0x42],
     pathLength: UInt8 = 1,
-    receivedAt: Date = Date()
+    receivedAt: Date = Date(),
+    routeType: RouteType = .flood,
+    regionScope: String? = nil,
+    regionScopeMatches: [String] = []
   ) -> RxLogEntryDTO {
     let parsed = ParsedRxLogData(
       snr: 8.0,
       rssi: -70,
       rawPayload: Data([0x01]),
-      routeType: .flood,
+      routeType: routeType,
       payloadType: .groupText,
       payloadVersion: 0,
       payloadTypeBits: 5,
@@ -118,6 +78,8 @@ struct HeardRepeatsServiceTests {
       channelName: "Test",
       decryptStatus: .success,
       senderTimestamp: senderTimestamp,
+      regionScope: regionScope,
+      regionScopeMatches: regionScopeMatches,
       decodedText: "\(senderName): \(body)"
     )
   }
@@ -700,6 +662,117 @@ struct HeardRepeatsServiceTests {
   }
 
   @Test
+  func `harvest adopts route and region when the canonical path was unknown`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_207
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "scoped copy",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    try await store.saveMessage(message)
+
+    let rx = makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "scoped copy",
+      pathNodes: [0xAA],
+      routeType: .tcFlood,
+      regionScope: "Cascade",
+      regionScopeMatches: ["Cascade"]
+    )
+    await service.harvestIncomingPaths(for: message, decodedCandidates: [rx])
+
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xAA]))
+    #expect(updated.routeType == .tcFlood)
+    #expect(updated.regionScope == "Cascade")
+    #expect(updated.regionScopeMatches == ["Cascade"])
+  }
+
+  @Test
+  func `processForRepeats adopts route and region when the canonical path was unknown`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_208
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "late rx",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    let count = await service.processForRepeats(makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "late rx",
+      pathNodes: [0xAA],
+      routeType: .flood
+    ))
+
+    #expect(count == nil)
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xAA]))
+    #expect(updated.routeType == .flood)
+    #expect(updated.regionScope == nil)
+    #expect(updated.regionScopeMatches == [])
+    #expect(updated.heardRepeats == 0)
+  }
+
+  @Test
+  func `adopting a path does not replace a known route or region`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    let wireTimestamp: UInt32 = 1_704_067_209
+    var message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "keep mine",
+      senderName: Self.testNodeName,
+      wireTimestamp: wireTimestamp,
+      pathNodes: nil,
+      pathLength: 0
+    )
+    message.routeType = .direct
+    message.regionScope = "Kept"
+    message.regionScopeMatches = ["Kept"]
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    _ = await service.processForRepeats(makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: wireTimestamp,
+      body: "keep mine",
+      pathNodes: [0xBB],
+      routeType: .tcFlood,
+      regionScope: "Other",
+      regionScopeMatches: ["Other"]
+    ))
+
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xBB]))
+    #expect(updated.routeType == .direct)
+    #expect(updated.regionScope == "Kept")
+    #expect(updated.regionScopeMatches == ["Kept"])
+  }
+
+  @Test
   func `harvest adopts the first matching path and records the later extra`() async throws {
     let (store, service) = try makeStoreAndService()
     let radioID = UUID()
@@ -743,5 +816,527 @@ struct HeardRepeatsServiceTests {
     let repeats = try await store.fetchMessageRepeats(messageID: message.id)
     #expect(repeats.count == 1)
     #expect(repeats.first?.pathNodes == Data([0xBB]))
+  }
+
+  // MARK: - Datagram paths
+
+  /// Canonical `im4:` text: what a channel datagram row stores in both directions.
+  private let imageText = (try? MCOImageCodec.text(
+    fromAppPayload: MCOImageCodec.channelAppPayload(fromText: "im3:g/5WjAL`NA")
+  )) ?? ""
+  private let imageSender = "Ada"
+
+  private func imageBlob() throws -> Data {
+    try MCOImageTransport.dataField(text: imageText, senderName: imageSender)
+  }
+
+  private func channelMCOImage(
+    id: UUID = UUID(),
+    radioID: UUID,
+    channelIndex: UInt8,
+    direction: MessageDirection,
+    senderTimestamp: UInt32?,
+    deduplicationKey: String?,
+    pathLength: UInt8 = 4,
+    snr: Double? = 9,
+    // Near now: RX echoes are logged at the current time and must fall in the datagram match window.
+    timestamp: UInt32 = UInt32(Date().timeIntervalSince1970)
+  ) -> MessageDTO {
+    var message = MessageDTO.testChannelMessage(
+      id: id,
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: imageText,
+      timestamp: timestamp,
+      direction: direction,
+      pathLength: pathLength,
+      snr: snr,
+      senderNodeName: imageSender
+    )
+    message.senderTimestamp = senderTimestamp
+    message.deduplicationKey = deduplicationKey
+    message.pathNodes = nil
+    return message
+  }
+
+  private func makeDatagramEcho(
+    radioID: UUID,
+    channelIndex: UInt8,
+    blob: Data,
+    id: UUID = UUID(),
+    pathNodes: [UInt8] = [0x42],
+    pathLength: UInt8 = 1,
+    receivedAt: Date = Date(),
+    routeType: RouteType = .flood,
+    regionScope: String? = nil,
+    dataType: UInt16 = MCOImageTransport.applicationDataType
+  ) -> RxLogEntryDTO {
+    let parsed = ParsedRxLogData(
+      snr: 1.0,
+      rssi: -80,
+      rawPayload: Data([0x01]),
+      routeType: routeType,
+      payloadType: .groupData,
+      payloadVersion: 0,
+      payloadTypeBits: 6,
+      transportCode: nil,
+      pathLength: pathLength,
+      pathNodes: pathNodes,
+      packetPayload: Data([0x01])
+    )
+    return RxLogEntryDTO(
+      id: id,
+      radioID: radioID,
+      receivedAt: receivedAt,
+      from: parsed,
+      channelIndex: channelIndex,
+      decryptStatus: .success,
+      regionScope: regionScope,
+      datagramDataType: dataType,
+      datagramData: blob
+    )
+  }
+
+  @Test
+  func `one outgoing channel MCOimg and one RX row count a single echo`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 1
+    let blob = try imageBlob()
+    let message = channelMCOImage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      direction: .outgoing,
+      senderTimestamp: nil,
+      deduplicationKey: nil
+    )
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    let echo = makeDatagramEcho(radioID: radioID, channelIndex: channelIndex, blob: blob)
+    let count = await service.processForRepeats(echo)
+    let again = await service.processForRepeats(echo)
+    let other = await service.processForRepeats(makeDatagramEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      blob: Data([0x00])
+    ))
+
+    #expect(count == 1)
+    #expect(again == nil)
+    #expect(other == nil)
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.heardRepeats == 1)
+    #expect(updated.snr == 9)
+    let repeats = try await store.fetchMessageRepeats(messageID: message.id)
+    #expect(repeats.count == 1)
+    #expect(repeats.first?.rxLogEntryID == echo.id)
+  }
+
+  @Test
+  func `an incoming extra path increments and an empty path is one arrival`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 2
+    let blob = try imageBlob()
+    let message = channelMCOImage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      direction: .incoming,
+      senderTimestamp: 0,
+      deduplicationKey: "ch-2-mcoimg"
+    )
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    let empty = makeDatagramEcho(
+      radioID: radioID, channelIndex: channelIndex, blob: blob, pathNodes: [], pathLength: 0
+    )
+    _ = await service.processForRepeats(empty)
+    _ = await service.processForRepeats(makeDatagramEcho(
+      radioID: radioID, channelIndex: channelIndex, blob: blob, pathNodes: [], pathLength: 0
+    ))
+    var afterEmpty = try #require(await store.fetchMessage(id: message.id))
+    #expect(afterEmpty.pathNodes == Data())
+    #expect(afterEmpty.pathLength == 0)
+    #expect(afterEmpty.heardRepeats == 0)
+    #expect(afterEmpty.senderTimestamp == 0)
+    #expect(afterEmpty.snr == 9)
+
+    _ = await service.processForRepeats(makeDatagramEcho(
+      radioID: radioID, channelIndex: channelIndex, blob: blob, pathNodes: [0x21], pathLength: 1
+    ))
+    afterEmpty = try #require(await store.fetchMessage(id: message.id))
+    #expect(afterEmpty.heardRepeats == 1)
+    let repeats = try await store.fetchMessageRepeats(messageID: message.id)
+    #expect(repeats.count == 1)
+    #expect(repeats.first?.pathNodes == Data([0x21]))
+  }
+
+  @Test
+  func `the earliest datagram RX row becomes the canonical path`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let blob = try imageBlob()
+    let message = channelMCOImage(
+      radioID: radioID, channelIndex: 3, direction: .incoming,
+      senderTimestamp: 0, deduplicationKey: "ch-3-mcoimg"
+    )
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+    let earlier = Date(timeIntervalSince1970: 1_700_000_100)
+    let later = earlier.addingTimeInterval(2)
+    let first = makeDatagramEcho(
+      radioID: radioID, channelIndex: 3, blob: blob,
+      pathNodes: [0xAA], pathLength: 1, receivedAt: earlier, routeType: .tcFlood, regionScope: "Ridge"
+    )
+    let second = makeDatagramEcho(
+      radioID: radioID, channelIndex: 3, blob: blob,
+      pathNodes: [0xBB], pathLength: 2, receivedAt: later
+    )
+    await service.harvestDatagramPaths(for: message, decodedCandidates: [second, first])
+
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0xAA]))
+    #expect(updated.pathLength == 1)
+    #expect(updated.routeType == .tcFlood)
+    #expect(updated.regionScope == "Ridge")
+    #expect(updated.heardRepeats == 1)
+    #expect(updated.senderTimestamp == 0)
+    #expect(updated.snr == 9)
+    let repeats = try await store.fetchMessageRepeats(messageID: message.id)
+    #expect(repeats.map(\.rxLogEntryID) == [second.id])
+  }
+
+  @Test
+  func `group text with wire time 0 does not take the datagram path`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 4
+    let blob = try imageBlob()
+    let key = DeduplicationKey.contentBased(
+      contactID: nil,
+      channelIndex: channelIndex,
+      senderNodeName: imageSender,
+      timestamp: 0,
+      content: imageText
+    )
+    var message = channelMCOImage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      direction: .incoming,
+      senderTimestamp: 0,
+      deduplicationKey: key,
+      pathLength: 7
+    )
+    message.pathNodes = Data([0x99])
+    try await store.saveMessage(message)
+    await service.configure(radioID: radioID)
+
+    let count = await service.processForRepeats(makeDatagramEcho(
+      radioID: radioID, channelIndex: channelIndex, blob: blob, pathNodes: [0x11]
+    ))
+    #expect(count == nil)
+    let updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.pathNodes == Data([0x99]))
+    #expect(updated.pathLength == 7)
+    #expect(updated.heardRepeats == 0)
+    let repeats = try await store.fetchMessageRepeats(messageID: message.id)
+    #expect(repeats.isEmpty)
+  }
+
+  @Test
+  func `a later datagram region updates the MCOimg and a timestamp 0 write does not`() async throws {
+    let (store, service) = try makeStoreAndService()
+    let radioID = UUID()
+    let channelIndex: UInt8 = 5
+    let blob = try imageBlob()
+    let message = channelMCOImage(
+      radioID: radioID, channelIndex: channelIndex, direction: .incoming,
+      senderTimestamp: 0, deduplicationKey: "ch-5-mcoimg"
+    )
+    try await store.saveMessage(message)
+    var text = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "plain",
+      timestamp: 50,
+      direction: .incoming,
+      senderNodeName: "Ada"
+    )
+    text.senderTimestamp = 0
+    text.deduplicationKey = DeduplicationKey.contentBased(
+      contactID: nil, channelIndex: channelIndex, senderNodeName: "Ada", timestamp: 0, content: "plain"
+    )
+    try await store.saveMessage(text)
+
+    let echo = makeDatagramEcho(radioID: radioID, channelIndex: channelIndex, blob: blob, pathNodes: [0x01])
+    await service.copyDatagramRegionIfCanonical(
+      entry: echo,
+      regionScope: "Ridge",
+      regionScopeMatches: ["Ridge"],
+      channelEntries: [echo]
+    )
+    var updated = try #require(await store.fetchMessage(id: message.id))
+    #expect(updated.regionScope == "Ridge")
+
+    _ = try await store.batchUpdateChannelMessageRegion(
+      radioID: radioID,
+      updates: [(channelIndex: channelIndex, senderTimestamp: 0, regionScope: "South", regionScopeMatches: ["South"])]
+    )
+    updated = try #require(await store.fetchMessage(id: message.id))
+    let textRow = try #require(await store.fetchMessage(id: text.id))
+    #expect(updated.regionScope == "Ridge")
+    #expect(textRow.regionScope == "South")
+  }
+
+  @Test
+  func `processForRepeats skips DB lookups for unmatched packets and hits after note`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let spy = CountingHeardRepeatStore(wrapping: store)
+    let service = HeardRepeatsService(dataStore: spy)
+    let radioID = UUID()
+    let channelIndex: UInt8 = 0
+    await service.configure(radioID: radioID)
+
+    let unmatched = makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: 1_704_067_500,
+      body: "unmatched"
+    )
+    #expect(await service.processForRepeats(unmatched) == nil)
+    let initialSentCalls = await spy.findSentChannelMessageCalls
+    let initialDedupCalls = await spy.fetchMessageByDedupKeyCalls
+    #expect(initialSentCalls == 0)
+    #expect(initialDedupCalls == 0)
+
+    let sentTimestamp: UInt32 = 1_704_067_501
+    let sentMessage = MessageDTO.testChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "echo me",
+      timestamp: sentTimestamp
+    )
+    try await store.saveMessage(sentMessage)
+    await service.noteSentChannelMessage(channelIndex: channelIndex, timestamp: sentTimestamp)
+
+    let echo = makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: sentTimestamp,
+      body: "echo me"
+    )
+    #expect(await service.processForRepeats(echo) == 1)
+    let afterEchoSentCalls = await spy.findSentChannelMessageCalls
+    let afterEchoDedupCalls = await spy.fetchMessageByDedupKeyCalls
+    #expect(afterEchoSentCalls == 1)
+    #expect(afterEchoDedupCalls == 0)
+
+    let incomingTimestamp: UInt32 = 1_704_067_502
+    let incoming = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      text: "extra arrival",
+      senderName: Self.testNodeName,
+      wireTimestamp: incomingTimestamp,
+      pathNodes: Data([0xAA]),
+      pathLength: 1
+    )
+    try await store.saveMessage(incoming)
+    await service.noteIncomingChannelMessage(deduplicationKey: incoming.deduplicationKey)
+
+    let extra = makeEcho(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      senderTimestamp: incomingTimestamp,
+      body: "extra arrival",
+      pathNodes: [0xBB]
+    )
+    #expect(await service.processForRepeats(extra) == 1)
+    let afterExtraDedupCalls = await spy.fetchMessageByDedupKeyCalls
+    #expect(afterExtraDedupCalls == 1)
+  }
+
+  @Test
+  func `admitIncomingPath adopts rssi when canonical path is unknown and backfills rssi on same-path match`() async throws {
+    let container = try PersistenceStore.createContainer(inMemory: true)
+    let store = PersistenceStore(modelContainer: container)
+    let radioID = UUID()
+    let message = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      text: "rssi test",
+      senderName: Self.testNodeName,
+      wireTimestamp: 1_704_067_600,
+      pathNodes: nil,
+      pathLength: 0xFF
+    )
+    try await store.saveMessage(message)
+
+    let adopted = try await store.admitIncomingPath(
+      messageID: message.id,
+      pathNodes: Data([0xAA]),
+      pathLength: 1,
+      snr: 5.0,
+      rssi: -91,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_601),
+      rxLogEntryID: nil
+    )
+    #expect(adopted == .adoptedCanonical)
+    let afterAdopt = try #require(await store.fetchMessage(id: message.id))
+    #expect(afterAdopt.rssi == -91)
+
+    let missingRSSI = incomingChannelMessage(
+      radioID: radioID,
+      channelIndex: 0,
+      text: "backfill rssi",
+      senderName: Self.testNodeName,
+      wireTimestamp: 1_704_067_610,
+      pathNodes: Data([0xBB]),
+      pathLength: 1
+    )
+    try await store.saveMessage(missingRSSI)
+
+    let unchanged = try await store.admitIncomingPath(
+      messageID: missingRSSI.id,
+      pathNodes: Data([0xBB]),
+      pathLength: 1,
+      snr: 4.0,
+      rssi: -86,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_611),
+      rxLogEntryID: nil
+    )
+    #expect(unchanged == .unchanged)
+    let afterBackfill = try #require(await store.fetchMessage(id: missingRSSI.id))
+    #expect(afterBackfill.rssi == -86)
+
+    let second = try await store.admitIncomingPath(
+      messageID: missingRSSI.id,
+      pathNodes: Data([0xBB]),
+      pathLength: 1,
+      snr: 4.0,
+      rssi: -70,
+      receivedAt: Date(timeIntervalSince1970: 1_704_067_612),
+      rxLogEntryID: nil
+    )
+    #expect(second == .unchanged)
+    let preserved = try #require(await store.fetchMessage(id: missingRSSI.id))
+    #expect(preserved.rssi == -86)
+  }
+}
+
+private actor CountingHeardRepeatStore: HeardRepeatPersisting {
+  private let inner: PersistenceStore
+  private(set) var findSentChannelMessageCalls = 0
+  private(set) var fetchMessageByDedupKeyCalls = 0
+
+  init(wrapping inner: PersistenceStore) {
+    self.inner = inner
+  }
+
+  func fetchRecentSentChannelMessageKeys(radioID: UUID, limit: Int) async throws -> [SentChannelMessageKey]? {
+    try await inner.fetchRecentSentChannelMessageKeys(radioID: radioID, limit: limit)
+  }
+
+  func fetchRecentIncomingChannelDeduplicationKeys(radioID: UUID, limit: Int) async throws -> [String]? {
+    try await inner.fetchRecentIncomingChannelDeduplicationKeys(radioID: radioID, limit: limit)
+  }
+
+  func findSentChannelMessage(
+    radioID: UUID,
+    channelIndex: UInt8,
+    timestamp: UInt32,
+    text: String
+  ) async throws -> MessageDTO? {
+    findSentChannelMessageCalls += 1
+    return try await inner.findSentChannelMessage(
+      radioID: radioID,
+      channelIndex: channelIndex,
+      timestamp: timestamp,
+      text: text
+    )
+  }
+
+  func fetchMessage(deduplicationKey: String, radioID: UUID) async throws -> MessageDTO? {
+    fetchMessageByDedupKeyCalls += 1
+    return try await inner.fetchMessage(deduplicationKey: deduplicationKey, radioID: radioID)
+  }
+
+  func saveMessageRepeat(_ dto: MessageRepeatDTO) async throws {
+    try await inner.saveMessageRepeat(dto)
+  }
+
+  func fetchMessageRepeats(messageID: UUID) async throws -> [MessageRepeatDTO] {
+    try await inner.fetchMessageRepeats(messageID: messageID)
+  }
+
+  func incrementMessageHeardRepeats(id: UUID) async throws -> Int {
+    try await inner.incrementMessageHeardRepeats(id: id)
+  }
+
+  func setMessagePacketContentHashIfMissing(id: UUID, contentHash: String) async throws {
+    try await inner.setMessagePacketContentHashIfMissing(id: id, contentHash: contentHash)
+  }
+
+  func setMessageObserverCount(id: UUID, count: Int, checkedAt: Date) async throws {
+    try await inner.setMessageObserverCount(id: id, count: count, checkedAt: checkedAt)
+  }
+
+  func clearMessagePacketScope(id: UUID) async throws {
+    try await inner.clearMessagePacketScope(id: id)
+  }
+
+  func admitIncomingPath(
+    messageID: UUID,
+    pathNodes: Data,
+    pathLength: UInt8,
+    snr: Double?,
+    rssi: Int?,
+    receivedAt: Date,
+    rxLogEntryID: UUID?,
+    canonicalContext: IncomingCanonicalContext?
+  ) async throws -> IncomingPathAdmission {
+    try await inner.admitIncomingPath(
+      messageID: messageID,
+      pathNodes: pathNodes,
+      pathLength: pathLength,
+      snr: snr,
+      rssi: rssi,
+      receivedAt: receivedAt,
+      rxLogEntryID: rxLogEntryID,
+      canonicalContext: canonicalContext
+    )
+  }
+
+  func admitSentEcho(
+    messageID: UUID,
+    expectedTimestamp: UInt32,
+    receivedAt: Date,
+    pathNodes: Data,
+    pathLength: UInt8,
+    snr: Double?,
+    rssi: Int?,
+    rxLogEntryID: UUID?
+  ) async throws -> Int? {
+    try await inner.admitSentEcho(
+      messageID: messageID,
+      expectedTimestamp: expectedTimestamp,
+      receivedAt: receivedAt,
+      pathNodes: pathNodes,
+      pathLength: pathLength,
+      snr: snr,
+      rssi: rssi,
+      rxLogEntryID: rxLogEntryID
+    )
+  }
+
+  func adoptIncomingPathIfUnknown(id: UUID, pathNodes: Data, pathLength: UInt8) async throws -> Bool {
+    try await inner.adoptIncomingPathIfUnknown(id: id, pathNodes: pathNodes, pathLength: pathLength)
+  }
+
+  func incrementMessageSendCount(id: UUID) async throws -> Int {
+    try await inner.incrementMessageSendCount(id: id)
   }
 }

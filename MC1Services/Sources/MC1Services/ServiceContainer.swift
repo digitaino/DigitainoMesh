@@ -164,9 +164,8 @@ public final class ServiceContainer {
   // MARK: - Notification Actions
 
   /// Executes the multi-service transactions behind notification actions
-  /// (quick reply, mark-as-read, reactions). `AppState` installs
-  /// `NotificationService` forwarders that delegate here and injects the
-  /// app-layer inputs via `configure(isConnectionReady:localNodeName:)`.
+  /// (quick reply, mark-as-read, reactions). App notification routing delegates
+  /// here and injects app-layer inputs via `configure(isConnectionReady:localNodeName:onSaveDraft:)`.
   public let notificationActionHandler: NotificationActionHandler
 
   // MARK: - App State
@@ -226,7 +225,8 @@ public final class ServiceContainer {
     notificationService suppliedNotificationService: NotificationService? = nil,
     ackEvents: AsyncStream<MeshEvent>? = nil,
     messageConfig: MessageServiceConfig = .default,
-    textRulesPreference: @escaping @Sendable () async -> TextRulesPreference? = { nil }
+    textRulesPreference: @escaping @Sendable () async -> TextRulesPreference? = { nil },
+    onDeferredRouteRestore: (@Sendable (PendingRouteRestore) async -> Void)? = nil
   ) {
     self.session = session
     self.appStateProvider = appStateProvider
@@ -249,6 +249,7 @@ public final class ServiceContainer {
     let contactRadioOwner = ContactRadioOwner()
     remoteNodeService = RemoteNodeService(
       session: session,
+      clock: session.clock,
       dataStore: dataStore,
       keychainService: keychainService,
       contactRadioOwner: contactRadioOwner,
@@ -267,11 +268,16 @@ public final class ServiceContainer {
       session: session,
       dataStore: dataStore,
       syncCoordinator: syncCoordinator,
-      cleanupCoordinator: cleanupCoordinator
+      cleanupCoordinator: cleanupCoordinator,
+      clock: session.clock,
+      onDeferredRouteRestore: onDeferredRouteRestore
     )
     contactRadioOwner.bind(contactService)
     let plainTextSendGate = PlainTextSendGate()
     self.plainTextSendGate = plainTextSendGate
+    let repeats = heardRepeatsService
+    let rxLog = rxLogService
+    let store = dataStore
     messageService = MessageService(
       session: session,
       dataStore: dataStore,
@@ -280,12 +286,25 @@ public final class ServiceContainer {
       ackEvents: ackEvents,
       dmSendBudget: { DMSendBudget.current() },
       plainTextSendGate: plainTextSendGate,
-      phoneLocationProvider: phoneLocationProvider
+      phoneLocationProvider: phoneLocationProvider,
+      heardRepeatsService: heardRepeatsService,
+      datagramPathHarvest: { message in
+        guard let channelIndex = message.channelIndex else { return }
+        let raw = await (try? store.fetchRxLogEntries(
+          radioID: message.radioID,
+          channelIndex: channelIndex,
+          payloadType: .groupData,
+          receivedWithin: ChannelAppDataEnvelope.datagramReceiveWindow(around: message.timestamp)
+        )) ?? []
+        let decoded = await rxLog.decodedEntries(raw)
+        await repeats.harvestDatagramPaths(for: message, decodedCandidates: decoded)
+      }
     )
     channelService = ChannelService(
       session: session,
       dataStore: dataStore,
-      rxLogService: rxLogService
+      rxLogService: rxLogService,
+      onChannelHistoryMoved: { radioID in await repeats.configure(radioID: radioID) }
     )
     settingsService = SettingsService(session: session, radioWiFiState: radioWiFiState ?? RadioWiFiState(radioID: radioID))
     deviceService = DeviceService(dataStore: dataStore)
@@ -294,7 +313,8 @@ public final class ServiceContainer {
       dataStore: dataStore,
       contactService: contactService,
       appStateProvider: appStateProvider,
-      notificationService: self.notificationService
+      cleanupCoordinator: cleanupCoordinator,
+      clock: session.clock
     )
     messagePollingService = MessagePollingService(
       session: session,
@@ -419,15 +439,18 @@ public final class ServiceContainer {
     repeaterAdminService = RepeaterAdminService(
       session: session,
       remoteNodeService: remoteNodeService,
-      dataStore: dataStore
+      dataStore: dataStore,
+      radioID: radioID
     )
     roomAdminService = RoomAdminService(
       remoteNodeService: remoteNodeService,
-      dataStore: dataStore
+      dataStore: dataStore,
+      radioID: radioID
     )
     roomServerService = RoomServerService(
       session: session,
       remoteNodeService: remoteNodeService,
+      contactService: contactService,
       dataStore: dataStore,
       radioID: radioID,
       plainTextSendGate: plainTextSendGate,
@@ -506,6 +529,10 @@ public final class ServiceContainer {
     guard eventMonitoringState == .starting, !isTornDown else { return }
 
     // Start event monitoring for services that need it
+    let adverts = advertisementService
+    await contactService.setRadioContactMutationHandler { [weak adverts] in
+      await adverts?.noteRadioContactMutation()
+    }
     if enableAdvertisementMonitoring {
       await advertisementService.startEventMonitoring(radioID: radioID)
       guard eventMonitoringState == .starting, !isTornDown else { return }
@@ -612,6 +639,7 @@ public final class ServiceContainer {
   private func performTearDown() async {
     await plainTextSendGate.invalidate()
     await remoteNodeService.beginRetirement()
+    await roomServerService.retire()
     await messageService.retireInlineSends()
     await messageService.waitForAcknowledgementSaves()
     await stopEventMonitoring()
@@ -622,6 +650,7 @@ public final class ServiceContainer {
     // services strongly (via SyncDependencies), so without this the whole
     // service graph leaks on every reconnect. Cleared after
     // `stopEventMonitoring()` so the event tasks reading them are cancelled.
+    await contactService.setRadioContactMutationHandler(nil)
     await messagePollingService.clearMessageHandlers()
     await syncCoordinator.cancelDiscoveryEventMonitoring()
 
@@ -647,15 +676,8 @@ public final class ServiceContainer {
     // façade's loop the same way.
     await repeaterBenchmarkEngine.shutdown()
 
-    // The action forwarders AppState installs capture notificationActionHandler
-    // strongly, and the handler strong-holds notificationService back, forming a
-    // cycle that outlives the container. Clear them so the per-connection service
-    // graph is released on teardown.
-    notificationService.onQuickReply = nil
-    notificationService.onChannelQuickReply = nil
-    notificationService.onMarkAsRead = nil
-    notificationService.onChannelMarkAsRead = nil
-    notificationService.onRoomMarkAsRead = nil
+    notificationService.cancelPendingBadgeUpdate()
+    notificationService.getBadgeCount = nil
 
     await chatSendQueueService.shutdown()
   }
@@ -664,6 +686,7 @@ public final class ServiceContainer {
     isTornDown = true
     await plainTextSendGate.invalidate()
     await messageService.retireInlineSends()
+    await roomServerService.retire()
     await remoteNodeService.retire()
     await chatSendQueueService.shutdown()
     await stopEventMonitoring()

@@ -39,8 +39,13 @@ struct ContactDetailContent: View {
 
         ContactActionsSection(
           currentContact: state.currentContact,
+          isVContact: state.isVContact,
           isFavorite: $state.isFavorite,
           isSettingFavorite: state.isSettingFavorite,
+          isSettingWatchlistMembership: state.isSettingWatchlistMembership,
+          onWatchlistMembership: {
+            state.requestWatchlistMembership(!state.currentContact.isMyNode)
+          },
           showFromDirectChat: state.showFromDirectChat,
           isPinging: state.isPinging,
           pingResult: state.pingResult,

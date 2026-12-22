@@ -45,6 +45,9 @@ extension AppState {
 
   /// Called by View when scenePhase becomes active.
   func handleBecameActive() {
+    locationService.activateIfNeeded()
+    offlineMapService.startNetworkMonitoringIfNeeded()
+    activateStoreIfNeeded()
     logToolbarResumeProbe(source: "becameActive")
     if storeState.service.loadState == .loaded {
       // Re-walk currentEntitlements: a refund may never arrive on Transaction.updates.
@@ -229,7 +232,7 @@ extension AppState {
   /// refresh there uses only already-authorized location instead of stalling on
   /// a prompt that can never resolve.
   func sendSelfAdvert(flood: Bool, allowLocationPrompt: Bool = true) async throws {
-    if let source = advertGPSSource(device: connectedDevice, store: DevicePreferenceStore()) {
+    if let source = advertGPSSource(device: connectedDevice, store: DevicePreferenceStore(userDefaults: defaults)) {
       await updateLocationFromGPS(source: source, allowLocationPrompt: allowLocationPrompt)
     }
     guard let advertisementService = services?.advertisementService else {

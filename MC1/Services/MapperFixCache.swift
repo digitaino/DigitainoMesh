@@ -173,7 +173,7 @@ actor MapperFixCache: MapperFixProviding {
     // Permission is never prompted from here: capture is a background consumer of a
     // permission the user granted for something visible. Unauthorized simply means the
     // mapper has no fixes, and the engine drops what it cannot place.
-    guard locationService.isAuthorized else { return nil }
+    guard await locationService.resolvesToAuthorized() else { return nil }
     guard let location = try? await locationService.requestCurrentLocation() else { return nil }
     return fix(from: location)
   }

@@ -1,5 +1,7 @@
 import Foundation
-import os
+#if canImport(os)
+  import os
+#endif
 
 /// Main session actor for MeshCore device communication.
 ///
@@ -77,6 +79,7 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   // MARK: - Properties
 
   let logger = Logger(subsystem: "MeshCore", category: "Session")
+  let gateLogger = Logger(subsystem: "MeshCore", category: "MeshRequestGate")
 
   let transport: any MeshTransport
   let configuration: SessionConfiguration
@@ -84,6 +87,9 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   let radioCLICorrelationScope: RadioCLICorrelationScope
   let dispatcher = EventDispatcher()
   let requestResponseSerializer = RequestResponseSerializer()
+  let meshRequestGate: MeshRequestGate
+  /// Password SHA256 digests of unconsumed login attempts per 4-byte contact prefix.
+  var unconsumedLoginDigests: [Data: Set<Data>] = [:]
 
   /// Serializes full and granular configuration writes through their cache refresh.
   /// This is separate from the nonreentrant serializer used by each wire exchange.
@@ -110,6 +116,7 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   }
 
   private var isRunning = false
+  private var receiveStreamExhausted = false
   var identityImportInProgress = false
   var identityImportHasStarted = false
   private var isStarting = false
@@ -122,28 +129,6 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   /// read this so a stopped session does not send or report a radio timeout.
   var sessionIsRunning: Bool {
     isRunning
-  }
-
-  /// Blocks further writes when the session cannot confirm that its temporary scope is clear.
-  var floodScopeRecoveryRequired = false
-  private var floodScopeRecoveryNotified = false
-  private var floodScopeRecoveryHandler: (@Sendable () -> Void)?
-
-  /// Called at most once on the session actor after the send outcome is known.
-  /// Schedule retirement without waiting because `stop()` joins the occupied command slot.
-  public func setFloodScopeRecoveryHandler(_ handler: (@Sendable () -> Void)?) {
-    floodScopeRecoveryHandler = handler
-  }
-
-  func markFloodScopeRecoveryRequired() {
-    floodScopeRecoveryRequired = true
-  }
-
-  func notifyFloodScopeRecoveryIfNeeded() {
-    guard floodScopeRecoveryRequired, !floodScopeRecoveryNotified, sessionIsRunning else { return }
-    floodScopeRecoveryNotified = true
-    logger.warning("Flood scope recovery required; refusing further commands on this session")
-    floodScopeRecoveryHandler?()
   }
 
   private var receiveTask: Task<Void, Never>?
@@ -216,6 +201,7 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     self.transport = transport
     self.configuration = configuration
     self.clock = clock ?? ContinuousClock()
+    self.meshRequestGate = MeshRequestGate(clock: self.clock)
     self.radioCLICorrelationScope = radioCLICorrelationScope
   }
 
@@ -268,8 +254,12 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     isRunning = true
     updateConnectionState(.connected)
 
-    // Start receiving data with weak self to prevent retain cycle
-    receiveTask = Task { [weak self] in
+    receiveStreamExhausted = false
+    if let existingReceiveTask = receiveTask {
+      existingReceiveTask.cancel()
+      retiredWorkers.append(existingReceiveTask)
+    }
+    receiveTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       await receiveLoop()
     }
@@ -286,9 +276,12 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
       // handshake instead of hitting the isRunning guard and no-opping.
       logger.warning("appStart failed: \(error.localizedDescription)")
       isRunning = false
-      receiveTask?.cancel()
-      if let receiveTask { retiredWorkers.append(receiveTask) }
-      receiveTask = nil
+      // Leave receiveTask running when an owned caller cancels start() so stop(drainExchanges: true) can settle the in-flight appStart exchange.
+      if !(error is CancellationError && !disconnectTransportOnFailure) {
+        receiveTask?.cancel()
+        if let receiveTask { retiredWorkers.append(receiveTask) }
+        receiveTask = nil
+      }
       if disconnectTransportOnFailure {
         await transport.disconnect()
       }
@@ -327,11 +320,16 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
 
   private func finishStopping(drainExchanges: Bool) async {
     if drainExchanges {
+      if receiveStreamExhausted {
+        await dispatcher.finishAllSubscriptions()
+      }
       await otherParamsSerializer.waitForQuiescence()
       await requestResponseSerializer.waitForQuiescence()
     }
     receiveTask?.cancel()
     receiveTask = nil
+    unconsumedLoginDigests.removeAll()
+    await meshRequestGate.stop()
     await dispatcher.finishAllSubscriptions()
     updateConnectionState(.disconnected)
     logger.info("MeshCore session stopped")
@@ -411,21 +409,32 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
   /// When enabled, the session automatically fetches pending messages from the
   /// device whenever it receives a `messagesWaiting` notification.
   ///
+  /// - Parameter drainPending: When `true`, queues one immediate drain after
+  ///   subscribing so messages already queued on the radio do not strand.
+  ///
   /// Call ``stopAutoMessageFetching()`` to disable.
-  public func startAutoMessageFetching() async {
-    guard !isAutoFetchingMessages else { return }
+  public func startAutoMessageFetching(drainPending: Bool = false) async {
+    guard !isStopped, isRunning else { return }
+    if isAutoFetchingMessages {
+      if drainPending {
+        requestAutoMessageDrain()
+      }
+      return
+    }
     isAutoFetchingMessages = true
 
     // Subscribe before spawning the loop so a messagesWaiting event
     // dispatched right after this method returns cannot be missed.
-    let events = await dispatcher.subscribe()
-    autoMessageFetchTask = Task { [weak self] in
+    let events = await dispatcher.subscribe(filter: EventFilter.messagesWaiting.matches)
+    guard isAutoFetchingMessages, !isStopped else { return }
+    autoMessageFetchTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       await autoMessageFetchLoop(events: events)
     }
 
-    // The auto-fetch loop polls messages in response to messagesWaiting events.
-    // For immediate polling, callers should use getMessage() or consume the events directly.
+    if drainPending {
+      requestAutoMessageDrain()
+    }
   }
 
   /// Stops automatic message fetching.
@@ -477,7 +486,7 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     autoMessageDrainRequested = true
 
     guard autoMessageDrainTask == nil else { return }
-    autoMessageDrainTask = Task { [weak self] in
+    autoMessageDrainTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       await runAutoMessageDrainLoop()
     }
@@ -505,7 +514,7 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     autoContactRefreshRequested = true
 
     guard autoContactRefreshTask == nil else { return }
-    autoContactRefreshTask = Task { [weak self] in
+    autoContactRefreshTask = Task(priority: .utility) { [weak self] in
       guard let self else { return }
       await runAutoContactRefreshLoop()
     }
@@ -537,6 +546,13 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     }
     // Stream ended - transport disconnected
     logger.info("Receive loop ended (stream exhausted)")
+    if !Task.isCancelled {
+      receiveStreamExhausted = true
+    }
+    if isStopped {
+      await dispatcher.finishAllSubscriptions()
+      return
+    }
     // Publish the loss only when the stream ended unexpectedly. During stop() or a
     // failed-start unwind the session has already published its terminal state
     // (.disconnected or .failed); a late .disconnected here would overwrite it.
@@ -573,9 +589,21 @@ public actor MeshCoreSession: MeshCoreSessionProtocol {
     }
 
     trackContactChanges(event: event)
+    await logUnacceptedPendingSlotReplyIfIdle(event)
     await dispatcher.dispatch(event)
     if case .channelInfo = event {
       dispatchedChannelInfoCountForTest += 1
+    }
+  }
+
+  private func logUnacceptedPendingSlotReplyIfIdle(_ event: MeshEvent) async {
+    switch event {
+    case .binaryResponse, .loginSuccess, .loginFailed, .statusResponse:
+      guard await !meshRequestGate.hasActiveHolder else { return }
+      let holdActive = await meshRequestGate.hasAnyActiveHold
+      gateLogger.debug("Unaccepted \(event.caseName) received with no active exchange (holdActive=\(holdActive))")
+    default:
+      break
     }
   }
 

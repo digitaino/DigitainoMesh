@@ -11,7 +11,8 @@ enum SettingsSubpage: Hashable {
   case recentlyBlocked
   case blockedChannelSenders
   case blockedContacts
-  case trustedContacts
+  case telemetry
+  case telemetrySharing(contactID: UUID)
   case deviceNotificationRules
   case remoteCLIContacts
   case translateIntoLanguage
@@ -21,6 +22,7 @@ enum SettingsSubpage: Hashable {
   case support
   case bluetoothLink
   case wifiLink
+  case quickReplies
   case deviceInfoTelemetryHistory(publicKey: Data)
   case deviceInfoLocationMap(publicKey: Data, fix: NodeLocationFix, name: String?)
 
@@ -34,7 +36,7 @@ enum SettingsSubpage: Hashable {
       detail == .deviceInfo && device?.publicKey == publicKey
     case let .deviceInfoLocationMap(publicKey, _, _):
       detail == .deviceInfo && device?.publicKey == publicKey
-    case .configExport, .configImport, .copyToRadio, .trustedContacts:
+    case .configExport, .configImport, .copyToRadio, .telemetry, .telemetrySharing:
       detail == .advanced
     case .deviceNotificationRules:
       detail == .notifications
@@ -52,6 +54,8 @@ enum SettingsSubpage: Hashable {
       detail == .advanced && device?.supportsDefaultFloodScope == true
     case .support:
       detail == .appearance
+    case .quickReplies:
+      detail == .chats
     }
   }
 
@@ -143,8 +147,10 @@ private struct SettingsSubpageDestination: View {
       BlockedChannelSendersView()
     case .blockedContacts:
       BlockedContactsView()
-    case .trustedContacts:
-      TrustedContactsPickerView()
+    case .telemetry:
+      TelemetrySettingsView()
+    case let .telemetrySharing(contactID):
+      TelemetrySharingView(contactID: contactID)
     case .deviceNotificationRules:
       DeviceNotificationRulesView()
     case .remoteCLIContacts:
@@ -155,6 +161,8 @@ private struct SettingsSubpageDestination: View {
       OfflineMapSettingsView()
     case .support:
       SupportDevelopmentView()
+    case .quickReplies:
+      QuickRepliesSettingsView()
     case .presetLocation:
       if case let .radio(session) = context {
         PresetLocationView()

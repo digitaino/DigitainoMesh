@@ -1,5 +1,6 @@
 import Foundation
 @testable import MC1
+import MC1Services
 import Testing
 
 @Suite("DevicePreferenceStore Tests")

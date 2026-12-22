@@ -39,10 +39,10 @@ public extension MessageService {
     radioID: UUID,
     textType: TextType = .plain
   ) async throws -> (id: UUID, timestamp: UInt32) {
-    // Keep this send in the retirement barrier through the Sent write if scope cleanup triggers recovery.
+    // retireInlineSends waits until the Sent write in this function finishes.
     try beginInlineSend()
     defer { endInlineSend() }
-    try await rejectIfChannelTextTooLong(text, radioID: radioID)
+    let prepared = try await prepareChannelMessage(text, radioID: radioID)
 
     let messageID = UUID()
     let timestamp = UInt32(Date().timeIntervalSince1970)
@@ -52,16 +52,25 @@ public extension MessageService {
       id: messageID,
       radioID: radioID,
       channelIndex: channelIndex,
-      text: text,
+      text: prepared.text,
       timestamp: timestamp,
-      textType: textType
+      textType: textType,
+      senderNodeName: prepared.senderNodeName
     )
     try await dataStore.saveMessage(messageDTO)
+    await harvestOutgoingDatagramPathsIfNeeded(messageDTO)
+    await heardRepeatsService?.noteSentChannelMessage(channelIndex: channelIndex, timestamp: timestamp)
 
     do {
-      try await withPoolBackoff(transientCode: FirmwareDeviceErrorCode.channelMessageNotFound, config: config.poolBackoff, logger: logger) {
+      let transmission = try await channelTransmission(
+        text: prepared.text,
+        senderNodeName: prepared.senderNodeName,
+        radioID: radioID,
+        meshSeqSendTime: timestamp
+      )
+      try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
         try await sendChannelMessageWithScope(
-          text: text,
+          transmission,
           channelIndex: channelIndex,
           radioID: radioID,
           timestamp: Date(timeIntervalSince1970: TimeInterval(timestamp))
@@ -97,7 +106,7 @@ public extension MessageService {
     radioID: UUID,
     textType: TextType = .plain
   ) async throws -> MessageDTO {
-    try await rejectIfChannelTextTooLong(text, radioID: radioID)
+    let prepared = try await prepareChannelMessage(text, radioID: radioID)
 
     let messageID = UUID()
     let timestamp = UInt32(Date().timeIntervalSince1970)
@@ -106,23 +115,38 @@ public extension MessageService {
       id: messageID,
       radioID: radioID,
       channelIndex: channelIndex,
-      text: text,
+      text: prepared.text,
       timestamp: timestamp,
-      textType: textType
+      textType: textType,
+      senderNodeName: prepared.senderNodeName
     )
     try await dataStore.saveMessage(messageDTO)
+    await harvestOutgoingDatagramPathsIfNeeded(messageDTO)
+    await heardRepeatsService?.noteSentChannelMessage(channelIndex: channelIndex, timestamp: timestamp)
 
     return messageDTO
   }
 
+  /// An RX row saved before the message is attached here. A later row is attached by `processForRepeats`.
+  /// The harvest writes only while `HeardRepeatsService` still owns this radio.
+  private func harvestOutgoingDatagramPathsIfNeeded(_ message: MessageDTO) async {
+    guard message.isOutgoing, message.isChannelDatagram else { return }
+    await datagramPathHarvest?(message)
+  }
+
   /// Sends an already-created pending channel message.
-  ///
-  /// Use this after ``createPendingChannelMessage(text:channelIndex:radioID:textType:)``
-  /// to transmit the message over the mesh. Updates the message status to `.sent` on
-  /// success or `.failed` on error.
-  ///
-  /// - Parameter messageID: The ID of the pending message to send
   func sendPendingChannelMessage(messageID: UUID) async throws {
+    let outcome = try await sendPendingChannelMessageOutcome(messageID: messageID)
+    if case let .failed(error, _) = outcome {
+      throw error
+    }
+  }
+
+  @discardableResult
+  internal func sendPendingChannelMessageOutcome(
+    messageID: UUID,
+    preserveTimestamp: Bool = false
+  ) async throws -> ChannelSendOutcome {
     // Catch 1: validation guards + send + status flip. Validation lives
     // inside the do/catch so a missing message or missing channel index
     // consistently writes `.failed` to the DB before propagating — paired
@@ -131,6 +155,9 @@ public extension MessageService {
     // .failed (retry button visible).
     let radioID: UUID
     let channelIndex: UInt8
+    let initialTimestamp: UInt32
+    var messageTimestamp: UInt32
+    var sentDatagram = false
     do {
       guard let message = try await dataStore.fetchMessage(id: messageID) else {
         throw MessageServiceError.sendFailed("Message not found")
@@ -140,16 +167,45 @@ public extension MessageService {
       }
       radioID = message.radioID
       channelIndex = idx
+      initialTimestamp = message.timestamp
+      messageTimestamp = initialTimestamp
 
       let isReaction = message.reactionTargetMessageID != nil
       let alreadyAccepted = isReaction && (acceptedChannelReactions.contains(messageID) || message.status == .sent)
       if !alreadyAccepted {
-        try await withPoolBackoff(transientCode: FirmwareDeviceErrorCode.channelMessageNotFound, config: config.poolBackoff, logger: logger) {
+        let meshSeqSendTime = Self.meshSeqAirTime(
+          for: message,
+          preserveStored: preserveTimestamp,
+          bumpOnCollision: false
+        )
+        if let meshSeqSendTime {
+          messageTimestamp = meshSeqSendTime
+          if meshSeqSendTime != message.timestamp {
+            try await dataStore.updateMessageTimestamp(id: messageID, timestamp: meshSeqSendTime)
+          }
+        }
+        let transmission = try await channelTransmission(
+          text: message.text,
+          senderNodeName: message.senderNodeName,
+          radioID: radioID,
+          meshSeqSendTime: meshSeqSendTime
+        )
+        if case .datagram = transmission {
+          sentDatagram = true
+          if meshSeqSendTime == nil {
+            let airTime = UInt32(Date().timeIntervalSince1970)
+            messageTimestamp = airTime
+            if airTime != message.timestamp {
+              try await dataStore.updateMessageTimestamp(id: messageID, timestamp: airTime)
+            }
+          }
+        }
+        try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
           try await sendChannelMessageWithScope(
-            text: message.text,
+            transmission,
             channelIndex: channelIndex,
             radioID: radioID,
-            timestamp: Date(timeIntervalSince1970: TimeInterval(message.timestamp))
+            timestamp: Date(timeIntervalSince1970: TimeInterval(messageTimestamp))
           )
         }
         if isReaction { acceptedChannelReactions.insert(messageID) }
@@ -165,8 +221,14 @@ public extension MessageService {
         throw error
       }
     } catch {
-      if case MessageServiceError.persistenceError = error { throw error }
-      try await failMessageAndRethrow(error, messageID: messageID)
+      if error is CancellationError || Task.isCancelled {
+        throw CancellationError()
+      }
+      if case MessageServiceError.persistenceError = error {
+        return .failed(error: error, sentDatagram: sentDatagram)
+      }
+      let wrapped = try await recordMessageFailure(error, messageID: messageID)
+      return .failed(error: wrapped, sentDatagram: sentDatagram)
     }
 
     // Catch 2: post-status bookkeeping. Status is already .sent in DB; the
@@ -186,24 +248,48 @@ public extension MessageService {
         latitude: transmitFix?.latitude,
         longitude: transmitFix?.longitude
       )
-      statusEventBroadcaster.yield(.statusResolved(messageID: messageID, status: .sent, roundTripTime: nil))
+      let didUpdateTimestamp = (messageTimestamp != initialTimestamp) || (preserveTimestamp && sentDatagram)
+      statusEventBroadcaster.yield(.statusResolved(
+        messageID: messageID,
+        status: .sent,
+        roundTripTime: nil,
+        timestampUpdated: didUpdateTimestamp
+      ))
       if let channel = try await dataStore.fetchChannel(radioID: radioID, index: channelIndex) {
         try await dataStore.updateChannelLastMessage(channelID: channel.id, date: Date())
       }
     } catch {
       logger.warning("Channel post-status bookkeeping failed messageID=\(messageID) status=.sent already committed: \(String(describing: error))")
     }
+    return .sent(timestamp: messageTimestamp, sentDatagram: sentDatagram)
   }
 
-  /// Resends a channel message, preserving its wire timestamp only during recovery.
+  /// Recovery keeps the wire timestamp; a user resend stamps a new one. An MCOimg keeps the nonce prepared before admission.
   /// Returns that timestamp so reaction indexing matches the send.
   @discardableResult
   func resendChannelMessage(
     messageID: UUID,
     preserveTimestamp: Bool = false
   ) async throws -> UInt32 {
+    let outcome = try await resendChannelMessageOutcome(
+      messageID: messageID,
+      preserveTimestamp: preserveTimestamp
+    )
+    switch outcome {
+    case let .sent(timestamp, _):
+      return timestamp
+    case let .failed(error, _):
+      throw error
+    }
+  }
+
+  internal func resendChannelMessageOutcome(
+    messageID: UUID,
+    preserveTimestamp: Bool = false
+  ) async throws -> ChannelSendOutcome {
     // Publish .resent after .sent commits, even if send-count bookkeeping fails.
     var sentCommitted = false
+    var sentDatagram = false
 
     let wireTimestamp: UInt32
     do {
@@ -214,8 +300,16 @@ public extension MessageService {
         throw MessageServiceError.sendFailed("Not a channel message")
       }
 
+      let meshSeqSendTime = Self.meshSeqAirTime(
+        for: message,
+        preserveStored: preserveTimestamp,
+        bumpOnCollision: true
+      )
       let wireDate: Date
-      if preserveTimestamp {
+      if let meshSeqSendTime {
+        wireTimestamp = meshSeqSendTime
+        wireDate = Date(timeIntervalSince1970: TimeInterval(meshSeqSendTime))
+      } else if preserveTimestamp {
         wireTimestamp = message.timestamp
         wireDate = Date(timeIntervalSince1970: TimeInterval(wireTimestamp))
       } else {
@@ -227,14 +321,27 @@ public extension MessageService {
       if !preserveTimestamp {
         try await dataStore.prepareChannelMessageResend(id: messageID, timestamp: wireTimestamp)
       }
+      await heardRepeatsService?.noteSentChannelMessage(channelIndex: channelIndex, timestamp: wireTimestamp)
       let isReaction = message.reactionTargetMessageID != nil
       let alreadyAccepted = isReaction && (
         acceptedChannelReactions.contains(messageID) || (preserveTimestamp && message.status == .sent)
       )
       if !alreadyAccepted {
-        try await withPoolBackoff(transientCode: FirmwareDeviceErrorCode.channelMessageNotFound, config: config.poolBackoff, logger: logger) {
+        let transmission = try await channelTransmission(
+          text: message.text,
+          senderNodeName: message.senderNodeName,
+          radioID: message.radioID,
+          meshSeqSendTime: meshSeqSendTime
+        )
+        if case .datagram = transmission {
+          sentDatagram = true
+          if preserveTimestamp, meshSeqSendTime == nil {
+            try await dataStore.updateMessageTimestamp(id: messageID, timestamp: UInt32(Date().timeIntervalSince1970))
+          }
+        }
+        try await withPoolBackoff(transientCode: channelPoolErrorCode(transmission), config: config.poolBackoff, logger: logger) {
           try await sendChannelMessageWithScope(
-            text: message.text,
+            transmission,
             channelIndex: channelIndex,
             radioID: message.radioID,
             timestamp: wireDate
@@ -254,8 +361,14 @@ public extension MessageService {
       }
       sentCommitted = true
     } catch {
-      if case MessageServiceError.persistenceError = error { throw error }
-      try await failMessageAndRethrow(error, messageID: messageID)
+      if error is CancellationError || Task.isCancelled {
+        throw CancellationError()
+      }
+      if case MessageServiceError.persistenceError = error {
+        return .failed(error: error, sentDatagram: sentDatagram)
+      }
+      let wrapped = try await recordMessageFailure(error, messageID: messageID)
+      return .failed(error: wrapped, sentDatagram: sentDatagram)
     }
 
     // Status is already .sent. A send-count failure cannot undo radio acceptance.
@@ -282,7 +395,32 @@ public extension MessageService {
       statusEventBroadcaster.yield(.resent(messageID: messageID))
     }
 
-    return wireTimestamp
+    return .sent(timestamp: wireTimestamp, sentDatagram: sentDatagram)
+  }
+
+  static func meshSeqAirTime(
+    for message: MessageDTO,
+    preserveStored: Bool,
+    bumpOnCollision: Bool,
+    now: Date = Date()
+  ) -> UInt32? {
+    guard message.senderNodeName != nil,
+          (try? MeshSeqCodec.rawPayload(fromText: message.text)) != nil else { return nil }
+    if preserveStored { return message.timestamp }
+    let minted = UInt32(now.timeIntervalSince1970)
+    if bumpOnCollision, minted == message.timestamp {
+      return minted &+ 1
+    }
+    return minted
+  }
+
+  private func channelPoolErrorCode(_ transmission: ChannelTransmission) -> UInt8 {
+    switch transmission {
+    case .text:
+      FirmwareDeviceErrorCode.channelMessageNotFound
+    case .datagram:
+      FirmwareDeviceErrorCode.channelDataTableFull
+    }
   }
 
   private func createOutgoingChannelMessage(
@@ -291,7 +429,8 @@ public extension MessageService {
     channelIndex: UInt8,
     text: String,
     timestamp: UInt32,
-    textType: TextType
+    textType: TextType,
+    senderNodeName: String?
   ) async -> MessageDTO {
     let message = Message(
       id: id,
@@ -308,6 +447,10 @@ public extension MessageService {
     let sendFix = await currentSendFix()
     message.userLatitude = sendFix?.latitude
     message.userLongitude = sendFix?.longitude
+    if let senderNodeName {
+      // The datagram sender. A later node rename must not change this field.
+      message.senderNodeName = senderNodeName
+    }
     return MessageDTO(from: message)
   }
 
@@ -323,5 +466,12 @@ public extension MessageService {
     guard text.utf8.count <= maxBytes else {
       throw MessageServiceError.messageTooLong
     }
+  }
+}
+
+extension MessageService {
+  enum ChannelSendOutcome: Sendable {
+    case sent(timestamp: UInt32, sentDatagram: Bool)
+    case failed(error: any Error, sentDatagram: Bool)
   }
 }

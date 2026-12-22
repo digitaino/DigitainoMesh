@@ -356,6 +356,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "设备上已禁用此功能。";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "后台请求已被更高优先级的操作中断。";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "设备固件不支持该命令。";
 
@@ -506,6 +509,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "无法分享节点。该节点的广播可能缺失或过旧。";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "请先从观察列表中移除，再取消收藏。";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "未连接到设备。";
 
@@ -523,6 +529,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "消息超出允许的最大长度。";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "此图片需要无线电固件 1.15 或更高版本。";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "未连接到设备。";
@@ -843,93 +852,62 @@
 "packetScope.title" = "网络视图";
 "packetScope.refresh" = "刷新";
 "packetScope.loading" = "正在检查观察站…";
-"packetScope.observerCount" = "观察站（%d）";
 "packetScope.notObserved" = "没有观察站听到此数据包";
 "packetScope.notObservedFooter" = "该数据包未到达观察站网络——但仍可能已在网状网中送达。观察站仅覆盖其所在区域。";
 "packetScope.coverageFooter" = "覆盖情况仅反映所配置的观察站网络。消息可能已送达但未被观察到。";
-"packetScope.signalFooter" = "只有观察站直接收到发送方电台时才显示信号值。经过中继时，该数值衡量的是中继的链路。";
-"packetScope.heardDirectly" = "直接听到";
-"packetScope.via" = "经由 %@";
 "packetScope.error.disabled" = "Packet Scope 已在设置中关闭。";
 "packetScope.error.invalidBaseUrl" = "Packet Scope 服务器地址不是有效的 HTTPS URL。";
 "packetScope.error.invalidResponse" = "观察站服务器返回了应用无法读取的响应。";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
-"packetScope.bestSignal" = "最佳直接信号";
-"packetScope.shortestRoute" = "最短路径";
 "packetScope.direct" = "直达，无中继";
 "packetScope.hopCount" = "%d 跳";
-"packetScope.propagation" = "传播";
-"packetScope.spreadSeconds" = "%@ 秒传遍网状网";
-"packetScope.receptions" = "接收总次数";
-"packetScope.timesHeard" = "×%d";
 
 /* Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat */
 "packetScope.error.unreadableHash" = "此消息的数据包标识符无法读取，未进行查询。";
 "packetScope.retriedFooter" = "已发送 %d 次；每次尝试都是独立数据包。此处显示最先被听到的那一个。";
 
-/* Location: PacketScopeDetailView.swift - row caption under the coverage map for an observer it cannot place */
-"packetScope.observerNotOnMap" = "无位置";
 
 /* Location: PacketScopeDetailView.swift - redesigned observer panel: headline, live state, sort menu, route ladder */
-"packetScope.heardBy" = "%d 个观察站听到";
-"packetScope.best" = "直接最佳 %@";
-"packetScope.shortest" = "最短 %@";
 "packetScope.stillArriving" = "仍在接收";
-"packetScope.settled" = "已稳定";
-"packetScope.settledIn" = "%@ 秒后稳定";
 "packetScope.hopOne" = "1 跳";
-"packetScope.sort" = "排序";
-"packetScope.sortFewestHops" = "跳数最少";
-"packetScope.sortMostObservers" = "观察站最多";
-"packetScope.sortFirstHeard" = "最先收到";
-"packetScope.new" = "新";
 "packetScope.showAll" = "显示全部";
 
 /* Packet Scope: focus (route / observer selection on the map) */
-"packetScope.filterAll" = "全部";
-"packetScope.tapHint" = "点按一条路径，再点按观察站，即可在地图上追踪";
 "packetScope.hintRoute" = "在地图上显示这条路径";
-"packetScope.hintPath" = "显示经由此路径收到它的所有观察站";
-"packetScope.notOnMapRoute" = "这条路径无法在地图上绘制";
-"packetScope.notOnMapPath" = "此路径无法在地图上绘制";
-"packetScope.notOnMapObserver" = "该观测点未公布位置，其中继器也都无法定位";
 "packetScope.hopNotOnMap" = "不在地图上";
-"packetScope.tailUnknown" = "+%d 跳不在地图上";
-"packetScope.sameDrawnPath" = "%d 条路径绘制的是同一轨迹";
-"packetScope.rssiBest" = "直接 RSSI %@ dBm";
-"packetScope.heardOffset" = "+%@ 秒";
-"packetScope.heardDirectlyInline" = "直接收到";
-"packetScope.lowerBound" = "≥ %@";
-"packetScope.farthest" = "最远 %@";
-"packetScope.directCount" = "%d 个直接收到";
-"packetScope.sortFarthest" = "最远";
-"packetScope.drawn" = "已绘制 %@";
-"packetScope.routeCount" = "%d 条路径";
-"packetScope.previousRoute" = "上一条路径";
-"packetScope.nextRoute" = "下一条路径";
-"packetScope.showObservers" = "显示观测点";
-"packetScope.hideObservers" = "隐藏观测点";
 "packetScope.copySummary" = "复制摘要";
-"packetScope.a11yExpanded" = "已展开";
-"packetScope.a11yCollapsed" = "已折叠";
-"packetScope.a11yNotDrawable" = "未在地图上显示";
-"packetScope.a11yShowingRoute" = "正在显示经 %2$@ 到 %1$@ 的路径";
-"packetScope.a11yShowingObserver" = "正在显示到 %2$@ 的 %1$d 条路径";
-"packetScope.a11yShowingAll" = "正在显示所有观测点";
-"packetScope.routeOne" = "1 条路径";
-"packetScope.pathObserverOne" = "1 个观察站";
-"packetScope.pathObservers" = "%d 个观察站";
-"packetScope.tailUnknownOne" = "+1 跳不在地图上";
-"packetScope.a11yShowingObserverOne" = "正在显示到 %@ 的 1 条路径";
-"packetScope.a11yShowingPathOne" = "正在显示经由 %@ 收到它的 1 个观察站";
-"packetScope.a11yShowingPath" = "正在显示经由 %2$@ 收到它的 %1$d 个观察站";
-"packetScope.a11yShowingDirect" = "正在显示 %@ 的直接接收";
 
-/* Location: PacketScopeDetailView.swift - grouping the observer list by path or by observer */
-"packetScope.groupBy" = "分组方式";
-"packetScope.groupByPath" = "按路径";
-"packetScope.groupByObserver" = "按观察站";
-"packetScope.sortMostRoutes" = "路由最多";
-"packetScope.hintObserver" = "在地图上显示该观察站的路由";
-"packetScope.tapHintObserver" = "轻点一个观察站，再轻点一条路由，即可在地图上追踪";
+
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.error.serverStarting" = "观测服务器刚刚启动，尚未载入数据包。请一分钟后重试。";
+"packetScope.reachedAreas" = "已到达 %1$d 个地区：%2$@";
+"packetScope.reachedList" = "已到达 %@";
+"packetScope.north" = "北至 %@";
+"packetScope.west" = "西至 %@";
+"packetScope.south" = "南至 %@";
+"packetScope.east" = "东至 %@";
+"packetScope.reportedBy" = "%2$d 个在线观测站中有 %1$d 个报告";
+"packetScope.reportedByCount" = "%d 个观测站报告";
+"packetScope.farthestDistance" = "最远 %@";
+"packetScope.firstRepeater" = "首个中继";
+"packetScope.probably" = "可能是 %@";
+"packetScope.unknownRepeater" = "未知，ID %@";
+"packetScope.guessOnlyMatch" = "许多中继可能共用 ID %@。这是本机唯一认识的一个。";
+"packetScope.guessOthers" = "ID %1$@ 也与 %2$@ 相符。";
+"packetScope.inReports" = "见于 %2$d 份报告中的 %1$d 份";
+"packetScope.heardDirectlyBy" = "未经中继直接收到：%@";
+"packetScope.shortIDs" = "此消息使用了短中继 ID，其中继只是推测，因此不计入地区。";
+"packetScope.unknownStart" = "发送者的位置未知，因此不显示距离。";
+"packetScope.findingTowns" = "正在查询地名：%1$d / %2$d";
+"packetScope.noLocationSection" = "已报告，但未公布位置";
+"packetScope.noReport" = "没有报告";
+"packetScope.noReportFooter" = "这些观测站当时在线，但没有报告此消息。消息仍可能已到达那里。";
+"packetScope.offline" = "离线";
+"packetScope.lastSeen" = "最后在线：%@";
+"packetScope.howItGotThere" = "到达路径";
+"packetScope.otherPaths" = "其他路径（%d）";
+"packetScope.sentBy" = "发送者";
+"packetScope.heardAt" = "收到者";
+"packetScope.relayedBy" = "中继者";
+"packetScope.allAreas" = "所有地区";

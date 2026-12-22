@@ -128,9 +128,10 @@ public extension ConnectionManager {
     logger.info("Activation: room session reset done")
 
     // Populate radioID on existing devices and backfill deduplication keys (one-time migration)
+    nonisolated(unsafe) let migrationDefaults = defaults
     do {
       logger.info("Activation: running one-time store migrations")
-      try await persistenceStore.performRadioIDMigration()
+      try await persistenceStore.performRadioIDMigration(defaults: migrationDefaults)
     } catch {
       logger.error("radioID migration failed: \(error)")
     }
@@ -166,6 +167,12 @@ public extension ConnectionManager {
       try await persistenceStore.performSortDateNormalizationMigration()
     } catch {
       logger.error("sortDate normalization migration failed: \(error)")
+    }
+
+    do {
+      try await persistenceStore.performContactAvatarMigration()
+    } catch {
+      logger.error("contact avatar migration failed: \(error)")
     }
 
     guard desiredRequest?.id == activationRequestID else { return }

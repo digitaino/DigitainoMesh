@@ -87,7 +87,7 @@ struct HeardRepeatsMapView: View {
         MessagePathMapCanvas(
           locatedNodes: locatedNodes,
           linesOverride: lines,
-          cameraBottomSheetFraction: panelHeight / max(proxy.size.height, 1)
+          cameraBottomPadding: panelHeight + proxy.safeAreaInsets.bottom
         )
         .safeAreaInset(edge: .bottom, spacing: 0) {
           floatingPanel(maxListHeight: proxy.size.height * Self.panelMaxHeightFraction)
@@ -109,14 +109,13 @@ struct HeardRepeatsMapView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
   }
 
-  /// "Heard: N repeats" — the same figure the message's detail rows show,
+  /// The heard count, the same figure the message's detail rows show,
   /// so the panel names what the loops below it draw.
   private var panelHeader: some View {
     HStack {
-      let word = repeats.count == 1
-        ? L10n.Chats.Chats.Message.Repeat.singular
-        : L10n.Chats.Chats.Message.Repeat.plural
-      Text(L10n.Chats.Chats.Message.Info.heardRepeats(repeats.count, word))
+      Text(repeats.count == 1
+        ? L10n.Chats.Chats.Message.Detail.Summary.heardRepeatsSingular
+        : L10n.Chats.Chats.Message.Detail.Summary.heardRepeatsPlural(repeats.count))
         .font(.subheadline.weight(.medium))
       Spacer(minLength: 0)
     }

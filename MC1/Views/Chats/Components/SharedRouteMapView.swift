@@ -614,7 +614,7 @@ struct MessagePathMapCanvas: View {
   /// Span used when the path resolves to a single node, with no bounding box to fit.
   private static let singleNodeSpanDelta: CLLocationDegrees = 0.05
   /// A small breathing margin around the multi-node bounding box. With no host
-  /// panel the fit passes `cameraBottomSheetFraction: 0`, so
+  /// panel the fit passes `cameraBottomPadding: 0`, so
   /// `setVisibleCoordinateBounds` already insets by the safe-area padding that
   /// clears the nav bar and controls;
   /// anything much above 1 double-margins that and leaves the path filling a
@@ -638,11 +638,11 @@ struct MessagePathMapCanvas: View {
   /// API, §2.3). The coverage map puts its link substrate here; the path
   /// screens leave it empty.
   var overlays: [MapOverlay] = []
-  /// Share of the screen a panel covers at the bottom, so a camera fit frames
+  /// Points a panel covers at the bottom of the screen, so a camera fit frames
   /// the path in the space left above it. The map ignores the safe area, so its
   /// own `safeAreaInsets` can't report a SwiftUI inset — the host states it.
   /// 0 (the default) is a canvas with nothing on top of it.
-  var cameraBottomSheetFraction: CGFloat = 0
+  var cameraBottomPadding: CGFloat = 0
   /// The coordinates the camera frames and re-fits on. Defaults to every node
   /// in `locatedNodes`; a host whose nodes include decoration that must not
   /// drive the camera — a badge revealed on selection — passes its pins here.
@@ -677,9 +677,12 @@ struct MessagePathMapCanvas: View {
   /// One sentence describing what the map is showing, read by VoiceOver in
   /// place of a map it cannot otherwise describe. Nil leaves the map silent.
   var accessibilitySummary: String?
+  /// The blue "you are here" dot. A map about where a message went hides it: beside the message's
+  /// own places it reads as one of them.
+  var showsUserPuck = true
 
   /// How long after a focus fit the host's panel has finished resizing. The
-  /// fit reads `cameraBottomSheetFraction` as it was when the version bumped,
+  /// fit reads `cameraBottomPadding` as it was when the version bumped,
   /// and a panel that changes height on selection reports it only after
   /// layout — the same reason the style-load fit needs its settle re-fit.
   private static let focusSettleDelay: Duration = .milliseconds(350)
@@ -688,6 +691,7 @@ struct MessagePathMapCanvas: View {
   @State private var cameraRegionVersion = 0
   @State private var mapStyle: MapStyleSelection = .standard
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue) private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
   @State private var showLabels = true
   @State private var isStyleLoaded = false
   @State private var isCenteredOnUser = false
@@ -734,17 +738,18 @@ struct MessagePathMapCanvas: View {
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,
         labelPlacement: labelPlacement,
+        showsGrid: showsGrid,
         // Gated on existing authorization: MapLibre prompts for permission itself
         // when the puck is enabled while status is undetermined, and opening a
         // message's path hasn't earned a system dialog. The explicit locate tap
         // below is where prompting belongs; a grant there flips this on.
-        showsUserLocation: appState.locationService.isAuthorized,
+        showsUserLocation: showsUserPuck && appState.locationService.isAuthorized,
         isInteractive: true,
         showsScale: true,
         isNorthLocked: isNorthLocked,
         cameraRegion: $cameraRegion,
         cameraRegionVersion: cameraRegionVersion,
-        cameraBottomSheetFraction: cameraBottomSheetFraction,
+        fitPadding: UIEdgeInsets(top: 0, left: 0, bottom: cameraBottomPadding, right: 0),
         onPointTap: onPointTap.map { handler in { point, _ in handler(point) } },
         onMapTap: onMapTap.map { handler in { _ in handler() } },
         onCameraRegionChange: { cameraRegion = $0 },
@@ -764,8 +769,9 @@ struct MessagePathMapCanvas: View {
             isCenteredOnUser: isCenteredOnUser,
             isNorthLocked: $isNorthLocked,
             showLabels: $showLabels,
+            showsGrid: $showsGrid,
             mapStyleSelection: $mapStyle,
-            viewportBounds: cameraRegion?.toMLNCoordinateBounds()
+            viewportBounds: { cameraRegion?.toMLNCoordinateBounds() }
           ) {
             if !locatedNodes.isEmpty {
               Button(L10n.Chats.Chats.Path.centerOnPath, systemImage: "arrow.up.left.and.arrow.down.right") {

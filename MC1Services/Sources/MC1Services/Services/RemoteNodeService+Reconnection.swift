@@ -10,7 +10,8 @@ public extension RemoteNodeService {
     await stopEventMonitoring()
     let connectedSessions: [RemoteNodeSessionDTO]
     do {
-      connectedSessions = try await dataStore.fetchRemoteNodeSessions(radioID: radioID).filter(\.isConnected)
+      connectedSessions = try await dataStore.fetchRemoteNodeSessions(radioID: radioID)
+        .filter { $0.isConnected && $0.isRoom }
     } catch {
       logger.error("Failed to fetch connected sessions for Link disconnection: \(error)")
       return []
@@ -49,36 +50,36 @@ public extension RemoteNodeService {
     isReauthenticating = true
     defer { isReauthenticating = false }
 
-    // Fetch current session state for each ID
-    var sessionsToReauth: [RemoteNodeSessionDTO] = []
-    for id in sessionIDs {
-      if let session = try? await dataStore.fetchRemoteNodeSession(id: id), session.radioID == radioID {
-        sessionsToReauth.append(session)
-      } else {
-        logger.warning("Session \(id) not found for re-auth, skipping")
-      }
-    }
-
-    guard !sessionsToReauth.isEmpty else { return }
-
-    logger.info("Link reconnection: re-authenticating \(sessionsToReauth.count) session(s)")
-    for remoteSession in sessionsToReauth {
+    logger.info("Link reconnection: checking \(sessionIDs.count) session(s)")
+    for sessionID in sessionIDs {
       guard !Task.isCancelled, !isRetired else { return }
+      guard sessionAuthGenerations[sessionID, default: 0] == 0 else { continue }
+      guard let remoteSession = try? await dataStore.fetchRemoteNodeSession(id: sessionID),
+            remoteSession.radioID == radioID,
+            !remoteSession.isConnected else {
+        continue
+      }
+      guard !Task.isCancelled, !isRetired else { return }
+      guard sessionAuthGenerations[sessionID, default: 0] == 0 else { continue }
+
       let previousPermission = remoteSession.permissionLevel
       do {
-        let result = try await login(sessionID: remoteSession.id)
-        guard !Task.isCancelled, !isRetired else { return }
-        let permission = result.permissionLevel(for: remoteSession.role)
-        if permission < previousPermission {
-          await disconnect(sessionID: remoteSession.id)
+        let result = try await loginForReconnection(
+          session: remoteSession,
+          minimumPermission: previousPermission,
+          expectedAuthGeneration: 0
+        )
+        if result.permissionLevel(for: remoteSession.role) < previousPermission {
+          logger.warning("Re-auth downgraded session \(sessionID), keeping disconnected")
         }
       } catch RemoteNodeError.cancelled {
-        // A newer login for this node can supersede background re-authentication.
+        continue
+      } catch is CancellationError {
+        guard !Task.isCancelled, !isRetired else { return }
         continue
       } catch {
         guard !Task.isCancelled, !isRetired else { return }
-        await disconnect(sessionID: remoteSession.id)
-        logger.warning("Re-auth failed for session \(remoteSession.id): \(error)")
+        logger.warning("Re-auth failed for session \(sessionID): \(error)")
       }
     }
   }

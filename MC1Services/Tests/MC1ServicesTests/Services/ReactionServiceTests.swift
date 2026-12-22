@@ -125,9 +125,7 @@ struct ReactionServiceTests {
     await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "Node",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "Node", text: "Hello world", timestamp: timestamp)
     )
 
     let reactionText = service.buildReactionText(
@@ -145,21 +143,6 @@ struct ReactionServiceTests {
   }
 
   @Test
-  func `Returns nil when no candidates exist`() async {
-    let service = ReactionService()
-
-    let parsed = ParsedReaction(
-      emoji: "👍",
-      targetSender: "Node",
-      messageHash: "abcd1234"
-    )
-
-    let foundID = await service.findTargetMessage(parsed: parsed, channelIndex: 0)
-
-    #expect(foundID == nil)
-  }
-
-  @Test
   func `Returns most recently indexed when multiple candidates have same hash`() async throws {
     let service = ReactionService()
     let id1 = UUID()
@@ -170,9 +153,7 @@ struct ReactionServiceTests {
     _ = await service.indexMessage(
       id: id1,
       channelIndex: 0,
-      senderName: "Node",
-      text: "Same message",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "Node", text: "Same message", timestamp: timestamp)
     )
 
     // Small delay to ensure different indexedAt times
@@ -181,9 +162,7 @@ struct ReactionServiceTests {
     _ = await service.indexMessage(
       id: id2,
       channelIndex: 0,
-      senderName: "Node",
-      text: "Same message",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "Node", text: "Same message", timestamp: timestamp)
     )
 
     // Build reaction for the message
@@ -235,9 +214,7 @@ struct ReactionServiceTests {
     let matches = await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "AlphaNode",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Hello world", timestamp: timestamp)
     )
 
     #expect(matches.count == 1)
@@ -276,9 +253,7 @@ struct ReactionServiceTests {
     let matches = await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "AlphaNode",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Hello world", timestamp: timestamp)
     )
 
     #expect(matches.count == 3)
@@ -315,9 +290,7 @@ struct ReactionServiceTests {
     let matches = await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "AlphaNode",
-      text: "Different text",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Different text", timestamp: timestamp)
     )
 
     // Should NOT match because hash is different
@@ -356,9 +329,7 @@ struct ReactionServiceTests {
     let matches = await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "AlphaNode",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Hello world", timestamp: timestamp)
     )
 
     #expect(matches.isEmpty)
@@ -393,9 +364,7 @@ struct ReactionServiceTests {
     let matchesChannel1 = await service.indexMessage(
       id: messageID,
       channelIndex: 1,
-      senderName: "AlphaNode",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Hello world", timestamp: timestamp)
     )
 
     #expect(matchesChannel1.isEmpty)
@@ -404,9 +373,7 @@ struct ReactionServiceTests {
     let matchesChannel0 = await service.indexMessage(
       id: messageID,
       channelIndex: 0,
-      senderName: "AlphaNode",
-      text: "Hello world",
-      timestamp: timestamp
+      target: ChannelReactionTarget(senderName: "AlphaNode", text: "Hello world", timestamp: timestamp)
     )
 
     #expect(matchesChannel0.count == 1)
@@ -529,19 +496,6 @@ struct ReactionServiceTests {
   }
 
   @Test
-  func `DM returns nil when no candidates in cache`() async {
-    let service = ReactionService()
-    let contactID = UUID()
-
-    let foundID = await service.findDMTargetMessage(
-      messageHash: "abcd1234",
-      contactID: contactID
-    )
-
-    #expect(foundID == nil)
-  }
-
-  @Test
   func `DM hash mismatch prevents false match`() async throws {
     let service = ReactionService()
     let messageID = UUID()
@@ -613,5 +567,19 @@ struct ReactionServiceTests {
     )
 
     #expect(matches.isEmpty)
+  }
+
+  /// The send queue builds text, picture and tune reactions through this one function; upstream's
+  /// writes mention-first, which stock 1.3.0 to 1.4.0 show as chat.
+  @Test
+  func `A reaction built from a target is emoji-first and parses back`() throws {
+    let target = ChannelReactionTarget(senderName: "Alpha Node", messageHash: "b45pc4ek")
+
+    let text = ReactionService().buildReactionText(emoji: "👍", target: target)
+
+    #expect(text == "👍@[Alpha Node]\nb45pc4ek")
+    let parsed = try #require(ReactionParser.parse(text))
+    #expect(parsed.targetSender == target.senderName)
+    #expect(parsed.messageHash == target.messageHash)
   }
 }

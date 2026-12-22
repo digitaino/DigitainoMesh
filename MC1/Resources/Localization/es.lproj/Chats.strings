@@ -14,6 +14,25 @@
 /* Location: ChatsView.swift - Search placeholder */
 "chats.search.placeholder" = "Buscar conversaciones";
 
+// TODO(translate)
+"chats.search.action" = "Search";
+"chats.search.inConversation" = "Search in %@";
+"chats.search.matchPosition" = "%d of %d";
+"chats.search.matchPositionCompact" = "%d/%d";
+"chats.search.noMatches" = "No matches";
+"chats.search.previousMatch" = "Older match";
+"chats.search.nextMatch" = "Newer match";
+"chats.search.showResultsList" = "Show results list";
+"chats.search.resultsTitle" = "Search Results";
+"chats.search.savedMessagesNotice" = "Searching saved messages";
+"chats.search.messageUnavailable" = "Message is no longer available";
+"chats.search.error" = "Search failed";
+"chats.search.clear" = "Clear search";
+"chats.search.section.conversations" = "Conversaciones";
+"chats.search.section.messages" = "Mensajes";
+"chats.search.seeAllConversations" = "Ver todo (%d)";
+"chats.search.showFewerConversations" = "Ver menos";
+
 /* Location: ChatsView.swift - Filter option for all conversations */
 "chats.filter.all" = "Todos";
 
@@ -52,7 +71,7 @@
 "chats.emptyState.noConversations.title" = "Sin conversaciones";
 
 /* Location: ChatsView.swift - Description when no conversations exist */
-"chats.emptyState.noConversations.description" = "Inicia una conversación desde Contactos";
+"chats.emptyState.noConversations.description" = "Inicia una conversación desde la pestaña Nodos";
 
 /* Location: ChatsView.swift - Title when no unread messages */
 "chats.emptyState.noUnread.title" = "Sin mensajes sin leer";
@@ -64,7 +83,7 @@
 "chats.emptyState.noDirectMessages.title" = "Sin mensajes directos";
 
 /* Location: ChatsView.swift - Description when no direct messages */
-"chats.emptyState.noDirectMessages.description" = "Inicia un chat desde Contactos";
+"chats.emptyState.noDirectMessages.description" = "Inicia un chat desde la pestaña Nodos";
 
 /* Location: ChatsView.swift - Title when no channels */
 "chats.emptyState.noChannels.title" = "Sin canales";
@@ -76,7 +95,7 @@
 "chats.emptyState.noRooms.title" = "Sin salas";
 
 /* Location: ChatsView.swift - Description when no rooms exist */
-"chats.emptyState.noRooms.description" = "Únete a una sala desde Contactos";
+"chats.emptyState.noRooms.description" = "Únete a una sala desde la pestaña Nodos";
 
 /* Location: ChatsView.swift - Split view placeholder when no conversation selected */
 "chats.emptyState.selectConversation" = "Selecciona una conversación";
@@ -600,9 +619,6 @@
 /* Location: UnifiedMessageBubble.swift - Context menu action to send again */
 "chats.message.action.sendAgain" = "Enviar de nuevo";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing heard repeats - %d is count, second %@ is "repeat" or "repeats" */
-"chats.message.info.heardRepeats" = "Escuchado: %d %@";
-
 /* Location: UnifiedMessageBubble.swift - Singular form of repeat */
 "chats.message.repeat.singular" = "repetición";
 
@@ -627,17 +643,74 @@
 /* Location: ActionsDetailsSection.swift - Diagnostic line under the Network View row when no echo has stamped the message's packet hash yet */
 "chats.message.observers.diagnosticNoHash" = "Observadores: aún sin hash de paquete";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing sent time - %@ is formatted date */
-"chats.message.info.sent" = "Enviado: %@";
+/* Disclosure row in the message actions sheet for path and details */
+"chats.message.action.pathAndDetails" = "Ruta y detalles";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing round trip time - %d is milliseconds */
-"chats.message.info.roundTrip" = "Tiempo de ida y vuelta: %dms";
+/* Disclosure row in the message actions sheet for message details */
+"chats.message.action.messageDetails" = "Detalles del mensaje";
 
-/* Location: UnifiedMessageBubble.swift - Context menu action to view path */
-"chats.message.action.viewPath" = "Ver ruta";
+/* Detail label for hop count */
+"chats.message.detail.label.hops" = "Saltos";
 
-/* Location: MessagePathDetailBlock.swift - Disclosure row in the message actions sheet */
-"chats.message.action.pathDetails" = "Detalles de ruta";
+/* Detail label for path hash byte size */
+"chats.message.detail.label.pathHash" = "Hash de ruta";
+
+/* Detail label when multiple known regions match the packet transport code */
+"chats.message.detail.label.regionAmbiguous" = "Región (ambigua)";
+
+/* Detail label for send timestamp */
+"chats.message.detail.label.sent" = "Enviado";
+
+/* Detail label for raw uncorrected wire send time */
+"chats.message.detail.label.originalSendTime" = "Hora de envío original";
+
+/* Detail label for receive timestamp */
+"chats.message.detail.label.received" = "Recibido";
+
+/* Detail label for SNR */
+"chats.message.detail.label.snr" = "SNR";
+
+/* Detail label for round-trip latency */
+"chats.message.detail.label.roundTrip" = "Ida y vuelta";
+
+/* Detail label for heard repeat count */
+"chats.message.detail.label.heardRepeats" = "Escuchado";
+
+/* Detail label for delivery status */
+"chats.message.detail.label.status" = "Estado";
+
+/* Detail label for stored MECP wire text */
+"chats.message.detail.label.mecp" = "MECP";
+
+/* Detail value showing path hash size in bytes - %d is 1, 2, or 3 */
+"chats.message.detail.value.pathHashBytes" = "%d bytes";
+
+/* Detail value showing round trip time in milliseconds - %d is milliseconds */
+"chats.message.detail.value.roundTripMs" = "%dms";
+
+/* Badge shown when sender timestamp was clock-adjusted */
+"chats.message.detail.value.adjusted" = "Ajustada";
+
+/* Detail value when region could not be resolved */
+"chats.message.detail.value.regionUnknown" = "Desconocido";
+
+/* Singular hop count in summary subtitle */
+"chats.message.detail.summary.hopSingular" = "1 salto";
+
+/* Plural hop count in summary subtitle - %d is hop count */
+"chats.message.detail.summary.hopPlural" = "%d saltos";
+
+/* Plural arrival count in summary subtitle - %d is arrival count */
+"chats.message.detail.summary.arrivalsPlural" = "%d llegadas";
+
+/* Selected non-first arrival in summary subtitle - %d is 1-based arrival number */
+"chats.message.detail.summary.arrivalIndex" = "Llegada %d";
+
+/* Singular heard repeat count in summary subtitle */
+"chats.message.detail.summary.heardRepeatsSingular" = "1 repetición";
+
+/* Plural heard repeat count in summary subtitle - %d is repeat count */
+"chats.message.detail.summary.heardRepeatsPlural" = "%d repeticiones";
 
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for a single extra path, not drawn */
 "chats.message.action.heardTimes.singular" = "Escuchado 1 vez";
@@ -645,46 +718,8 @@
 /* Location: MessagePathDetailBlock.swift - VoiceOver label for extra path count - %d is the count, not drawn */
 "chats.message.action.heardTimes.plural" = "Escuchado %d veces";
 
-/* Location: UnifiedMessageBubble.swift - Context menu text showing hop count - %@ is count or "Direct" */
-"chats.message.info.hops" = "Saltos: %@";
-
-/* Location: ActionsDetailsSection.swift - Info row showing the path hash size in bytes - %d is 1, 2, or 3 */
-"chats.message.info.pathHash" = "Hash de ruta: %d byte";
-
-/* Location: UnifiedMessageBubble.swift - Indicator that timestamp was adjusted */
-"chats.message.info.adjusted" = "(ajustado)";
-
-/* Location: UnifiedMessageBubble.swift - Accessibility label for adjusted timestamp */
-/* Location: UnifiedMessageBubble.swift - Accessibility hint for adjusted timestamp */
-/* Location: ActionsDetailsSection.swift - Info row showing the raw uncorrected wire send time when the timestamp was corrected - %@ is formatted date */
-"chats.message.info.originalSendTime" = "Hora de envío original: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing received time - %@ is formatted date */
-"chats.message.info.received" = "Recibido: %@";
-
-/* Location: UnifiedMessageBubble.swift - Context menu text showing SNR - %@ is formatted value */
-"chats.message.info.snr" = "SNR: %@";
-
-/* Location: ActionsDetailsSection.swift - Stored MECP wire string under SNR. %@ is the original text */
-"chats.message.info.mecp" = "MECP: %@";
-
-/* Location: MessageActionsSheet.swift - Context menu text showing the radio region the message was flooded under - %@ is region name. "Flooded" is a domain term for mesh-broadcast across all nodes in a radio region. */
-"chats.message.info.floodedUnder" = "Región: %@";
-
-/* Location: MessageActionsSheet.swift - Details row shown when region could not be resolved */
-"chats.message.info.regionUnresolved" = "Región: Desconocido";
-
-/* Location: ActionsDetailsSection.swift - Details row when multiple known regions match the packet transport code - %@ is localized list of names */
-"chats.message.info.regionAmbiguous" = "Región (ambigua): %@";
-
 /* Location: UnifiedMessageBubble.swift - Context menu submenu label */
 "chats.message.action.details" = "Detalles";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is expanded */
-"chats.message.action.expanded" = "Expandido";
-
-/* Location: ActionsDetailsSection.swift - Accessibility value when the details row is collapsed */
-"chats.message.action.collapsed" = "Contraído";
 
 /* Location: UnifiedMessageBubble.swift - Context menu action to delete */
 "chats.message.action.delete" = "Eliminar";
@@ -887,6 +922,9 @@
 
 /* Location: PathHopRowView.swift - Accessibility value format for last hop - %@ is quality, %@ is SNR */
 "chats.path.hop.signalQuality" = "Calidad de señal: %@, SNR %@ dB";
+
+/* Location: PathHopRowView.swift - RSSI on the receiver row. %d is dBm */
+"chats.path.hop.rssi" = "RSSI %d dBm";
 
 /* Location: PathHopRowView.swift - Accessibility value format for non-last hops - %@ is hex ID */
 "chats.path.hop.nodeId" = "ID de nodo: %@";
@@ -1095,6 +1133,167 @@
 
 /* Location: DeviceMenuTip.swift - Purpose: Tip message explaining device menu features */
 "chats.tip.deviceMenu.message" = "Gestiona tu conexión, envía anuncios y revisa la batería. La radio permanece conectada incluso tras forzar el cierre. Toca Desconectar para cerrar el enlace.";
+
+// MARK: - MCOimg
+
+/* Editor title and the compose-menu action for a pixel drawing */
+"chats.mcoimg.title" = "Pintura de píxeles";
+
+/* Placeholder when an MCOimg version cannot be shown */
+"chats.mcoimg.unsupported" = "Formato de imagen no compatible";
+
+/* Placeholder when an MCOimg payload cannot be decoded */
+"chats.mcoimg.damaged" = "Imagen dañada";
+
+/* Name for an MCOimg in VoiceOver, notifications, and the chat list */
+"chats.mcoimg.image" = "Dibujo de píxeles";
+
+/* Erases every pixel in the editor */
+"chats.mcoimg.clear" = "Borrar dibujo";
+
+/* Sends the open pixel drawing */
+"chats.mcoimg.send" = "Enviar";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.white" = "Blanco";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.gray" = "Gris";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.black" = "Negro";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.red" = "Rojo";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.yellow" = "Amarillo";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.green" = "Verde";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.blue" = "Azul";
+
+/* VoiceOver name for a Pixel Paint palette color */
+"chats.mcoimg.colorName.purple" = "Morado";
+
+/* VoiceOver name for the pixel drawing canvas */
+"chats.mcoimg.canvas" = "Lienzo de píxeles";
+
+/* Alert title when a pixel drawing exceeds the conversation limit */
+"chats.mcoimg.tooLargeTitle" = "Dibujo demasiado grande";
+
+/* Error when a pixel drawing exceeds the conversation limit; arguments are size then limit */
+"chats.mcoimg.tooLarge" = "El dibujo es de %d bytes; esta conversación permite %d. Simplifica el dibujo e inténtalo de nuevo.";
+
+/* Error when a channel pixel drawing exceeds the limit; the size counts the sender node name; arguments are size then limit */
+"chats.mcoimg.tooLargeChannel" = "El dibujo ocupa %d bytes, incluido el nombre de tu nodo; este canal permite %d. Simplifica el dibujo e inténtalo de nuevo.";
+
+/* Alert title when a pixel drawing cannot be encoded */
+"chats.mcoimg.encodingFailedTitle" = "No se puede codificar";
+
+/* Error when a pixel drawing cannot be encoded */
+"chats.mcoimg.encodingFailed" = "No se puede codificar el dibujo.";
+
+/* Progress label while a pixel drawing is encoded */
+"chats.mcoimg.encoding" = "Codificando el dibujo";
+
+/* Progress label once a pixel drawing has been handed to the conversation */
+"chats.mcoimg.sending" = "Enviando el dibujo";
+
+/* Title of the confirmation shown when cancelling a pixel drawing that is not blank */
+"chats.mcoimg.discardTitle" = "¿Descartar el dibujo?";
+
+/* Destructive button that throws the pixel drawing away */
+"chats.mcoimg.discard" = "Descartar el dibujo";
+
+/* Restores the pixel drawing to its state before the last stroke, fill, or clear */
+"chats.mcoimg.undo" = "Deshacer";
+
+/* Reapplies the last undone stroke, fill, or clear */
+"chats.mcoimg.redo" = "Rehacer";
+
+/* Label for the pixel editor's tool picker */
+"chats.mcoimg.toolPicker" = "Herramienta";
+
+/* Pixel editor tool that paints with the selected colour */
+"chats.mcoimg.tool.brush" = "Pincel";
+
+/* Pixel editor tool that paints the background colour */
+"chats.mcoimg.tool.eraser" = "Goma";
+
+/* Pixel editor tool that fills a connected area with the selected colour */
+"chats.mcoimg.tool.fill" = "Relleno";
+
+/* Toggle that shows or hides the pixel grid lines */
+"chats.mcoimg.showGrid" = "Mostrar cuadrícula";
+
+/* VoiceOver label for the drawing size gauge; arguments are the encoded size and the conversation's limit */
+"chats.mcoimg.budget" = "Tamaño del dibujo, %1$d de %2$d bytes";
+
+/* Shown under the canvas when the encoded drawing exceeds the conversation's limit */
+"chats.mcoimg.tooLargeInline" = "Demasiado grande para enviar";
+
+/* VoiceOver value for the canvas cursor; arguments are 1-based column, 1-based row, and the colour name */
+"chats.mcoimg.cursorPosition" = "Columna %1$d, fila %2$d, %3$@";
+
+/* VoiceOver hint for the pixel canvas */
+"chats.mcoimg.canvasHint" = "Desliza hacia arriba o hacia abajo para moverte. Toca dos veces para pintar.";
+
+/* VoiceOver action that moves the canvas cursor up one cell */
+"chats.mcoimg.moveUp" = "Mover hacia arriba";
+
+/* VoiceOver action that moves the canvas cursor down one cell */
+"chats.mcoimg.moveDown" = "Mover hacia abajo";
+
+/* VoiceOver action that moves the canvas cursor left one cell */
+"chats.mcoimg.moveLeft" = "Mover a la izquierda";
+
+/* VoiceOver action that moves the canvas cursor right one cell */
+"chats.mcoimg.moveRight" = "Mover a la derecha";
+
+/* Title shown in the channel composer preview strip for an MCOimg */
+"chats.mcoimg.composerTitle" = "Imagen";
+
+/* VoiceOver label for the channel composer image size preview; arguments are byte count and byte limit */
+"chats.mcoimg.composerBudget" = "Tamaño de la imagen, %1$d de %2$d bytes";
+
+/* Accessibility label for the button that clears an MCOimg from the channel composer */
+"chats.mcoimg.clearComposer" = "Borrar imagen";
+
+"chats.meshseq.sequence" = "Secuencia musical";
+"chats.meshseq.unsupported" = "Formato de secuencia no compatible";
+"chats.meshseq.damaged" = "Secuencia musical dañada";
+"chats.meshseq.play" = "Reproducir secuencia";
+"chats.meshseq.stop" = "Detener secuencia";
+"chats.meshseq.togglePlayback" = "Reproducir o detener secuencia";
+"chats.meshseq.toggleLoop" = "Activar o desactivar el bucle";
+"chats.meshseq.loopOn" = "Bucle activado";
+"chats.meshseq.loopOff" = "Bucle desactivado";
+"chats.meshseq.composerTitle" = "Melodía meshseq";
+"chats.meshseq.composerBudget" = "Tamaño de la secuencia, %1$d de %2$d bytes";
+"chats.meshseq.clearComposer" = "Borrar secuencia";
+"chats.meshseq.tooLargeInline" = "Demasiado grande para enviar";
+"chats.meshseq.playbackFailed" = "No se puede reproducir la secuencia.";
+"chats.meshseq.timelineLabel" = "Línea de tiempo de la secuencia";
+"chats.meshseq.timelineValue" = "%1$@, %2$d BPM";
+"chats.meshseq.bubbleMetadata" = "%1$@ · %2$d BPM";
+"chats.meshseq.detail.type" = "Secuencia";
+"chats.meshseq.detail.duration" = "Duración";
+"chats.meshseq.detail.tempo" = "Tempo";
+"chats.meshseq.detail.tempoValue" = "%1$d BPM, %2$@";
+"chats.meshseq.detail.parts" = "Partes";
+"chats.meshseq.detail.partsWithDrums" = "Voces: %1$d, batería";
+"chats.meshseq.detail.partsVoicesOnly" = "Voces: %1$d";
+"chats.meshseq.detail.transport" = "Transporte";
+"chats.meshseq.detail.transportDatagram" = "Datos de canal";
+"chats.meshseq.detail.transportText" = "Mensaje de texto";
+"chats.meshseq.detail.payloadSize" = "Tamaño de carga";
+"chats.meshseq.detail.payloadBytes" = "%d bytes";
+"chats.meshseq.detail.titleMessage" = "Título";
+"chats.meshseq.voiceOverSummary" = "Secuencia musical, %1$@, %2$d BPM";
+"chats.meshseq.voiceOverSummaryTitled" = "Secuencia musical %1$@, %2$@, %3$d BPM";
 
 /* Location: InlineImageView.swift - Accessibility label for static image */
 "chats.inlineImage.imageAccessibility" = "Imagen";
@@ -1356,38 +1555,74 @@
 
 // MARK: - Message Search (Phase 5 · C1)
 
-/* Location: MessageSearchResultsSection.swift - Header above the message hits in the chats-list search results */
-"chats.search.messages.section" = "Mensajes";
-
-/* Location: MessageSearchResultsSection.swift - Shown when a search matched no message text */
-"chats.search.messages.empty" = "No se encontraron mensajes";
-
-/* Location: MessageSearchResultsSection.swift - Header caption when the page is full and older matches may remain - %d is how many are on screen */
-"chats.search.messages.showingFirst" = "Mostrando los primeros %d";
-
-/* Location: MessageSearchResultsSection.swift - Expands a conversation's collapsed hits - %d is how many more there are */
-"chats.search.messages.showMore" = "Mostrar %d más";
-
-/* Location: ChatConversationView.swift - Toolbar button that opens find-in-conversation */
-"chats.search.inConversation.open" = "Buscar";
-
-/* Location: ConversationMessageSearchBar.swift - Placeholder in the find-in-conversation field */
-"chats.search.inConversation.placeholder" = "Buscar en la conversación";
-
-/* Location: ConversationMessageSearchBar.swift - Closes the find-in-conversation bar */
-"chats.search.inConversation.done" = "Listo";
-
-/* Location: ConversationMessageSearchBar.swift - Shown when the conversation holds no match */
-"chats.search.inConversation.noResults" = "Sin resultados";
-
-/* Location: ConversationMessageSearchBar.swift - Which match the user is on - %1$d is the position, %2$d is the total */
-"chats.search.inConversation.matchPosition" = "%1$d de %2$d";
-
-/* Location: ConversationMessageSearchBar.swift - Accessibility label for the previous-match button */
-"chats.search.inConversation.previous" = "Coincidencia anterior";
-
-/* Location: ConversationMessageSearchBar.swift - Accessibility label for the next-match button */
-"chats.search.inConversation.next" = "Coincidencia siguiente";
-
 /* Location: ActionsDetailsSection.swift - opens the Packet Scope observer view */
 "chats.message.action.networkView" = "Vista de red";
+
+// MARK: - Quick Replies
+
+/* Caption above Quick Reply pills when a non-first Arrival is selected; %d is the 1-based arrival number */
+"chats.quickReply.usingArrival" = "Usando la llegada %d";
+
+/* Pill button at the end of the Quick Reply strip opening Quick Replies settings */
+"chats.quickReply.customize" = "Personalizar";
+
+/* Accessibility label for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityLabel" = "Personalizar respuestas rápidas";
+
+/* Accessibility hint for the customize button at the end of the Quick Reply strip */
+"chats.quickReply.customizeAccessibilityHint" = "Abre los ajustes de Respuestas rápidas";
+
+/* Accessibility label for a Quick Reply pill; %@ is the resolved reply text */
+"chats.quickReply.pillAccessibilityLabel" = "Respuesta rápida: %@";
+
+/* Accessibility hint for a Quick Reply pill */
+"chats.quickReply.pillAccessibilityHint" = "Inserta esta respuesta en la entrada de mensaje";
+
+/* VoiceOver announcement after tapping a Quick Reply pill */
+"chats.quickReply.insertedAnnouncement" = "Respuesta rápida insertada en la entrada de mensaje";
+
+/* Leaf action in the chat share menu opening the Quick Messages picker */
+"chats.quickReply.quickMessagesMenu" = "Mensajes rápidos";
+
+/* Navigation title of the Quick Messages picker sheet */
+"chats.quickReply.quickMessagesTitle" = "Mensajes rápidos";
+
+/* Toolbar button in Quick Messages sheet to open Quick Replies settings */
+"chats.quickReply.manageAction" = "Gestionar";
+
+/* Search bar placeholder inside the Quick Messages picker sheet */
+"chats.quickReply.searchPrompt" = "Buscar mensajes rápidos";
+
+/* Empty-state title when no standalone Quick Messages exist */
+"chats.quickReply.emptyTitle" = "Sin mensajes rápidos";
+
+/* Empty-state description explaining which templates appear in Quick Messages */
+"chats.quickReply.emptyDescription" = "Crea plantillas para registros de presencia, pings de prueba y actualizaciones de estado.";
+
+/* Empty-state CTA button to create a new standalone Quick Message */
+"chats.quickReply.newQuickMessageButton" = "Nuevo mensaje rápido";
+
+/* Subtitle when a Quick Message requires a connected radio */
+"chats.quickReply.unavailable.radioNotConnected" = "Conecta una radio para usar este mensaje";
+
+/* Subtitle when radio battery level is unavailable */
+"chats.quickReply.unavailable.battery" = "Nivel de batería no disponible";
+
+/* Subtitle when no active flood region is available */
+"chats.quickReply.unavailable.region" = "Sin región activa";
+
+/* Subtitle when location coordinates are unavailable */
+"chats.quickReply.unavailable.location" = "Ubicación no disponible";
+
+/* Subtitle while waiting for an updated location fix */
+"chats.quickReply.unavailable.waitingForLocation" = "Esperando la ubicación…";
+
+/* Subtitle when altitude is unavailable */
+"chats.quickReply.unavailable.altitude" = "Altitud no disponible";
+
+/* Subtitle when a message-only variable is used in a Quick Message */
+"chats.quickReply.unavailable.repliesOnly" = "Solo disponible al responder a un mensaje";
+
+/* Location: MessagePathSheet.swift - Section header for path */
+/* Location: MessagePathMapView.swift - Path map button and sheet navigation title */
+"chats.path.map" = "Mapa de ruta";

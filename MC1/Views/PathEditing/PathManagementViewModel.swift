@@ -88,7 +88,14 @@ final class PathManagementViewModel {
   var errorMessage: String?
 
   /// Path editing state
-  var showingPathEditor = false
+  var showingPathEditor = false {
+    didSet {
+      if !showingPathEditor {
+        errorMessage = nil
+      }
+    }
+  }
+
   /// Drives navigationDestination(item:) pushing the Add Hop picker.
   var insertionIntent: AddHopIntent?
   var editablePath: [PathHop] = [] // Current path being edited (stable identifiers)
@@ -123,6 +130,7 @@ final class PathManagementViewModel {
 
   /// Discovery cancellation
   private var discoveryTask: Task<Void, Never>?
+  private var discoveryToken: UUID?
 
   // Discovery countdown state
   var discoverySecondsRemaining: Int?
@@ -274,6 +282,7 @@ final class PathManagementViewModel {
   /// hops narrow via truncation; unresolvable narrower hops are left as-is so
   /// ``saveRejection`` can flag them on save.
   func initializeEditablePath(from contact: ContactDTO) {
+    errorMessage = nil
     insertionIntent = nil
     let byteLength = contact.pathByteLength
     let storedHashSize = contact.pathHashSize
@@ -351,14 +360,13 @@ final class PathManagementViewModel {
     recentPublicKeys = recents.record(publicKey, into: recentPublicKeys, for: radioID)
   }
 
-  /// Remove a repeater from the path at index
   func removeRepeater(at index: Int) {
-    guard editablePath.indices.contains(index) else { return }
+    guard !isSettingPath, editablePath.indices.contains(index) else { return }
     editablePath.remove(at: index)
   }
 
-  /// Move a repeater within the path
   func moveRepeater(from source: IndexSet, to destination: Int) {
+    guard !isSettingPath else { return }
     editablePath.move(fromOffsets: source, toOffset: destination)
   }
 
@@ -416,154 +424,104 @@ final class PathManagementViewModel {
   /// (user changed `pathHashMode`). `saveRejection` catches the cases where
   /// we can't safely re-encode; otherwise `encodeEditablePath` re-encodes
   /// every hop at the current `hashSize`.
-  func saveEditedPath(for contact: ContactDTO) async {
-    guard let contactService = contactServiceProvider() else { return }
-
-    errorMessage = nil
+  @discardableResult
+  func saveEditedPath(for contact: ContactDTO) async -> Bool {
     let targetHashSize = hashSize
-
-    if let rejection = Self.saveRejection(
-      for: editablePath,
-      targetHashSize: targetHashSize,
-      maxHopCount: maxHopCount
-    ) {
-      errorMessage = rejection
-      return
-    }
-
-    isSettingPath = true
-
-    do {
-      let encoded = Self.encodeEditablePath(editablePath, targetHashSize: targetHashSize)
-      try await contactService.setPath(
-        radioID: contact.radioID,
-        publicKey: contact.publicKey,
-        path: encoded.path,
-        pathLength: encoded.length
-      )
-      onContactNeedsRefresh?()
-    } catch {
-      errorMessage = L10n.Contacts.Contacts.PathManagement.Error.saveFailed(error.userFacingMessage)
-    }
-
-    isSettingPath = false
+    let encoded = Self.encodeEditablePath(editablePath, targetHashSize: targetHashSize)
+    return await performPathMutation(
+      validationError: Self.saveRejection(
+        for: editablePath,
+        targetHashSize: targetHashSize,
+        maxHopCount: maxHopCount
+      ),
+      failureMessage: { L10n.Contacts.Contacts.PathManagement.Error.saveFailed($0) },
+      operation: { contactService in
+        try await contactService.setPath(
+          radioID: contact.radioID,
+          publicKey: contact.publicKey,
+          path: encoded.path,
+          pathLength: encoded.length
+        )
+      }
+    )
   }
 
   // MARK: - Path Operations
 
-  /// Starts path discovery for a contact. Timeout is terminal for the UI: a
-  /// late push after `.noPathFound` does not flip to success.
   func discoverPath(for contact: ContactDTO) async {
     guard let contactService = contactServiceProvider() else { return }
 
     discoveryTask?.cancel()
+    let token = UUID()
+    discoveryToken = token
 
     isDiscovering = true
     discoveryResult = nil
     errorMessage = nil
+    cleanupCountdownState()
 
-    discoveryTask = Task { @MainActor in
-      do {
-        let sentResponse = try await contactService.sendPathDiscovery(
-          radioID: contact.radioID,
-          publicKey: contact.publicKey
-        )
-
-        guard !Task.isCancelled else { return }
-        let timeoutSeconds = FirmwareSuggestedTimeout.pathDiscoverySeconds(
-          suggestedTimeoutMs: sentResponse.suggestedTimeoutMs
-        )
-        if sentResponse.suggestedTimeoutMs == 0 {
-          logger.warning(
-            "Path discovery timeout default applied: firmware suggested no timeout, using \(timeoutSeconds)s"
-          )
-        } else {
-          logger.info(
-            "Path discovery timeout: \(timeoutSeconds)s (firmware suggested: \(sentResponse.suggestedTimeoutMs)ms)"
-          )
+    let task = Task { @MainActor in
+      defer {
+        if discoveryToken == token {
+          isDiscovering = false
+          cleanupCountdownState()
         }
-
-        self.discoveryTimeoutSeconds = timeoutSeconds
-        self.discoveryStartTime = Date.now
-        self.discoverySecondsRemaining = Int(timeoutSeconds)
-        self.startCountdownTask()
-
-        // `handleDiscoveryResponse` cancels this task on success. Missing
-        // firmware hints use a single send for the whole budget.
-        try await waitForDiscoveryResponse(
-          timeoutSeconds: timeoutSeconds,
-          suggestedTimeoutMs: sentResponse.suggestedTimeoutMs,
-          contactService: contactService,
-          contact: contact
+      }
+      do {
+        let pathInfo = try await contactService.discoverPath(
+          radioID: contact.radioID,
+          publicKey: contact.publicKey,
+          priority: .interactive,
+          budget: { sentResponse in
+            let timeoutSeconds = FirmwareSuggestedTimeout.pathDiscoverySeconds(
+              suggestedTimeoutMs: sentResponse.suggestedTimeoutMs
+            )
+            if sentResponse.suggestedTimeoutMs == 0 {
+              logger.warning(
+                "Path discovery timeout default applied: firmware suggested no timeout, using \(timeoutSeconds)s"
+              )
+            } else {
+              logger.info(
+                "Path discovery timeout: \(timeoutSeconds)s (firmware suggested: \(sentResponse.suggestedTimeoutMs)ms)"
+              )
+            }
+            return timeoutSeconds
+          },
+          onTimeoutKnown: { [weak self] timeoutSeconds in
+            await MainActor.run {
+              guard let self, self.discoveryToken == token, self.isDiscovering else { return }
+              self.discoveryTimeoutSeconds = timeoutSeconds
+              self.discoveryStartTime = Date.now
+              self.discoverySecondsRemaining = Int(timeoutSeconds)
+              self.startCountdownTask()
+            }
+          }
         )
 
-        // Finished sleep does not throw on cancel; re-check so a response that
-        // landed at expiry is not overwritten by `.noPathFound`.
-        guard !Task.isCancelled else { return }
-
-        discoveryResult = .noPathFound
+        guard discoveryToken == token, !Task.isCancelled else { return }
+        if let hopCount = pathInfo.outHopCount {
+          discoveryResult = .success(hopCount: hopCount)
+          onContactNeedsRefresh?()
+        } else {
+          discoveryResult = .noPathFound
+        }
         showDiscoveryResult = true
       } catch is CancellationError {
-        // Cancel, success path, or a fresh `discoverPath` already owns state.
-        return
+      } catch ContactServiceError.sessionError(.timeout) {
+        guard discoveryToken == token, !Task.isCancelled else { return }
+        discoveryResult = .noPathFound
+        showDiscoveryResult = true
       } catch {
-        guard !Task.isCancelled else { return }
+        guard discoveryToken == token, !Task.isCancelled else { return }
         discoveryResult = .failed(error.userFacingMessage)
         showDiscoveryResult = true
       }
-
-      isDiscovering = false
-      cleanupCountdownState()
     }
-  }
-
-  /// Waits until the overall budget elapses, retransmitting when
-  /// `pathDiscoveryRetransmitInterval` returns a spacing. Throws
-  /// `CancellationError` when a response or cancel ends the attempt early.
-  private func waitForDiscoveryResponse(
-    timeoutSeconds: Double,
-    suggestedTimeoutMs: UInt32,
-    contactService: ContactService,
-    contact: ContactDTO
-  ) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(timeoutSeconds))
-    let retransmitInterval = FirmwareSuggestedTimeout.pathDiscoveryRetransmitInterval(
-      suggestedTimeoutMs: suggestedTimeoutMs
-    )
-    var retransmitCount = 0
-
-    while !Task.isCancelled {
-      let remaining = deadline - ContinuousClock.now
-      guard remaining > .zero else { return }
-
-      let sleepFor: Duration = if let retransmitInterval {
-        remaining < retransmitInterval ? remaining : retransmitInterval
-      } else {
-        remaining
-      }
-
-      try await Task.sleep(for: sleepFor)
-      guard !Task.isCancelled else { return }
-      if ContinuousClock.now >= deadline { return }
-
-      guard retransmitInterval != nil else { return }
-
-      retransmitCount += 1
-      do {
-        logger.info(
-          "Path discovery retransmit #\(retransmitCount) for \(contact.publicKey.prefix(3).uppercaseHexString())..."
-        )
-        _ = try await contactService.sendPathDiscovery(
-          radioID: contact.radioID,
-          publicKey: contact.publicKey
-        )
-      } catch is CancellationError {
-        throw CancellationError()
-      } catch {
-        logger.warning(
-          "Path discovery retransmit #\(retransmitCount) failed: \(error.localizedDescription); continuing wait"
-        )
-      }
+    discoveryTask = task
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
     }
   }
 
@@ -603,87 +561,76 @@ final class PathManagementViewModel {
 
   /// Cancel an in-progress path discovery
   func cancelDiscovery() {
+    discoveryToken = nil
     discoveryTask?.cancel()
     discoveryTask = nil
     isDiscovering = false
     cleanupCountdownState()
   }
 
-  /// Resolves an in-flight discovery from a path-discovery push.
-  ///
-  /// Requires `isDiscovering`; after timeout or cancel the response is ignored
-  /// here (`AdvertisementService` may still persist the path). `hopCount` is
-  /// `nil` when `out_path_len` used a reserved hash-size mode and could not be
-  /// decoded — treated as no valid path, not a silent direct route.
-  func handleDiscoveryResponse(hopCount: Int?) {
-    guard isDiscovering else { return }
-
-    discoveryTask?.cancel()
-    isDiscovering = false
-    cleanupCountdownState()
-
-    if let hopCount {
-      discoveryResult = .success(hopCount: hopCount)
-    } else {
-      discoveryResult = .noPathFound
-    }
-    showDiscoveryResult = true
-
-    onContactNeedsRefresh?()
-  }
-
-  /// A failure after timeout or cancel leaves the alert already on screen unchanged.
-  func handleDiscoveryWriteFailure(_ error: ContactServiceError) {
-    guard isDiscovering else { return }
-
-    discoveryTask?.cancel()
-    isDiscovering = false
-    cleanupCountdownState()
-
-    discoveryResult = .failed(error.userFacingMessage)
-    showDiscoveryResult = true
-  }
-
   /// Reset the path for a contact (force flood routing)
-  func resetPath(for contact: ContactDTO) async {
-    guard let contactService = contactServiceProvider() else { return }
-
-    isSettingPath = true
-    errorMessage = nil
-
-    do {
-      try await contactService.resetPath(
-        radioID: contact.radioID,
-        publicKey: contact.publicKey
-      )
-      onContactNeedsRefresh?()
-    } catch {
-      errorMessage = L10n.Contacts.Contacts.PathManagement.Error.resetFailed(error.userFacingMessage)
-    }
-
-    isSettingPath = false
+  @discardableResult
+  func resetPath(for contact: ContactDTO) async -> Bool {
+    await performPathMutation(
+      failureMessage: { L10n.Contacts.Contacts.PathManagement.Error.resetFailed($0) },
+      operation: { contactService in
+        try await contactService.resetPath(
+          radioID: contact.radioID,
+          publicKey: contact.publicKey
+        )
+      }
+    )
   }
 
   /// Set a specific path for a contact
-  func setPath(for contact: ContactDTO, path: Data, pathLength: UInt8) async {
-    guard let contactService = contactServiceProvider() else { return }
+  @discardableResult
+  func setPath(for contact: ContactDTO, path: Data, pathLength: UInt8) async -> Bool {
+    await performPathMutation(
+      failureMessage: { L10n.Contacts.Contacts.PathManagement.Error.setFailed($0) },
+      operation: { contactService in
+        try await contactService.setPath(
+          radioID: contact.radioID,
+          publicKey: contact.publicKey,
+          path: path,
+          pathLength: pathLength
+        )
+      }
+    )
+  }
 
-    isSettingPath = true
-    errorMessage = nil
-
-    do {
-      try await contactService.setPath(
-        radioID: contact.radioID,
-        publicKey: contact.publicKey,
-        path: path,
-        pathLength: pathLength
-      )
-      onContactNeedsRefresh?()
-    } catch {
-      errorMessage = L10n.Contacts.Contacts.PathManagement.Error.setFailed(error.userFacingMessage)
+  private func performPathMutation(
+    validationError: String? = nil,
+    failureMessage: (String) -> String,
+    operation: (ContactService) async throws -> Void
+  ) async -> Bool {
+    guard !isSettingPath else { return false }
+    guard let contactService = contactServiceProvider() else {
+      errorMessage = L10n.Contacts.Contacts.Detail.Error.servicesUnavailable
+      return false
     }
 
-    isSettingPath = false
+    errorMessage = nil
+    if let validationError {
+      errorMessage = validationError
+      return false
+    }
+
+    isSettingPath = true
+    defer { isSettingPath = false }
+
+    do {
+      try await operation(contactService)
+      onContactNeedsRefresh?()
+      return true
+    } catch is CancellationError {
+      if !Task.isCancelled {
+        errorMessage = L10n.Contacts.Contacts.Detail.Error.servicesUnavailable
+      }
+      return false
+    } catch {
+      errorMessage = failureMessage(error.userFacingMessage)
+      return false
+    }
   }
 }
 

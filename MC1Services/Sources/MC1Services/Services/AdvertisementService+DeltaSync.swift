@@ -4,16 +4,41 @@ import MeshCore
 // MARK: - Debounced Contact Delta Sync
 
 extension AdvertisementService {
+  func nextDeltaSyncWaitDuration() -> Duration {
+    var wait: Duration = .zero
+    if let advertQuietRemaining {
+      let advertWait = max(.zero, advertQuietRemaining())
+      if let batchMaxWaitRemaining, advertSyncMaxDebounce >= advertSyncDebounce {
+        let capWait = max(.zero, batchMaxWaitRemaining())
+        wait = max(wait, min(advertWait, capWait))
+      } else {
+        wait = max(wait, advertWait)
+      }
+    }
+    if let explicitMutationQuietRemaining {
+      wait = max(wait, max(.zero, explicitMutationQuietRemaining()))
+    }
+    if let minIntervalRemaining {
+      wait = max(wait, max(.zero, minIntervalRemaining()))
+    }
+    if let busyBackoffRemaining {
+      wait = max(wait, max(.zero, busyBackoffRemaining()))
+    }
+    return wait
+  }
+
   func scheduleDeltaSync() {
-    guard deltaSyncTask == nil else { return }
+    guard activeNewAdvertFlushMode != .teardown,
+          deltaSyncHandler != nil,
+          bulkContactMutationDepth == 0,
+          deltaSyncTask == nil else { return }
+    if batchMaxWaitRemaining == nil {
+      batchMaxWaitRemaining = makeCountdown(advertSyncMaxDebounce)
+    }
     deltaSyncGeneration &+= 1
     let generation = deltaSyncGeneration
-    var fireAt = ContinuousClock.now + advertSyncDebounce
-    if let lastDeltaSyncEnd {
-      fireAt = max(fireAt, lastDeltaSyncEnd + advertSyncMinInterval)
-    }
     deltaSyncTask = Task { [weak self] in
-      await self?.runDeltaSync(fireAt: fireAt, generation: generation)
+      await self?.runDeltaSync(generation: generation)
     }
   }
 
@@ -22,20 +47,41 @@ extension AdvertisementService {
   func finishRound(generation: UInt64) {
     guard deltaSyncGeneration == generation else { return }
     deltaSyncTask = nil
+    batchMaxWaitRemaining = nil
+    busyBackoffRemaining = nil
   }
 
-  func runDeltaSync(fireAt: ContinuousClock.Instant, generation: UInt64) async {
-    do {
-      try await Task.sleep(until: fireAt, clock: .continuous)
-    } catch {
-      finishRound(generation: generation)
-      return
+  func runDeltaSync(generation: UInt64) async {
+    while true {
+      let wait = nextDeltaSyncWaitDuration()
+      if wait > .zero {
+        do {
+          try await clock.sleep(for: wait)
+        } catch {
+          finishRound(generation: generation)
+          return
+        }
+        guard !Task.isCancelled, deltaSyncGeneration == generation else {
+          finishRound(generation: generation)
+          return
+        }
+        continue
+      }
+
+      let inForeground = await isInForeground()
+      guard !Task.isCancelled,
+            !isSyncingContacts,
+            bulkContactMutationDepth == 0,
+            inForeground else {
+        finishRound(generation: generation)
+        return
+      }
+      if nextDeltaSyncWaitDuration() > .zero {
+        continue
+      }
+      break
     }
 
-    guard !Task.isCancelled, !isSyncingContacts, await isInForeground() else {
-      finishRound(generation: generation)
-      return
-    }
     // Stop may have niled `deltaSyncHandler` during `isInForeground`. Re-read it;
     // cancel does not abort that Bool, so do not invoke a handler captured before the await.
     guard !Task.isCancelled, let handler = deltaSyncHandler else {
@@ -49,6 +95,8 @@ extension AdvertisementService {
       finishRound(generation: generation)
       return
     }
+    batchMaxWaitRemaining = nil
+    busyBackoffRemaining = nil
 
     // Capture before teardown clears `currentRadioID` so rollback can still run
     // after `stopEventMonitoring`.
@@ -130,6 +178,7 @@ extension AdvertisementService {
     case .failed:
       consecutiveDeltaSyncFailures += 1
       lastDeltaSyncEnd = .now
+      minIntervalRemaining = makeCountdown(advertSyncMinInterval)
       finishRound(generation: generation)
 
       guard consecutiveDeltaSyncFailures < Self.maxConsecutiveDeltaSyncFailures else {
@@ -205,6 +254,7 @@ extension AdvertisementService {
     }
 
     lastDeltaSyncEnd = .now
+    minIntervalRemaining = makeCountdown(advertSyncMinInterval)
     finishRound(generation: generation)
     if hasPendingDeltaSyncWork {
       scheduleDeltaSync()
@@ -214,12 +264,16 @@ extension AdvertisementService {
   /// Re-arms after a busy outcome with a short backoff so performResync-style
   /// claim holds do not spin at zero interval.
   private func scheduleBusyRetry() {
-    guard deltaSyncTask == nil, hasPendingDeltaSyncWork else { return }
+    guard activeNewAdvertFlushMode != .teardown,
+          deltaSyncHandler != nil,
+          bulkContactMutationDepth == 0,
+          deltaSyncTask == nil,
+          hasPendingDeltaSyncWork else { return }
+    busyBackoffRemaining = makeCountdown(advertSyncBusyBackoff)
     deltaSyncGeneration &+= 1
     let generation = deltaSyncGeneration
-    let fireAt = ContinuousClock.now + advertSyncBusyBackoff
     deltaSyncTask = Task { [weak self] in
-      await self?.runDeltaSync(fireAt: fireAt, generation: generation)
+      await self?.runDeltaSync(generation: generation)
     }
   }
 
@@ -283,6 +337,7 @@ extension AdvertisementService {
   func reconcile(_ drained: Set<Data>, insertedKeys: Set<Data>) async {
     guard let radioID = currentRadioID else { return }
 
+    var pendingEntries: [(contact: ContactDTO, frame: ContactFrame, receivedAt: Date)] = []
     for publicKey in drained {
       guard !isRadioDeleted(publicKey) else { continue }
       let pubKeyHex = publicKey.uppercaseHexString()
@@ -311,32 +366,46 @@ extension AdvertisementService {
           longitude: contact.longitude,
           lastModified: contact.lastModified
         )
-
-        do {
-          let (_, isNew) = try await dataStore.upsertDiscoveredNode(radioID: radioID, from: frame)
-          discoverTrace.debug("B2 reconcile upsert key=\(pubKeyHex) isNew=\(isNew)")
-        } catch {
-          discoverTrace.error("B2 reconcile upsert FAILED key=\(pubKeyHex): \(error.localizedDescription)")
-        }
-        guard !isRadioDeleted(publicKey) else { continue }
-
-        // Prefer losing a notification over inventing one: only keys absent from
-        // the pre-round snapshot and present after the exchange are announced.
-        if insertedKeys.contains(publicKey) {
-          eventBroadcaster.yield(.newContactDiscovered(
-            name: contact.name,
-            contactID: contact.id,
-            contactType: contact.type
-          ))
-          logOverwriteReplacementIfRecent(
-            newContactName: contact.name,
-            newContactType: contact.type
-          )
-        }
+        pendingEntries.append((contact: contact, frame: frame, receivedAt: Date()))
       } catch {
         logger.error("Reconcile failed for \(pubKeyHex): \(error.localizedDescription)")
       }
     }
+
+    guard !pendingEntries.isEmpty else { return }
+    let batchInputs = pendingEntries.map { (frame: $0.frame, receivedAt: $0.receivedAt) }
+    do {
+      let results = try await dataStore.batchUpsertDiscoveredNodes(
+        radioID: radioID,
+        entries: batchInputs
+      )
+      for (entry, result) in zip(pendingEntries, results) {
+        let pubKeyHex = entry.contact.publicKey.uppercaseHexString()
+        discoverTrace.debug("B2 reconcile upsert key=\(pubKeyHex) isNew=\(result.isNew)")
+        guard !isRadioDeleted(entry.contact.publicKey) else { continue }
+        emitInsertedContactIfNeeded(entry.contact, insertedKeys: insertedKeys)
+      }
+    } catch {
+      discoverTrace.error("B2 reconcile batch upsert FAILED count=\(batchInputs.count): \(error.localizedDescription)")
+      for entry in pendingEntries where !isRadioDeleted(entry.contact.publicKey) {
+        emitInsertedContactIfNeeded(entry.contact, insertedKeys: insertedKeys)
+      }
+    }
+  }
+
+  private func emitInsertedContactIfNeeded(_ contact: ContactDTO, insertedKeys: Set<Data>) {
+    // Prefer losing a notification over inventing one: only keys absent from
+    // the pre-round snapshot and present after the exchange are announced.
+    guard insertedKeys.contains(contact.publicKey) else { return }
+    eventBroadcaster.yield(.newContactDiscovered(
+      name: contact.name,
+      contactID: contact.id,
+      contactType: contact.type
+    ))
+    logOverwriteReplacementIfRecent(
+      newContactName: contact.name,
+      newContactType: contact.type
+    )
   }
 
   /// Links orphaned DMs whose sender prefix matches contacts among `keys`.

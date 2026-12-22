@@ -100,7 +100,7 @@ final class MapperSentPacketLogger {
   /// classified as "is this one of our transmissions" rather than silently ignored.
   func handle(_ event: MessageEvent) async {
     switch event {
-    case let .messageStatusResolved(messageID, status, _):
+    case let .messageStatusResolved(messageID, status, _, _):
       guard status == .sent || status == .delivered else { return }
       guard noteSend(messageID) else { return }
       await recordMessageSend(messageID: messageID)

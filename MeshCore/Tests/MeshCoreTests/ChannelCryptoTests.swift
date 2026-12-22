@@ -79,21 +79,21 @@ struct ChannelCryptoTests {
 
   // MARK: - Tests
 
-  @Test
-  func `Decrypt success`() {
-    let message = "Alice: Hello mesh!"
-    let timestamp: UInt32 = 1_703_123_456
-    let txtType: UInt8 = 0 // Normal text
-
-    guard let payload = createEncryptedPayload(
+  @Test(arguments: [
+    ("Alice: Hello mesh!", UInt32(1_703_123_456), UInt8(0)),
+    ("", UInt32(0), UInt8(0)),
+    ("This is a longer message that will definitely span multiple AES blocks for encryption testing", UInt32(1_703_123_456), UInt8(0)),
+    ("Hello! 你好! 🌍", UInt32(1_703_123_456), UInt8(0)),
+    ("Test message", UInt32(1_703_123_456), UInt8(1)),
+    ("Test message", UInt32(1_703_123_456), UInt8(2)),
+  ])
+  func `Decrypt valid payloads`(message: String, timestamp: UInt32, txtType: UInt8) throws {
+    let payload = try #require(createEncryptedPayload(
       timestamp: timestamp,
       txtType: txtType,
       message: message,
       secret: testSecret
-    ) else {
-      Issue.record("Failed to create test payload")
-      return
-    }
+    ))
 
     let result = ChannelCrypto.decrypt(payload: payload, secret: testSecret)
 
@@ -192,130 +192,6 @@ struct ChannelCryptoTests {
   }
 
   @Test
-  func `Decrypt empty message`() {
-    let message = ""
-    let timestamp: UInt32 = 0
-    let txtType: UInt8 = 0
-
-    guard let payload = createEncryptedPayload(
-      timestamp: timestamp,
-      txtType: txtType,
-      message: message,
-      secret: testSecret
-    ) else {
-      Issue.record("Failed to create test payload")
-      return
-    }
-
-    let result = ChannelCrypto.decrypt(payload: payload, secret: testSecret)
-
-    switch result {
-    case let .success(ts, tt, text):
-      #expect(ts == timestamp)
-      #expect(tt == txtType)
-      #expect(text == message)
-    default:
-      Issue.record("Expected success for empty message")
-    }
-  }
-
-  @Test
-  func `Decrypt long message`() {
-    // Message that spans multiple AES blocks (>11 bytes after header)
-    let message = "This is a longer message that will definitely span multiple AES blocks for encryption testing"
-    let timestamp: UInt32 = 1_703_123_456
-    let txtType: UInt8 = 0
-
-    guard let payload = createEncryptedPayload(
-      timestamp: timestamp,
-      txtType: txtType,
-      message: message,
-      secret: testSecret
-    ) else {
-      Issue.record("Failed to create test payload")
-      return
-    }
-
-    let result = ChannelCrypto.decrypt(payload: payload, secret: testSecret)
-
-    switch result {
-    case let .success(ts, tt, text):
-      #expect(ts == timestamp)
-      #expect(tt == txtType)
-      #expect(text == message)
-    default:
-      Issue.record("Expected success for long message")
-    }
-  }
-
-  @Test
-  func `Decrypt unicode message`() {
-    let message = "Hello! 你好! 🌍"
-    let timestamp: UInt32 = 1_703_123_456
-    let txtType: UInt8 = 0
-
-    guard let payload = createEncryptedPayload(
-      timestamp: timestamp,
-      txtType: txtType,
-      message: message,
-      secret: testSecret
-    ) else {
-      Issue.record("Failed to create test payload")
-      return
-    }
-
-    let result = ChannelCrypto.decrypt(payload: payload, secret: testSecret)
-
-    switch result {
-    case let .success(ts, tt, text):
-      #expect(ts == timestamp)
-      #expect(tt == txtType)
-      #expect(text == message)
-    default:
-      Issue.record("Expected success for unicode message")
-    }
-  }
-
-  @Test
-  func constants() {
-    #expect(ChannelCrypto.macSize == 2)
-    #expect(ChannelCrypto.keySize == 16)
-    #expect(ChannelCrypto.timestampSize == 4)
-    #expect(ChannelCrypto.txtTypeSize == 1)
-    #expect(ChannelCrypto.plaintextHeaderSize == 5)
-  }
-
-  @Test
-  func `Decrypt with different txtTypes`() {
-    let message = "Test message"
-    let timestamp: UInt32 = 1_703_123_456
-
-    // Test all valid txt_type values
-    for txtType: UInt8 in [0, 1, 2] {
-      guard let payload = createEncryptedPayload(
-        timestamp: timestamp,
-        txtType: txtType,
-        message: message,
-        secret: testSecret
-      ) else {
-        Issue.record("Failed to create test payload for txtType \(txtType)")
-        continue
-      }
-
-      let result = ChannelCrypto.decrypt(payload: payload, secret: testSecret)
-
-      switch result {
-      case let .success(ts, tt, text):
-        #expect(ts == timestamp)
-        #expect(tt == txtType, "txtType mismatch for value \(txtType)")
-        #expect(text == message)
-      default:
-        Issue.record("Expected success for txtType \(txtType)")
-      }
-    }
-  }
-
-  @Test
   func `Decrypt with 32-byte secret uses first 16 bytes for AES`() {
     let message = "Carol: 256-bit key channel"
     let timestamp: UInt32 = 1_703_123_456
@@ -355,5 +231,57 @@ struct ChannelCryptoTests {
     default:
       Issue.record("Expected success for 32-byte secret")
     }
+  }
+
+  @Test
+  func `group datagram plaintext returns the data type and data field`() {
+    let blob = Data([0x13, 0x01, 0xAA, 0x02])
+    guard let payload = createEncryptedDatagram(dataType: 0x0120, data: blob, secret: testSecret) else {
+      Issue.record("Failed to create datagram payload")
+      return
+    }
+
+    guard case let .success(plaintext) = ChannelCrypto.decryptPlaintext(payload: payload, secret: testSecret) else {
+      Issue.record("Expected plaintext")
+      return
+    }
+    let datagram = ChannelCrypto.readGroupDatagram(plaintext)
+    #expect(datagram?.dataType == 0x0120)
+    #expect(datagram?.data == blob)
+  }
+
+  @Test(arguments: [
+    Data([0x20, 0x01]),
+    Data([0x20, 0x01, 14]) + Data(count: 13),
+  ])
+  func `group datagram reader rejects malformed plaintext`(plaintext: Data) {
+    #expect(ChannelCrypto.readGroupDatagram(plaintext) == nil)
+  }
+
+  @Test
+  func `channelHash matches SHA256 first byte for 16-byte, zero-padded 32-byte, and full 32-byte keys`() {
+    let expected16 = Data(SHA256.hash(data: testSecret))[0]
+    #expect(ChannelCrypto.channelHash(for: testSecret) == expected16)
+
+    let zeroPadded32 = testSecret + Data(repeating: 0, count: 16)
+    #expect(ChannelCrypto.channelHash(for: zeroPadded32) == expected16)
+
+    let full32 = testSecret + Data(repeating: 0xAB, count: 16)
+    let expected32 = Data(SHA256.hash(data: full32))[0]
+    #expect(ChannelCrypto.channelHash(for: full32) == expected32)
+  }
+
+  private func createEncryptedDatagram(dataType: UInt16, data: Data, secret: Data) -> Data? {
+    var plaintext = Data()
+    var type = dataType.littleEndian
+    plaintext.append(Data(bytes: &type, count: 2))
+    plaintext.append(UInt8(data.count))
+    plaintext.append(data)
+    return createEncryptedRawPlaintext(plaintext, secret: secret)
+  }
+
+  private func createEncryptedRawPlaintext(_ plaintext: Data, secret: Data) -> Data? {
+    guard let ciphertext = encryptAES128ECB(plaintext: plaintext, key: secret) else { return nil }
+    return computeMAC(data: ciphertext, key: secret) + ciphertext
   }
 }

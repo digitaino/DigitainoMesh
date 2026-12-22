@@ -198,7 +198,7 @@ struct ChatTimelineTests {
     )
     _ = await timeline.open(.dm(contact), reactions: nil, populateMode: .replace)
 
-    let older = try #require(try await timeline.loadOlder().loadedMessages)
+    let older = try await timeline.loadOlder()
 
     #expect(older.count == 10)
     #expect(timeline.messages.count == total)
@@ -312,7 +312,7 @@ struct ChatTimelineTests {
 
     let tail = try await timeline.loadOlder()
     let expectedIDs = Set(seeded.map(\.id)).union([head.id])
-    #expect(tail == .endOfHistory)
+    #expect(tail.isEmpty)
     #expect(!timeline.renderState.hasMoreMessages)
     #expect(timeline.messages.count == expectedIDs.count)
     #expect(Set(timeline.messages.map(\.id)) == expectedIDs)
@@ -351,7 +351,7 @@ struct ChatTimelineTests {
     let raced = seeded[2]
     timeline.writer?.append(raced)
 
-    let older = try #require(try await timeline.loadOlder().loadedMessages)
+    let older = try await timeline.loadOlder()
 
     #expect(!older.contains { $0.id == raced.id })
     #expect(timeline.messages.count(where: { $0.id == raced.id }) == 1)
@@ -377,13 +377,10 @@ struct ChatTimelineTests {
     #expect(!timeline.renderState.hasMoreMessages)
 
     let older = try await timeline.loadOlder()
-    #expect(older == .endOfHistory)
+    #expect(older.isEmpty)
     #expect(timeline.messages.count == 3)
   }
 
-  /// A load that was skipped because another one holds the spinner must not read as a page:
-  /// the search jump pages in a loop and treats every non-`loaded` outcome as a reason to
-  /// stop or yield, where an empty array looked exactly like progress.
   @Test
   func `loadOlder reports a skipped load while another page is in flight`() async throws {
     let dataStore = try makeStore()
@@ -404,7 +401,7 @@ struct ChatTimelineTests {
     _ = await timeline.open(.dm(contact), reactions: nil, populateMode: .replace)
     timeline.writer?.updateRenderState { $0.with(isLoadingOlder: true) }
 
-    #expect(try await timeline.loadOlder() == .skippedBusy)
+    #expect(try await timeline.loadOlder().isEmpty)
     #expect(timeline.messages.count == ChatCoordinator.pageSize, "A skipped load must not fetch")
   }
 

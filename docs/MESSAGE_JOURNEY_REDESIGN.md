@@ -1,5 +1,7 @@
 # Message Journey — redesign of the long-press message sheet and its evidence screens
 
+> **Superseded for Network View on 2026-12-22.** The owner decided it stays a screen of its own, told in areas (docs/PACKET_SCOPE.md, UI). The signal rule below still holds.
+
 Branch: `personal`. Status: adversarial review + design panel, 2026-09-02. Not yet implemented beyond Phase 0 items (2)–(3).
 
 Rafael's brief: *"now we have two different systems for seeing 'what a message has done'. we have the heard repeats (view path) that we get from the message itself and the 'network view' from the scope api. so this is confusing and I want to redesign it so that it is easy to understand what the user is seeing. I dont know if we should combine the systems? or leave them separate but it needs to be more obvious."*

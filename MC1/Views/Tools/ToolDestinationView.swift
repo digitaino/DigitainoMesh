@@ -32,6 +32,7 @@ struct ToolDestinationView: View {
     case .trafficHeatmap: TrafficHeatmapView()
     case .signalMapper: SignalMapperCoverageView()
     case .weather: WeatherToolView()
+    case .liveMap: LiveMapView()
     case .noiseFloor: NoiseFloorView()
     case .nodeDiscovery: NodeDiscoveryView()
     case .cli: CLIToolView()

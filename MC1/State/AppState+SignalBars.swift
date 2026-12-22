@@ -182,7 +182,7 @@ extension AppState {
     let freshPhoneFix = locationService.currentLocation.flatMap { fix in
       NodeLocationStalenessPolicy.isFixFresh(fix.timestamp, now: Date()) ? fix : nil
     }
-    if requestingFixIfMissing, freshPhoneFix == nil, locationService.isAuthorized {
+    if requestingFixIfMissing, freshPhoneFix == nil, await locationService.resolvesToAuthorized() {
       // One-shot request (de-duplicated while in flight); the repeater table re-pushes
       // when the fix lands.
       locationService.requestLocation()

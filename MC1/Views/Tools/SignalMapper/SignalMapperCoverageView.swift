@@ -88,6 +88,7 @@ struct SignalMapperCoverageView: View {
   private var showLabels = AppStorageKey.defaultMapShowLabels
   @AppStorage(AppStorageKey.mapNorthLocked.rawValue)
   private var isNorthLocked = AppStorageKey.defaultMapNorthLocked
+  @AppStorage(AppStorageKey.mapShowGrid.rawValue) private var showsGrid = AppStorageKey.defaultMapShowGrid
 
   var body: some View {
     content
@@ -352,6 +353,7 @@ struct SignalMapperCoverageView: View {
         mapStyle: mapStyleSelection,
         isOffline: !appState.offlineMapService.isNetworkAvailable,
         showLabels: showLabels,
+        showsGrid: showsGrid,
         showsUserLocation: true,
         isInteractive: true,
         showsScale: !isSurveying,
@@ -359,7 +361,7 @@ struct SignalMapperCoverageView: View {
         cameraRegion: .constant(nil),
         cameraBounds: cameraBounds,
         cameraRegionVersion: cameraVersion,
-        cameraEdgePadding: cameraPadding,
+        fitPadding: cameraPadding,
         onPointTap: { _, _ in },
         onMapTap: { coordinate in mapTapped(at: coordinate) },
         onCameraRegionChange: { viewportBounds = $0.toMLNCoordinateBounds() },
@@ -728,8 +730,9 @@ struct SignalMapperCoverageView: View {
       isCenteredOnUser: isCenteredOnUser,
       isNorthLocked: $isNorthLocked,
       showLabels: $showLabels,
+      showsGrid: $showsGrid,
       mapStyleSelection: $mapStyleSelection,
-      viewportBounds: viewportBounds
+      viewportBounds: { viewportBounds }
     ) {
       EmptyView()
     }

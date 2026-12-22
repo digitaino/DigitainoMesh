@@ -13,6 +13,7 @@ struct GeocodeResult: Equatable {
   let countryCode: String?
   let administrativeArea: String?
   let subAdministrativeArea: String?
+  var locality: String?
 }
 
 /// `CLGeocoder`-backed implementation. Retains a single `CLGeocoder` instance
@@ -29,7 +30,8 @@ final class AppleGeocoder: Geocoder, @unchecked Sendable {
     return GeocodeResult(
       countryCode: placemark.isoCountryCode,
       administrativeArea: placemark.administrativeArea,
-      subAdministrativeArea: placemark.subAdministrativeArea
+      subAdministrativeArea: placemark.subAdministrativeArea,
+      locality: placemark.locality
     )
   }
 

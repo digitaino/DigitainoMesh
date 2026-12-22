@@ -77,17 +77,32 @@ struct SendAdvertIntentTests {
     let suite = try #require(UserDefaults(suiteName: "test.advert.gate.\(UUID().uuidString)"))
     let store = DevicePreferenceStore(userDefaults: suite)
     let deviceID = UUID()
+    let radioID = UUID()
 
     // Disabled by default: no location is refreshed even with a permissive policy.
-    #expect(appState.advertGPSSource(device: Self.makeDevice(id: deviceID, advertLocationPolicy: 1), store: store) == nil)
+    #expect(appState.advertGPSSource(
+      device: Self.makeDevice(id: deviceID, radioID: radioID, advertLocationPolicy: 1),
+      store: store
+    ) == nil)
 
     // Enabled, but the device policy forbids location: still no refresh.
     store.setAutoUpdateLocationEnabled(true, deviceID: deviceID)
-    #expect(appState.advertGPSSource(device: Self.makeDevice(id: deviceID, advertLocationPolicy: 0), store: store) == nil)
+    #expect(appState.advertGPSSource(
+      device: Self.makeDevice(id: deviceID, radioID: radioID, advertLocationPolicy: 0),
+      store: store
+    ) == nil)
 
-    // Enabled and policy allows: the configured source is returned.
     store.setGPSSource(.device, deviceID: deviceID)
-    #expect(appState.advertGPSSource(device: Self.makeDevice(id: deviceID, advertLocationPolicy: 1), store: store) == .device)
+    #expect(appState.advertGPSSource(
+      device: Self.makeDevice(id: deviceID, radioID: radioID, advertLocationPolicy: 1),
+      store: store
+    ) == .device)
+
+    // Another radio carrying the same node has its own GPS settings (fork decision).
+    #expect(appState.advertGPSSource(
+      device: Self.makeDevice(id: UUID(), radioID: radioID, advertLocationPolicy: 1),
+      store: store
+    ) == nil)
   }
 
   @Test func `gps gate is nil without A device`() throws {
@@ -126,10 +141,10 @@ struct SendAdvertIntentTests {
     }
   }
 
-  private static func makeDevice(id: UUID, advertLocationPolicy: UInt8) -> DeviceDTO {
+  private static func makeDevice(id: UUID, radioID: UUID = UUID(), advertLocationPolicy: UInt8) -> DeviceDTO {
     DeviceDTO(
       id: id,
-      radioID: UUID(),
+      radioID: radioID,
       publicKey: Data(repeating: 0x01, count: 32),
       nodeName: "Test",
       firmwareVersion: 8,

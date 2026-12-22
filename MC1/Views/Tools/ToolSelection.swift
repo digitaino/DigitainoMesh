@@ -10,6 +10,7 @@ enum ToolSelection: Hashable, CaseIterable {
   case trafficHeatmap
   case signalMapper
   case weather
+  case liveMap
   case noiseFloor
   case nodeDiscovery
   case cli
@@ -23,6 +24,7 @@ enum ToolSelection: Hashable, CaseIterable {
     case .trafficHeatmap: L10n.Tools.Tools.trafficMap
     case .signalMapper: L10n.Tools.Tools.signalMapper
     case .weather: L10n.Weather.Weather.title
+    case .liveMap: L10n.Tools.Tools.LiveMap.title
     case .noiseFloor: L10n.Tools.Tools.noiseFloor
     case .nodeDiscovery: L10n.Tools.Tools.nodeDiscovery
     case .cli: L10n.Tools.Tools.cli
@@ -38,6 +40,7 @@ enum ToolSelection: Hashable, CaseIterable {
     case .trafficHeatmap: "point.3.filled.connected.trianglepath.dotted"
     case .signalMapper: "hexagon.righthalf.filled"
     case .weather: "cloud.sun.bolt"
+    case .liveMap: "map"
     case .noiseFloor: "waveform"
     case .nodeDiscovery: "dot.radiowaves.left.and.right"
     case .cli: "terminal"

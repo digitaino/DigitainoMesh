@@ -92,7 +92,7 @@ struct PacketScopeReception: Sendable, Equatable, Identifiable {
   /// route attribution, so it can only be read as the sender's signal when this
   /// observer heard nothing but direct receptions.
   var directRSSI: Int? {
-    guard !routes.isEmpty, routes.allSatisfy({ $0.hops.isEmpty }) else { return nil }
+    guard !routes.isEmpty, routes.allSatisfy(\.hops.isEmpty) else { return nil }
     return bestRSSI
   }
 
@@ -137,38 +137,15 @@ struct PacketScopeObserver: Sendable, Equatable, Identifiable {
   let iata: String?
   let latitude: Double?
   let longitude: Double?
+  /// When the server first and last heard from it, which says whether it was there for a message.
+  var firstSeen: Date?
+  var lastSeen: Date?
 
   /// The observer's position when it publishes a plausible one.
   var coordinate: CLLocationCoordinate2D? {
     guard let latitude, let longitude else { return nil }
     let coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     return coordinate.isValidFix ? coordinate : nil
-  }
-}
-
-/// What the whole observer network saw of one transmission.
-struct PacketScopeSummary: Sendable, Equatable {
-  let observerCount: Int
-  let receptionCount: Int
-  /// The strongest signal any observer measured, whatever leg it measured it
-  /// on. Raw fold output; not fit to print on its own, because a hopped
-  /// reception's figure grades a repeater's link rather than the sender's —
-  /// see `bestDirectSNR`, which is what the screen shows.
-  let bestSNR: Double?
-  /// The strongest signal measured on the sender's own transmission — the best
-  /// of the receptions that reached an observer with no repeater in between.
-  /// Nil when no observer heard the sender directly, in which case the network
-  /// measured nothing about the sender's transmitter at all.
-  let bestDirectSNR: Double?
-  let shortestHopCount: Int?
-  let firstHeard: Date?
-  let lastHeard: Date?
-
-  /// How long the packet took to finish propagating across the observers that
-  /// heard it — first reception to last. Nil unless at least two are timestamped.
-  var propagationSpread: TimeInterval? {
-    guard let firstHeard, let lastHeard, lastHeard > firstHeard else { return nil }
-    return lastHeard.timeIntervalSince(firstHeard)
   }
 }
 
@@ -222,19 +199,6 @@ enum PacketScopeFold {
       return lhs.observerID < rhs.observerID
     }
   }
-
-  static func summary(from observations: [PacketScopeObservation]) -> PacketScopeSummary {
-    let timestamps = observations.compactMap(\.timestamp)
-    return PacketScopeSummary(
-      observerCount: Set(observations.map(\.observerID)).count,
-      receptionCount: observations.count,
-      bestSNR: observations.compactMap(\.snr).max(),
-      bestDirectSNR: observations.filter { $0.pathHops.isEmpty }.compactMap(\.snr).max(),
-      shortestHopCount: observations.map(\.pathHops.count).min(),
-      firstHeard: timestamps.min(),
-      lastHeard: timestamps.max()
-    )
-  }
 }
 
 // MARK: - Errors
@@ -247,6 +211,8 @@ enum PacketScopeServiceError: LocalizedError {
   /// it", which is a definitive claim about the mesh.
   case noValidHashes
   case networkError(String)
+  /// The server has only just started and has not loaded its packets.
+  case serverStarting
   case invalidResponse
   case apiError(String)
 
@@ -260,6 +226,8 @@ enum PacketScopeServiceError: LocalizedError {
       L10n.Localizable.PacketScope.Error.unreadableHash
     case let .networkError(description):
       L10n.Localizable.Common.Error.networkError(description)
+    case .serverStarting:
+      L10n.Localizable.PacketScope.Error.serverStarting
     case .invalidResponse:
       L10n.Localizable.PacketScope.Error.invalidResponse
     case let .apiError(message):
@@ -274,7 +242,7 @@ enum PacketScopeServiceError: LocalizedError {
 protocol PacketScopeServicing: Sendable {
   /// Observations for each content hash, keyed by hash. A hash no observer heard
   /// maps to an empty array — which is itself information: the packet never
-  /// reached the observer backbone.
+  /// reached the observer backbone. A hash is missing when the server could not say yet.
   func observations(for hashes: [String]) async throws -> [String: [PacketScopeObservation]]
 
   /// The instance's observer roster — names and, where published, positions.
@@ -306,6 +274,7 @@ actor PacketScopeService: PacketScopeServicing {
   private static let batchEndpointPath = "/api/packets/observations"
   private static let observersEndpointPath = "/api/observers"
   private static let requestTimeout: TimeInterval = 15
+  private static let loadStatusHeader = "X-CoreScope-Load-Status"
   /// The API accepts 200, but a conversation screen never legitimately needs more
   /// than this in one call; anything larger indicates a runaway caller.
   private static let maxHashesPerRequest = 100
@@ -368,13 +337,16 @@ actor PacketScopeService: PacketScopeServicing {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(BatchRequest(hashes: validHashes))
 
-    let decoded: BatchResponse = try await perform(request, describing: "batch observations")
+    let (decoded, isWarmingUp): (BatchResponse, Bool) = try await perform(request, describing: "batch observations")
 
     // Queried-but-unheard hashes get explicit empty arrays so callers can tell
     // "nobody heard it" from "we never asked".
     var results: [String: [PacketScopeObservation]] = [:]
     for hash in validHashes {
       let rows = decoded.results[hash] ?? []
+      // A server that has just started answers before it has loaded its packets. Nothing from it
+      // is not an answer yet, so the hash is left out: "nobody heard it" has to be true.
+      if rows.isEmpty, isWarmingUp { continue }
       if rows.count > Self.maxObservationsPerHash {
         logger.warning("Truncating \(rows.count) observations for one hash")
       }
@@ -394,7 +366,7 @@ actor PacketScopeService: PacketScopeServicing {
     }
 
     let request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
-    let decoded: ObserversResponse = try await perform(request, describing: "observers")
+    let (decoded, _): (ObserversResponse, Bool) = try await perform(request, describing: "observers")
     if decoded.observers.count > Self.maxObservers {
       logger.warning("Truncating \(decoded.observers.count) observer rows")
     }
@@ -407,7 +379,9 @@ actor PacketScopeService: PacketScopeServicing {
         name: wire.name ?? "?",
         iata: wire.iata,
         latitude: wire.lat,
-        longitude: wire.lon
+        longitude: wire.lon,
+        firstSeen: wire.firstSeen.flatMap(PacketScopeObservation.date(from:)),
+        lastSeen: wire.lastSeen.flatMap(PacketScopeObservation.date(from:))
       )
     }
   }
@@ -419,7 +393,7 @@ actor PacketScopeService: PacketScopeServicing {
   private func perform<Response: Decodable>(
     _ request: URLRequest,
     describing what: String
-  ) async throws -> Response {
+  ) async throws -> (Response, isWarmingUp: Bool) {
     let (data, response): (Data, URLResponse)
     do {
       (data, response) = try await session.data(for: request)
@@ -436,7 +410,8 @@ actor PacketScopeService: PacketScopeServicing {
     }
 
     do {
-      return try JSONDecoder().decode(Response.self, from: data)
+      let decoded = try JSONDecoder().decode(Response.self, from: data)
+      return (decoded, http.value(forHTTPHeaderField: Self.loadStatusHeader) == "loading")
     } catch {
       logger.warning("Failed to decode \(what): \(error.localizedDescription)")
       throw PacketScopeServiceError.invalidResponse
@@ -492,6 +467,14 @@ actor PacketScopeService: PacketScopeServicing {
     let iata: String?
     let lat: Double?
     let lon: Double?
+    let firstSeen: String?
+    let lastSeen: String?
+
+    private enum CodingKeys: String, CodingKey {
+      case id, name, iata, lat, lon
+      case firstSeen = "first_seen"
+      case lastSeen = "last_seen"
+    }
   }
 
   /// The server's observation row, decoded defensively: only `id` is load-bearing
@@ -577,14 +560,14 @@ extension PacketScopeObservation {
     // resolved list of a different length is dropped rather than mis-aligned.
     let resolved = wire.resolvedPath ?? []
     resolvedPath = resolved.count == hops.count ? resolved : []
-    // The server emits ISO 8601 with and without fractional seconds; try both.
-    // Formatters are built per call rather than cached statically —
-    // ISO8601DateFormatter is not Sendable, and this path runs a handful of
-    // times per lookup, not per frame.
-    timestamp = wire.timestamp.flatMap { raw in
-      let fractional = ISO8601DateFormatter()
-      fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-      return fractional.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
-    }
+    timestamp = wire.timestamp.flatMap(Self.date(from:))
+  }
+
+  /// The server writes ISO 8601 with and without fractional seconds. The formatters are built per
+  /// call: `ISO8601DateFormatter` is not Sendable, and this runs a few times per lookup.
+  static func date(from raw: String) -> Date? {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return fractional.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
   }
 }

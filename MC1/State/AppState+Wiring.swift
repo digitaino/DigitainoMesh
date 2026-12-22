@@ -1,6 +1,8 @@
 import Foundation
 import MC1Services
 
+private let discoverTraceLogger = PersistentLogger(subsystem: "com.mc1", category: "discover-trace")
+
 // MARK: - Service Wiring Helpers
 
 extension AppState {
@@ -30,7 +32,9 @@ extension AppState {
         guard let self, !Task.isCancelled, context.isCurrent(connectionManager) else { return }
         switch event {
         case .contactsChanged:
-          contactsVersion += 1
+          noteContactsChanged()
+          // Outside the deferral above, which only spares hidden lists: signal bars and the
+          // mapper keep running in the background.
           // A newly added repeater contact should name its signal-bars row now, not
           // whenever the directory's cache window happens to lapse.
           await services.signalBarsNodeDirectory.invalidate()
@@ -164,24 +168,22 @@ extension AppState {
                   scope.isCurrent else { continue }
             guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
           }
-          contactsVersion += 1
-          PersistentLogger(subsystem: "com.mc1", category: "discover-trace")
-            .debug("B4 contactUpdated bump contactsVersion=\(contactsVersion)")
+          noteContactsChanged()
+          discoverTraceLogger.debug("B4 contactUpdated bump contactsVersion=\(contactsVersion)")
         case .conversationsChanged:
           refreshConversations()
         case let .contactDeletedCleanup(contactIDs):
-          if let selected = navigation.selectedContact, contactIDs.contains(selected.id) {
+          if let selected = navigation.nodesSelection?.contact, contactIDs.contains(selected.id) {
             navigation.clearSelectedContact(matching: selected.id)
           }
           if !contactIDs.isEmpty {
-            await notificationService.updateBadgeCount { [weak self] in
+            notificationService.scheduleBadgeUpdate { [weak self] in
               guard let self else { return false }
               return context.isCurrent(connectionManager)
             }
           }
         case .newContactDiscovered, .nodeStorageFullChanged,
-             .pathDiscoveryResponse, .pathDiscoveryWriteFailed, .traceResponse,
-             .traceSnrObserved, .orphanDirectMessagesAdopted:
+             .traceResponse, .traceSnrObserved, .orphanDirectMessagesAdopted:
           // The paired .conversationsChanged already refreshes the list; the
           // banner and badge are handled by the SyncCoordinator consumer.
           break
@@ -203,23 +205,6 @@ extension AppState {
     let context = ConnectionCallbackContext(snapshot)
     let services = snapshot.services
     guard context.isCurrent(connectionManager) else { return }
-    // Every received RF packet refreshes Live Activity freshness and may
-    // trigger an overdue battery read. Re-subscribes per connection
-    // because ServiceContainer is rebuilt.
-    rxLogEventsTask?.cancel()
-    let rxLogEntries = services.rxLogService.entryStream()
-    rxLogEventsTask = Task { [weak self] in
-      for await _ in rxLogEntries {
-        guard let self, !Task.isCancelled, context.isCurrent(connectionManager) else { return }
-        await liveActivityManager.handlePacketReceived()
-        guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
-        if liveActivityManager.hasActiveActivity {
-          await batteryMonitor.fetchBatteryIfOverdue(
-            services: services, device: snapshot.device
-          )
-        }
-      }
-    }
 
     batteryMonitor.onBatteryChanged = { [weak self] battery in
       Task { @MainActor [weak self] in
@@ -230,18 +215,68 @@ extension AppState {
 
     let device = snapshot.device
     let ocvArray = batteryMonitor.activeBatteryOCVArray(for: device)
-    let unreadCount = await totalUnreadCount(from: services)
 
     guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
     await liveActivityManager.handleConnectionReady(
       device: device,
       ocvArray: ocvArray,
-      unreadCount: unreadCount,
+      unreadCount: { [weak self] in
+        await self?.totalUnreadCount(from: services) ?? 0
+      },
       isCurrent: { [weak self] in
         guard let self else { return false }
         return context.isCurrent(connectionManager)
       }
     )
+    guard !Task.isCancelled, context.isCurrent(connectionManager) else { return }
+  }
+
+  func reconcileLiveActivityMonitoring() {}
+
+  /// Consumes `RxLogService.entryStream()` off the main actor to avoid per-packet `@MainActor` hops.
+  func wireRxLogMonitor(snapshot: ConnectionSnapshot) {
+    let context = ConnectionCallbackContext(snapshot)
+    guard context.isCurrent(connectionManager) else { return }
+    if rxLogEventsTask != nil, rxLogEventsSubscriptionGeneration == snapshot.generation {
+      return
+    }
+    cancelRxLogLiveActivitySubscription()
+    let services = snapshot.services
+    let device = snapshot.device
+    let liveActivityManager = liveActivityManager
+    let batteryMonitor = batteryMonitor
+    rxLogEventsSubscriptionGeneration = snapshot.generation
+    let rxLogEntries = services.rxLogService.entryStream()
+    let performBatteryFetch: @MainActor @Sendable () async -> Void = {
+      await batteryMonitor.fetchDeviceBattery(services: services, device: device)
+    }
+    rxLogEventsTask = Self.makeRxLogMonitorTask(
+      rxLogEntries: rxLogEntries,
+      liveActivityManager: liveActivityManager,
+      batteryMonitor: batteryMonitor,
+      performBatteryFetch: performBatteryFetch
+    )
+  }
+
+  private nonisolated static func makeRxLogMonitorTask(
+    rxLogEntries: AsyncStream<RxLogEntryDTO>,
+    liveActivityManager: LiveActivityManager,
+    batteryMonitor: BatteryMonitor,
+    performBatteryFetch: @escaping @MainActor @Sendable () async -> Void
+  ) -> Task<Void, Never> {
+    Task(priority: .utility) {
+      for await _ in rxLogEntries {
+        guard !Task.isCancelled else { return }
+        liveActivityManager.recordPacketFromRxLog()
+        batteryMonitor.requestOverdueBackgroundFetch(perform: performBatteryFetch)
+      }
+    }
+  }
+
+  func cancelRxLogLiveActivitySubscription() {
+    rxLogEventsTask?.cancel()
+    rxLogEventsTask = nil
+    rxLogEventsSubscriptionGeneration = nil
   }
 
   /// `Activity.request` only succeeds in the foreground, so a `startActivity`
@@ -262,12 +297,13 @@ extension AppState {
     let context = ConnectionCallbackContext(snapshot)
 
     let ocvArray = batteryMonitor.activeBatteryOCVArray(for: device)
-    let unreadCount = await totalUnreadCount(from: services)
     guard connectionManager.isCurrent(snapshot) else { return }
     await liveActivityManager.handleConnectionReady(
       device: device,
       ocvArray: ocvArray,
-      unreadCount: unreadCount,
+      unreadCount: { [weak self] in
+        await self?.totalUnreadCount(from: services) ?? 0
+      },
       isCurrent: { [weak self] in
         guard let self else { return false }
         return context.isCurrent(connectionManager)

@@ -30,4 +30,23 @@ enum ChannelRXCorrelation {
     }
     .sorted { $0.receivedAt < $1.receivedAt }
   }
+
+  /// Group-datagram rows whose supported `dataType` and `data` field match, oldest first.
+  static func matchingDatagrams(
+    _ entries: [RxLogEntryDTO],
+    dataType: UInt16,
+    blob: Data,
+    radioID: UUID,
+    channelIndex: UInt8
+  ) -> [RxLogEntryDTO] {
+    guard ChannelDatagramRegistry.supportedDataTypes.contains(dataType) else { return [] }
+    return entries.filter { entry in
+      entry.payloadType == .groupData &&
+        entry.radioID == radioID &&
+        entry.channelIndex == channelIndex &&
+        entry.datagramDataType == dataType &&
+        entry.datagramData == blob
+    }
+    .sorted { $0.receivedAt < $1.receivedAt }
+  }
 }

@@ -9,6 +9,8 @@ struct RoomConversationView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.appTheme) private var theme
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.locale) private var locale
 
   @State private var session: RemoteNodeSessionDTO
@@ -22,6 +24,11 @@ struct RoomConversationView: View {
   @State private var isAtBottom = true
   @State private var unreadCount = 0
   @State private var scrollToBottomRequest = 0
+  @State private var scrollToTargetRequest = 0
+  @State private var scrollToTargetID: UUID?
+  @State private var hasPresentedInitialRoomSnapshot = false
+  @State private var searchState = ChatSearchState()
+  @State private var roomDraftCache = UnicastMeshSeqBudgetCache()
   @State private var translationConfiguration: TranslationSession.Configuration?
   @State private var systemTranslationText = ""
   @State private var showSystemTranslation = false
@@ -41,12 +48,14 @@ struct RoomConversationView: View {
   var body: some View {
     makeMessagesView()
       .mentionTapHandling(
-        contacts: chatViewModel.allContacts,
+        contacts: { chatViewModel.allContacts },
         radioID: session.radioID,
         shouldSuppressOpen: { selectedRoomMessage != nil }
       )
       .chatBottomChrome(canvas: theme.surfaces?.canvas ?? Color(.systemBackground)) {
-        if !session.isConnected {
+        if searchState.isActive {
+          ChatSearchFindBar(searchState: searchState)
+        } else if !session.isConnected {
           makeDisconnectedBanner()
         } else if session.canPost {
           makeInputBar()
@@ -67,6 +76,12 @@ struct RoomConversationView: View {
         // conversation is also the iPad split's detail content, which never goes through it.
         radioStatusToolbarItems()
         ToolbarItem(placement: .primaryAction) {
+          Button(L10n.Chats.Chats.Search.action, systemImage: "magnifyingglass") {
+            searchState.activate()
+          }
+          .keyboardShortcut("f", modifiers: .command)
+        }
+        ToolbarItem(placement: .primaryAction) {
           if viewModel.isRefreshing {
             ProgressView(L10n.RemoteNodes.RemoteNodes.Status.refresh)
               .labelsHidden()
@@ -86,6 +101,9 @@ struct RoomConversationView: View {
           }
         }
       }
+      .sheet(isPresented: $searchState.isShowingResultsSheet) {
+        ChatSearchResultsSheet(searchState: searchState)
+      }
       .sheet(isPresented: $showingRoomInfo) {
         RoomInfoSheet(session: session)
           .environment(\.chatViewModel, chatViewModel)
@@ -94,6 +112,7 @@ struct RoomConversationView: View {
         RoomAuthenticationSheet(session: sessionToAuth) { authenticatedSession in
           roomToAuthenticate = nil
           session = authenticatedSession
+          Task { await viewModel.loadMessages(for: authenticatedSession) }
         }
         .presentationSizing(.page)
       }
@@ -120,7 +139,7 @@ struct RoomConversationView: View {
         let radioID = session.radioID
         viewModel.configure(
           roomServerService: { appState.connectionSnapshot(for: radioID)?.services.roomServerService },
-          dataStore: { appState.connectionSnapshot(for: radioID)?.services.dataStore },
+          dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
           syncCoordinator: { appState.connectionSnapshot(for: radioID)?.services.syncCoordinator },
           notificationService: { appState.connectionSnapshot(for: radioID)?.services.notificationService }
         )
@@ -129,6 +148,26 @@ struct RoomConversationView: View {
         // repeat evidence to wait on: no-repeats detection stays off here.
         dependencies.adaptivePowerService = { nil }
         dependencies.signalDataAvailable = { false }
+        searchState.configure(
+          dataStore: { appState.currentRadioID == radioID ? appState.offlineDataStore : nil },
+          scope: .room(
+            radioID: session.radioID,
+            sessionID: session.id,
+            title: session.name,
+            isDisconnected: !session.isConnected
+          ),
+          onLoadHit: { hit in
+            await viewModel.ensureMessagesLoaded(for: session)
+            if viewModel.lastLoadFailed {
+              return .failed
+            }
+            return viewModel.tiledRows.contains(where: { $0.id == hit.id }) ? .loaded : .messageNotFound
+          },
+          onScrollToHit: { id in
+            scrollToTargetID = id
+            scrollToTargetRequest += 1
+          }
+        )
         chatViewModel.configure(
           dependencies: dependencies,
           onNavigateToMap: { appState.navigation.navigateToMap(coordinate: $0) },
@@ -139,7 +178,12 @@ struct RoomConversationView: View {
         await chatViewModel.loadAllContacts(radioID: session.radioID)
         viewModel.applyPreferredLanguageCode(resolvedPreferredLanguage(from: locale))
         viewModel.applyTranslationOffersEnabled(translationOffersEnabled)
+        viewModel.applyFormattingStyle(currentFormattingStyle)
         await viewModel.loadMessages(for: session)
+        deliverPendingRoomScrollIfNeeded()
+      }
+      .task(id: viewModel.hasLoadedOnce ? appState.navigation.pendingScrollTarget?.requestID : nil) {
+        deliverPendingRoomScrollIfNeeded()
       }
       .conversationTranslationSession(
         configuration: $translationConfiguration,
@@ -172,18 +216,23 @@ struct RoomConversationView: View {
       .onChange(of: translationOffersEnabled) { _, enabled in
         viewModel.applyTranslationOffersEnabled(enabled)
       }
+      .task(id: currentFormattingStyle) {
+        viewModel.applyFormattingStyle(currentFormattingStyle)
+      }
       .errorAlert($viewModel.errorMessage)
       .onChange(of: appState.contactsVersion) { _, _ in
         // Keep the mention-resolution snapshot fresh: a contact added after the
         // room opened must be tappable without reopening the screen.
         Task { await chatViewModel.loadAllContacts(radioID: session.radioID) }
       }
-      .task(id: appState.servicesVersion) {
+      .task(id: scenePhase == .active ? appState.servicesVersion : nil) {
+        guard scenePhase == .active else { return }
         // Reassert the active room when servicesVersion changes because reconnect replaces NotificationService.
         appState.connectionSnapshot(for: session.radioID)?.services.notificationService.setActiveConversation(roomSessionID: session.id)
         await startSessionKeepAlive()
       }
-      .task {
+      .task(id: scenePhase != .background) {
+        guard scenePhase != .background else { return }
         for await event in appState.messageEventStream.events() {
           await viewModel.handleEvent(event)
         }
@@ -196,7 +245,8 @@ struct RoomConversationView: View {
           }
         }
       }
-      .task(id: session.isConnected) {
+      .task(id: scenePhase == .active && session.isConnected) {
+        guard scenePhase == .active, session.isConnected else { return }
         await startSessionKeepAlive()
       }
       .onChange(of: session.isConnected) { _, isConnected in
@@ -206,8 +256,11 @@ struct RoomConversationView: View {
           ).post()
         }
       }
-      .onChange(of: scenePhase) { _, newPhase in
+      .onChange(of: scenePhase) { oldPhase, newPhase in
         if newPhase == .active {
+          if oldPhase == .background, viewModel.hasLoadedOnce {
+            Task { await viewModel.loadMessages(for: session) }
+          }
           // Re-clear the tray: notifications usually arrive while
           // backgrounded with this room already on screen.
           Task {
@@ -223,8 +276,18 @@ struct RoomConversationView: View {
           Task { await startSessionKeepAlive() }
         }
       }
+      .onChange(of: session) { _, updated in
+        searchState.updateScope(.room(
+          radioID: updated.radioID,
+          sessionID: updated.id,
+          title: updated.name,
+          isDisconnected: !updated.isConnected
+        ))
+      }
       .onDisappear {
+        searchState.cancelTasks()
         viewModel.cancelPendingTranslation()
+        appState.meshSeqPlaybackController.stop(ifScopeMatches: .room(session.id))
         // Only clear if this room still owns the active slot; a newer room's
         // .task may have already claimed it before this view tears down.
         let source = appState.connectionSnapshot(for: session.radioID)
@@ -239,8 +302,17 @@ struct RoomConversationView: View {
       }
   }
 
+  private var currentFormattingStyle: MessageFormattingStyle {
+    MessageFormattingStyle(
+      theme: theme,
+      colorScheme: colorScheme,
+      contrast: colorSchemeContrast
+    )
+  }
+
   private func startSessionKeepAlive() async {
-    guard session.isConnected,
+    guard scenePhase == .active,
+          session.isConnected,
           let source = appState.connectionSnapshot(for: session.radioID) else { return }
     await source.services.remoteNodeService.startSessionKeepAlive(sessionID: session.id, publicKey: session.publicKey)
   }
@@ -259,16 +331,43 @@ struct RoomConversationView: View {
 
   // MARK: - Subviews
 
+  private var hasMatchingPendingScrollTarget: Bool {
+    appState.navigation.pendingScrollTarget?.matches(kind: .room, conversationID: session.id) ?? false
+  }
+
+  private func deliverPendingRoomScrollIfNeeded() {
+    guard viewModel.hasLoadedOnce,
+          let target = appState.navigation.takePendingScrollTargetRequest(
+            matchingKind: .room,
+            conversationID: session.id
+          ) else {
+      return
+    }
+    guard viewModel.tiledRows.contains(where: { $0.id == target.messageID }) else { return }
+    scrollToTargetID = target.messageID
+    scrollToTargetRequest += 1
+    if !target.highlightTokens.isEmpty {
+      searchState.applyTransientHighlight(messageID: target.messageID, tokens: target.highlightTokens)
+    }
+  }
+
   private func makeMessagesView() -> some View {
     MessagesView(
       viewModel: viewModel,
       hasLoadedOnce: viewModel.hasLoadedOnce,
+      isWithholdingForPendingScroll: !hasPresentedInitialRoomSnapshot && hasMatchingPendingScrollTarget,
       tiledRows: viewModel.tiledRows,
       isAtBottom: $isAtBottom,
       unreadCount: $unreadCount,
       scrollToBottomRequest: scrollToBottomRequest,
+      scrollToTargetRequest: scrollToTargetRequest,
+      scrollToTargetID: scrollToTargetID,
+      suppressAutoScrollOnAppend: searchState.isActive,
+      searchHighlight: searchState.highlight,
       session: session,
       theme: theme,
+      playbackController: appState.meshSeqPlaybackController,
+      onInitialTargetConsumed: { hasPresentedInitialRoomSnapshot = true },
       onRetry: { id in
         Task { await viewModel.retryMessage(id: id) }
       },
@@ -281,13 +380,20 @@ struct RoomConversationView: View {
   }
 
   private func makeInputBar() -> some View {
-    ChatInputBar(
+    let cachedRoomSeqCanSend = roomDraftCache.canSend(for: viewModel.composingText)
+    return ChatInputBar(
       text: $viewModel.composingText,
       focusRequest: inputFocusRequest,
       placeholder: L10n.RemoteNodes.RemoteNodes.Room.publicMessage,
       maxBytes: ProtocolLimits.maxDirectMessageLength,
+      externalBudgetCanSend: cachedRoomSeqCanSend.map { cached in
+        { candidate in
+          candidate == viewModel.composingText ? cached : (roomDraftCache.canSend(for: candidate) ?? (candidate.utf8.count <= ProtocolLimits.maxDirectMessageLength))
+        }
+      },
       isEncrypted: false
     ) { text in
+      searchState.clearTransientHighlight()
       scrollToBottomRequest += 1
       Task { await viewModel.sendMessage(text: text) }
     }
@@ -311,7 +417,10 @@ struct RoomConversationView: View {
       hint: L10n.RemoteNodes.RemoteNodes.Room.disconnectedHint,
       style: AnyShapeStyle(.orange),
       isBold: true,
-      action: { roomToAuthenticate = session }
+      action: {
+        guard appState.connectionSnapshot(for: session.radioID) != nil else { return }
+        roomToAuthenticate = session
+      }
     )
   }
 }
@@ -324,7 +433,10 @@ extension RoomConversationView {
     case .copy:
       UIPasteboard.general.string = viewModel.displayedText(for: message)
     case .translate:
-      presentSystemTranslation(text: MECPCatalog.displayText(message.text))
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: message.text)
+      if !stripped.isEmpty {
+        presentSystemTranslation(text: MECPCatalog.displayText(stripped))
+      }
     case .reply:
       handleReply(for: message)
     case .sendDM:
@@ -351,8 +463,10 @@ extension RoomConversationView {
       languageRawValue: translationTargetLanguage,
       useDefaultTranslationApp: useDefaultTranslationApp
     ) {
-      guard let text = viewModel.messages.first(where: { $0.id == messageID })?.text else { return }
-      systemTranslationText = text
+      guard let rawText = viewModel.messages.first(where: { $0.id == messageID })?.text else { return }
+      let stripped = MeshSeqCodec.proseExcludingSequences(from: rawText)
+      guard !stripped.isEmpty else { return }
+      systemTranslationText = MECPCatalog.displayText(stripped)
       showSystemTranslation = true
       return
     }
@@ -395,12 +509,19 @@ extension RoomConversationView {
 private struct MessagesView: View {
   var viewModel: RoomConversationViewModel
   let hasLoadedOnce: Bool
+  let isWithholdingForPendingScroll: Bool
   let tiledRows: [RoomTiledRow]
   @Binding var isAtBottom: Bool
   @Binding var unreadCount: Int
   let scrollToBottomRequest: Int
+  let scrollToTargetRequest: Int
+  let scrollToTargetID: UUID?
+  let suppressAutoScrollOnAppend: Bool
+  let searchHighlight: ChatSearchHighlightState
   let session: RemoteNodeSessionDTO
   let theme: Theme
+  let playbackController: MeshSeqPlaybackController
+  let onInitialTargetConsumed: () -> Void
   let onRetry: (UUID) -> Void
   let onLongPress: (RoomMessageDTO) -> Void
   let onTranslationAction: (UUID) -> Void
@@ -411,7 +532,7 @@ private struct MessagesView: View {
 
   var body: some View {
     Group {
-      if !hasLoadedOnce {
+      if !hasLoadedOnce || isWithholdingForPendingScroll {
         ProgressView()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if tiledRows.isEmpty {
@@ -423,13 +544,20 @@ private struct MessagesView: View {
             messageBubble(for: row)
               .environment(\.appTheme, theme)
               .environment(\.openURL, openURL)
+              .environment(\.meshSeqPlayback, playbackController)
               .environment(\.incomingAvatarFlight, incomingAvatarFlight)
+              .environment(\.chatSearchHighlight, searchHighlight)
           },
           contentBackground: theme.surfaces?.canvas,
           isAtBottom: $isAtBottom,
           unreadCount: $unreadCount,
           scrollToBottomRequest: scrollToBottomRequest,
-          countsTowardUnread: { !$0.message.isFromSelf }
+          countsTowardUnread: { !$0.message.isFromSelf },
+          scrollToTargetRequest: scrollToTargetRequest,
+          scrollTargetID: scrollToTargetID,
+          suppressAutoScrollOnAppend: suppressAutoScrollOnAppend,
+          initialScrollTargetID: scrollToTargetID,
+          onInitialTargetConsumed: onInitialTargetConsumed
         )
         .overlay {
           incomingAvatarFlight.overlay()
@@ -457,11 +585,31 @@ private struct MessagesView: View {
       showSenderName: row.showSenderName,
       showAvatar: row.showAvatar,
       translation: row.translation,
+      meshSeqs: row.meshSeqs,
+      proseText: row.proseText,
+      formattedProse: row.formattedProse,
+      playbackScope: .room(session.id),
       onRetry: row.message.status == .failed ? {
         onRetry(row.message.id)
       } : nil,
       onLongPress: onLongPress,
-      onTranslationAction: { onTranslationAction(row.message.id) }
+      onTranslationAction: { onTranslationAction(row.message.id) },
+      onToggleMeshSeqPlayback: { index, canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, index: index, scope: .room(session.id))
+        playbackController.togglePlay(
+          target: target,
+          canonicalText: canonicalText,
+          defaultLoop: defaultLoop
+        )
+      },
+      onToggleMeshSeqLoop: { index, canonicalText, defaultLoop in
+        let target = MeshSeqPlaybackTarget.message(id: row.message.id, index: index, scope: .room(session.id))
+        playbackController.toggleLoop(
+          target: target,
+          canonicalText: canonicalText,
+          defaultLoop: defaultLoop
+        )
+      }
     )
   }
 }
@@ -522,6 +670,25 @@ private struct RoomStatusBanner: View {
     }
     .accessibilityLabel(title)
     .accessibilityHint(hint)
+  }
+}
+
+extension RoomConversationView {
+  @MainActor
+  private final class UnicastMeshSeqBudgetCache {
+    private var lastText: String?
+    private var lastCanSend: Bool?
+
+    func canSend(for text: String) -> Bool? {
+      if lastText == text { return lastCanSend }
+      let evaluated = MeshSeqCodec.unicastDraftCanSend(
+        text,
+        maxBytes: ProtocolLimits.maxDirectMessageLength
+      )
+      lastText = text
+      lastCanSend = evaluated
+      return evaluated
+    }
   }
 }
 

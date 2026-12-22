@@ -2,16 +2,16 @@ import CoreLocation
 import MC1Services
 import SwiftUI
 
-/// Inline content for message path visualization, extracted from MessagePathSheet.
-/// Shows sender, intermediate hops and receiver. The raw path hex and its copy
-/// control live in the host screen's header row, beside Reply with Route, so
-/// the hop rows stay a single uninterrupted list.
+/// Hop list for one arrival: sender, hops, receiver, and optional copyable path hex.
 struct MessagePathContent: View {
-  let message: MessageDTO
+  let sender: MessagePathSender
   let arrival: MessagePathArrival
   let viewModel: MessagePathViewModel
   let receiverName: String
   let userLocation: CLLocation?
+  var showsCopyBar: Bool = true
+
+  @State private var copyHapticTrigger = 0
 
   var body: some View {
     if viewModel.isLoading {
@@ -25,37 +25,51 @@ struct MessagePathContent: View {
         description: Text(L10n.Chats.Chats.Path.Unavailable.description)
       )
     } else {
-      let senderResolution = viewModel.senderResolution(for: message, localDeviceName: receiverName)
+      let senderResolution = viewModel.senderResolution(for: sender, localDeviceName: receiverName)
       let pathHops = arrival.pathHops
 
       PathHopRowView(
         hopType: .sender,
         nodeName: senderResolution.displayName,
-        nodeID: viewModel.senderNodeID(for: message),
+        nodeID: viewModel.senderNodeID(for: sender),
         snr: nil,
         matchKind: senderResolution.matchKind
       )
 
-      ForEach(Array(pathHops.enumerated()), id: \.offset) { index, hop in
-        let repeaterResolution = viewModel.repeaterResolution(
-          for: hop.data,
-          userLocation: userLocation
-        )
-        PathHopRowView(
-          hopType: .intermediate(index + 1),
-          nodeName: repeaterResolution.displayName,
-          nodeID: hop.hex,
-          snr: nil,
-          matchKind: repeaterResolution.matchKind
-        )
-      }
+      PathRepeaterHopRows(
+        hashes: pathHops.map(\.data),
+        viewModel: viewModel,
+        userLocation: userLocation
+      )
 
       PathHopRowView(
         hopType: .receiver,
         nodeName: receiverName,
         nodeID: nil,
-        snr: arrival.snr
+        snr: arrival.snr,
+        rssi: arrival.rssi
       )
+
+      if showsCopyBar, !pathHops.isEmpty {
+        HStack {
+          Button(L10n.Chats.Chats.Path.copyButton, systemImage: "doc.on.doc") {
+            copyHapticTrigger += 1
+            UIPasteboard.general.string = arrival.pathStringForClipboard
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
+          .accessibilityLabel(L10n.Chats.Chats.Path.copyAccessibility)
+          .accessibilityHint(L10n.Chats.Chats.Path.copyHint)
+
+          Text(arrival.pathString)
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+
+          Spacer()
+        }
+        .padding(.top, 8)
+        .sensoryFeedback(.success, trigger: copyHapticTrigger)
+      }
     }
   }
 }

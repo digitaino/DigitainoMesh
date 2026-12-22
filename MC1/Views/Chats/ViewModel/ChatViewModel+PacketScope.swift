@@ -215,7 +215,8 @@ extension ChatViewModel {
       let age = checkedAt.timeIntervalSince(candidate.senderDate)
       let isHot = age <= PacketScopeObserverCounts.hotWindow
       let isWarm = age <= PacketScopeObserverCounts.warmWindow
-      if reported == 0, isHot {
+      // A missing hash is a server that has only just started: also "not yet".
+      if reported == 0, isHot || observationsByHash[hash] == nil {
         updateMessage(id: candidate.id) { $0.packetObserversCheckedAt = checkedAt }
         writes.append("\(hash) \(Self.describeCount(previous))→0→held")
         continue

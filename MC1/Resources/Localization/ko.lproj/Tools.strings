@@ -79,6 +79,9 @@
 /* Location: RxLogView.swift - Direct route label */
 "tools.rxLog.direct" = "다이렉트";
 
+/* Location: RxLogEntryDetailView.swift - Flood route label */
+"tools.rxLog.flood" = "플러드";
+
 /* Location: RxLogView.swift - Path detail for single hop */
 "tools.rxLog.hopSingular" = "홉";
 
@@ -97,38 +100,17 @@
 /* Location: RxLogView.swift - Copy button */
 "tools.rxLog.copy" = "복사";
 
-/* Location: RxLogView.swift - RSSI label */
-"tools.rxLog.rssiLabel" = "RSSI:";
-
-/* Location: RxLogView.swift - SNR label */
-"tools.rxLog.snrLabel" = "SNR:";
-
-/* Location: RxLogView.swift - Type label */
-"tools.rxLog.typeLabel" = "유형:";
-
 /* Location: RxLogView.swift - Size label */
-"tools.rxLog.sizeLabel" = "크기:";
-
-/* Location: RxLogView.swift - Path label */
-"tools.rxLog.pathLabel" = "경로:";
+"tools.rxLog.sizeLabel" = "크기";
 
 /* Location: RxLogView.swift - Hash label */
-"tools.rxLog.hashLabel" = "해시:";
-
-/* Location: RxLogView.swift - From label */
-"tools.rxLog.fromLabel" = "보낸 사람:";
-
-/* Location: RxLogView.swift - To label */
-"tools.rxLog.toLabel" = "받는 사람:";
+"tools.rxLog.hashLabel" = "해시";
 
 /* Location: RxLogView.swift - Channel hash label */
-"tools.rxLog.channelHashLabel" = "채널 해시:";
-
-/* Location: RxLogView.swift - Channel name label */
-"tools.rxLog.channelNameLabel" = "채널 이름:";
+"tools.rxLog.channelHashLabel" = "채널 해시";
 
 /* Location: RxLogView.swift - Region label */
-"tools.rxLog.regionLabel" = "지역:";
+"tools.rxLog.regionLabel" = "지역";
 
 /* Location: RxLogView.swift - Unresolved region value */
 "tools.rxLog.regionUnresolved" = "알 수 없음";
@@ -136,11 +118,65 @@
 /* Location: RxLogView.swift - Unscoped region value */
 "tools.rxLog.regionUnscoped" = "범위 없음";
 
-/* Location: RxLogView.swift - Text label */
-"tools.rxLog.textLabel" = "텍스트:";
-
 /* Location: RxLogView.swift - Bytes suffix for size display */
 "tools.rxLog.bytes" = "바이트";
+
+/* Location: RxLogStatusBar.swift - Paused status indicator */
+"tools.rxLog.paused" = "일시 중지";
+
+/* Location: RxLogStatusBar.swift - Count of packets held while paused, %lld is count */
+"tools.rxLog.newPackets" = "새 패킷 %lld개";
+
+/* Location: RxLogStatusBar.swift - Packet count when filters hide some packets, %1$lld is shown, %2$lld is total */
+"tools.rxLog.packetsFilteredCount" = "패킷 %2$lld개 중 %1$lld개";
+
+/* Location: RxLogStatusBar.swift - Button that resets all filters */
+"tools.rxLog.clearFilters" = "필터 지우기";
+
+/* Location: RxLogStatusBar.swift - Accessibility hint when live */
+"tools.rxLog.pauseHint" = "실시간 업데이트를 일시 중지합니다";
+
+/* Location: RxLogStatusBar.swift - Accessibility hint when paused */
+"tools.rxLog.resumeHint" = "새 패킷을 표시하고 맨 위로 이동합니다";
+
+/* Location: RxLogView.swift - Filter menu section header for packet types */
+"tools.rxLog.packetType" = "패킷 유형";
+
+/* Location: RxLogView.swift - Search field prompt */
+"tools.rxLog.searchPrompt" = "텍스트, 채널, 노드 또는 해시";
+
+/* Location: RxLogView.swift - Empty state title when filters hide every packet */
+"tools.rxLog.noMatchingPackets" = "일치하는 패킷 없음";
+
+/* Location: RxLogView.swift - Empty state description when filters hide every packet */
+"tools.rxLog.noMatchingPacketsDescription" = "현재 필터와 일치하는 패킷이 없습니다.";
+
+/* Location: RxLogRowView.swift - Context menu action to copy the raw payload hex */
+"tools.rxLog.copyRawPayload" = "원시 페이로드 복사";
+
+/* Location: RxLogRowView.swift - Context menu action to copy the packet hash */
+"tools.rxLog.copyHash" = "해시 복사";
+
+/* Location: RxLogRowView.swift - Context menu action to hide a packet type, %@ is the type name */
+"tools.rxLog.hideType" = "%@ 숨기기";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail title */
+"tools.rxLog.packetDetails" = "패킷 세부 정보";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail section header */
+"tools.rxLog.packetSection" = "패킷";
+
+/* Location: RxLogEntryDetailView.swift - Packet detail section header */
+"tools.rxLog.pathSection" = "경로";
+
+/* Location: RxLogEntryPathSection.swift - Section header for repeaters that have not yet relayed a direct packet */
+"tools.rxLog.stillToRelay" = "아직 중계 전";
+
+/* Location: RxLogEntryDetailView.swift - Route label */
+"tools.rxLog.routeLabel" = "경로 유형";
+
+/* Location: RxLogEntryDetailView.swift - Payload version label */
+"tools.rxLog.versionLabel" = "버전";
 
 // MARK: - RX Log Filters
 
@@ -183,8 +219,178 @@
 /* Location: RxLogRowView - Label for local device in path display */
 "tools.rxLog.pathYou" = "나";
 
-/* Location: RxLogRowView - Route label for TRACE target hashes */
-"tools.rxLog.traceRouteLabel" = "경로:";
+// MARK: - Live Map View
+
+/* Location: LiveMapView.swift - Tool title and navigation title */
+"tools.liveMap.title" = "실시간 지도";
+
+/* Location: LiveMapSummary.swift - Panel title while showing live packets */
+"tools.liveMap.live" = "실시간";
+
+/* Location: LiveMapSummary.swift - Panel title while replaying stored packets */
+"tools.liveMap.replayTitle" = "다시 보기";
+
+/* Location: LiveMapSummary.swift - Pause the live map */
+"tools.liveMap.pause" = "일시 정지";
+
+/* Location: LiveMapSummary.swift - Resume the live map */
+"tools.liveMap.resume" = "재개";
+
+/* Location: LiveMapSummary.swift - Play the replay */
+"tools.liveMap.play" = "재생";
+
+/* Location: LiveMapSummary.swift - Expands the sheet to the full packet feed */
+"tools.liveMap.seeAll" = "모두 보기";
+
+/* Location: LiveMapTimeline.swift - Label under the timeline ruler's playhead */
+"tools.liveMap.now" = "지금";
+
+/* Location: LiveMapPacketDetailView.swift - Closes the packet detail and returns to the feed */
+"tools.liveMap.close" = "닫기";
+
+/* Location: LiveMapView.swift - Back button shown while the sheet is up */
+"tools.liveMap.back" = "뒤로";
+
+/* Location: LiveMapSummary.swift - Status line; %lld is the number of packets heard in the last 5 minutes */
+"tools.liveMap.status.listening" = "수신 대기 중 · 5분 동안 패킷 %lld개";
+
+/* Location: LiveMapSummary.swift - Status line while paused; %lld is the number of packets held */
+"tools.liveMap.status.paused" = "일시 중지 · 보류된 패킷 %lld개";
+
+/* Location: LiveMapSummary.swift - Status line with no radio connected */
+"tools.liveMap.status.notConnected" = "연결되지 않음";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an advert packet */
+"tools.liveMap.packetType.advert" = "애드버트";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group text) packet */
+"tools.liveMap.packetType.groupText" = "채널 메시지";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a TEXT_MSG packet; names the payload type, not the route */
+"tools.liveMap.packetType.directMessage" = "다이렉트 메시지";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a trace packet */
+"tools.liveMap.packetType.trace" = "경로 추적";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an ACK packet */
+"tools.liveMap.packetType.ack" = "ACK";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a REQUEST packet */
+"tools.liveMap.packetType.request" = "요청";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a RESPONSE packet */
+"tools.liveMap.packetType.response" = "응답";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a channel (group data) packet */
+"tools.liveMap.packetType.groupData" = "채널 데이터";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for an anonymous request */
+"tools.liveMap.packetType.anonRequest" = "익명 요청";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a PATH packet */
+"tools.liveMap.packetType.path" = "경로";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a multipart packet */
+"tools.liveMap.packetType.multipart" = "멀티파트";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a CONTROL packet */
+"tools.liveMap.packetType.control" = "제어";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a raw custom packet */
+"tools.liveMap.packetType.rawCustom" = "사용자 지정";
+
+/* Location: LiveMapPacketStyle.swift - Friendly name for a packet whose type is not defined */
+"tools.liveMap.packetType.unknown" = "알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Feed detail line; %@ is the repeater this radio heard */
+"tools.liveMap.feed.via" = "%@ 경유";
+
+/* Location: LiveMapPacketText.swift - Feed detail line for a direct packet; %@ is the next hop */
+"tools.liveMap.feed.next" = "다음 %@";
+
+/* Location: LiveMapFeedRow.swift - Repeat count badge; %lld is how many times the packet was heard */
+"tools.liveMap.feed.repeats" = "×%lld";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for the receive time */
+"tools.liveMap.detail.received" = "수신";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for signal-to-noise ratio */
+"tools.liveMap.detail.snr" = "SNR";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for received signal strength */
+"tools.liveMap.detail.rssi" = "RSSI";
+
+/* Location: LiveMapPacketDetailView.swift - RSSI value; %lld is dBm */
+"tools.liveMap.detail.rssiValue" = "%lld dBm";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for hop count and route type */
+"tools.liveMap.detail.hops" = "홉";
+
+/* Location: LiveMapPacketDetailView.swift - Detail label for how many times the packet arrived */
+"tools.liveMap.detail.arrivals" = "도착";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading */
+"tools.liveMap.detail.path" = "경로";
+
+/* Location: LiveMapPacketDetailView.swift - Path list heading when a packet took several routes; %lld is the route number */
+"tools.liveMap.detail.pathNumbered" = "경로 %lld";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for the packet's sender in the path list */
+"tools.liveMap.detail.sender" = "발신자";
+
+/* Location: LiveMapPacketDetailView.swift - Role note for a sender whose identity is not verified */
+"tools.liveMap.detail.senderUncertain" = "발신자 · 확인되지 않음";
+
+/* Location: LiveMapPacketDetailView.swift - Shown when a packet's route is not known */
+"tools.liveMap.detail.noPath" = "경로를 알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop matched to one repeater */
+"tools.liveMap.confidence.repeater" = "리피터";
+
+/* Location: LiveMapPacketText.swift - Path note for an ambiguous hop; %lld is how many located repeaters share its prefix */
+"tools.liveMap.confidence.fallback" = "위치가 불확실함 · 일치하는 리피터 %lld개 · 가장 가까운 리피터 표시됨";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop too far from its neighbors to be right */
+"tools.liveMap.confidence.implausible" = "위치가 불확실함 · 이웃과 너무 멀리 떨어짐";
+
+/* Location: LiveMapPacketText.swift - Path note for a hop with no located repeater */
+"tools.liveMap.confidence.unresolved" = "위치를 알 수 없음";
+
+/* Location: LiveMapPacketText.swift - Path note for a trace target the packet has not reached */
+"tools.liveMap.confidence.notReached" = "아직 도달하지 않음";
+
+/* Location: LiveMapTimeline.swift - Label on a compressed idle gap in the timeline ruler; %@ is its duration */
+"tools.liveMap.replay.gap" = "%@ 무수신";
+
+/* Location: LiveMapSummary.swift - Replay speed menu; %lld is the multiplier */
+"tools.liveMap.replay.speed" = "%lld×";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the packet type filter button */
+"tools.liveMap.accessibility.filter" = "패킷 유형 필터";
+
+/* Location: LiveMapMapCanvas.swift - Toolbox button that zooms the map to fit every node in the current traffic */
+"tools.liveMap.accessibility.showAllNodes" = "모든 노드 표시";
+
+/* Location: LiveMapTimeline.swift - Accessibility action on the timeline ruler that opens Replay */
+"tools.liveMap.accessibility.openReplay" = "다시 보기 열기";
+
+/* Location: LiveMapTimeline.swift - Accessibility label for the timeline ruler */
+"tools.liveMap.accessibility.scrubber" = "다시 보기 위치";
+
+/* Location: LiveMapSummary.swift - Accessibility label for the replay speed menu */
+"tools.liveMap.accessibility.speed" = "다시 보기 속도";
+
+/* Location: LiveMapMapCanvas.swift - Accessibility label for the replayed time shown on the map; %@ is the time */
+"tools.liveMap.accessibility.replayTime" = "%@ 재생 중";
+
+/* Location: LiveMapView.swift - Accessibility label for the sound toolbar button */
+"tools.liveMap.accessibility.sound" = "소리";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOn" = "켬";
+
+/* Location: LiveMapView.swift - Sound toolbar button state */
+"tools.liveMap.accessibility.soundOff" = "끔";
 
 // MARK: - Noise Floor View
 
@@ -357,6 +563,18 @@
 
 /* Location: LineOfSightView.swift - Not selected placeholder */
 "tools.lineOfSight.notSelected" = "선택되지 않음";
+
+/* Location: LOSRepeaterPickerView.swift - Button and sheet title to pick a point by repeater name */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.findRepeater" = "리피터 찾기";
+
+/* Location: LOSRepeaterPickerView.swift - Search field prompt in the repeater picker */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.repeaterNamePrompt" = "리피터 이름";
+
+/* Location: LOSRepeaterPickerView.swift - Empty state when no repeater has a location */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.noRepeatersWithLocation" = "위치가 있는 리피터 없음";
 
 /* Location: LineOfSightView.swift - Loading elevation status */
 "tools.lineOfSight.loadingElevation" = "고도 불러오는 중...";
@@ -873,3 +1091,67 @@
 
 /* Location: SendAdvertIntent.swift - App Intents parameter summary shown in the shortcut editor; ${reach} is the framework parameter token */
 "Send a ${reach} advert" = "${reach} 애드버트 보내기";
+
+/* Location: CoverageSectionView.swift - Coverage section header */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.title" = "A 기준 커버리지";
+
+/* Location: CoverageSectionView.swift - Coverage radius picker label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.radius" = "반경";
+
+/* Location: CoverageSectionView.swift - Receiver antenna height label */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.receiverHeight" = "수신기 높이";
+
+/* Location: CoverageSectionView.swift - Button that computes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.show" = "커버리지 표시";
+
+/* Location: CoverageSectionView.swift - Button that removes the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.hide" = "숨기기";
+
+/* Location: CoverageSectionView.swift - Progress before tile count is known */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loadingStart" = "지형 불러오는 중…";
+
+/* Location: CoverageSectionView.swift - Progress while terrain tiles download (loaded, total) */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.loading" = "지형 불러오는 중 %d/%d";
+
+/* Location: CoverageSectionView.swift - Progress while the coverage is computed */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.computing" = "커버리지 계산 중…";
+
+/* Location: CoverageSectionView.swift - Legend: clear line of sight */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendClear" = "가시선 확보";
+
+/* Location: CoverageSectionView.swift - Legend: line of sight with Fresnel zone partly blocked */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.legendPartial" = "가시선 있음, 프레넬 영역 일부 차단";
+
+/* Location: CoverageSectionView.swift - Summary, %@ is a percentage */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.visibleShare" = "지역의 %@가 A와 가시선이 있음";
+
+/* Location: CoverageSectionView.swift - Header for repeaters that can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.repeatersInView" = "A에서 보이는 리피터";
+
+/* Location: CoverageSectionView.swift - Shown when no known repeater can see point A */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.noRepeatersInView" = "보이는 알려진 리피터 없음";
+
+/* Location: CoverageSectionView.swift - Accessibility hint on a repeater row */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.setAsPointB" = "이 리피터를 B 지점으로 설정합니다";
+
+/* Location: CoverageSectionView.swift - Caveat under the coverage map */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.bareEarthNote" = "지표 지형 기준: 건물과 나무는 포함되지 않습니다.";
+
+/* Location: CoverageSectionView.swift - Error when terrain could not be loaded */
+/* AI-translated - please verify with native speakers. */
+"tools.lineOfSight.coverage.failed" = "지형을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.";

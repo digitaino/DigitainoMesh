@@ -150,309 +150,59 @@ about *their own* messages — but the rules here are:
 - The mapper's raw-log ban is untouched and must stay: `MapperRawLog` rows carry
   no packetHash *and* no contentHash, ever.
 
-## UI
+## UI (rebuilt 2026-12-22)
 
-`MessageActionAvailability.canViewPacketScope` (opt-in AND hash present) gates a
-"Network View" row in the message actions sheet → `PacketScopeDetailView`,
-presented as a full-screen cover like the path and repeats screens (a sheet's
-swipe-down would fight panning the map). It polls every 6 seconds while the
-message is under 3 minutes old, and lays itself out one of two ways:
+Network View (`PacketScopeDetailView`) opens from its own row in the message sheet, apart from
+Path & Details, when the feature is on and the message has a packet hash. It is a full-screen
+cover. It asks once, then every 6 seconds while the message is under 3 minutes old, until three
+answers in a row bring nothing new.
 
-- **Coverage map** (`PacketScopeCoverageBuilder`, `MessagePathMapCanvas`) when
-  anything beyond the origin can be placed, with the observer panel floating
-  over it in the path screen's glass panel.
-- **List** otherwise — loading, unheard (the *unobserved ≠ undelivered* empty
-  state), or heard only through repeaters and observers this phone cannot
-  place. Same rows, same selection, in a `List`.
+**What it is for (owner's answers).** Mostly curiosity: did the message get out, and how far. Sent
+and received messages matter equally. Observers stand for areas; their names matter less. So the
+screen explains and pushes no action.
 
-**The first version of this screen was rejected on a real mesh (2026-09-01):
-"the map looks a bit crowded" and "the observers view is a wall of text".** An
-adversarial review (three reviewers: map rendering, panel information design,
-interaction model) found the causes — one polyline per route redrew shared
-trunks N times, a badge per route piled ~20 pills on ~9 numbers, half the
-routes ended on a repeater pin because their observer had no location, nothing
-on the map was tappable, every arrival re-fit the camera, and the panel listed
-every route as prose with the measured hop ellipsised away. The redesign:
+**Why it was rebuilt.** The first design assumed about nine observers reached by three chains. On
+2,141 real channel messages the median was 19 observers, 48 reports and **40 chains, 85% of them
+reaching one observer**, so its By path list was a log. In 98% of messages one first repeater
+accounted for at least 90% of the observers, and no screen said which.
 
-**Map, default state.** The substrate is every *link* the packet crossed —
-origin → hop, hop → hop, placed tail → observer, or origin → observer when
-heard directly — drawn **once** through the map's weighted-overlay API with the
-traffic heatmap's paint (systemBlue, width 1.5…6, opacity 0.3…0.9, white
-casing), weight = routes crossing it ÷ the busiest link. The trunk everyone
-heard through reads fat; a one-off spur reads thin. Links are never coloured
-by signal: nothing in the data says how well an intermediate repeater heard
-the packet. On top, exactly **one SNR-styled leg per located observer**: the
-measured leg (tail hop → observer, or origin → observer when direct) of its
-best-ranked route — fewest hops first, not loudest — straight. No badges. Pins carry names only: the observer
-pin's label is its name (a label that changed with every poll minted a new
-sprite and re-sourced every pin each time, to state a number the row and the
-leg's badge already carry), and repeater pins are named but **not numbered** —
-a repeater sits at different positions in different routes, so any global
-number is wrong for all but one of them; numbering is a property of a focus.
-Name pills are placed with `labelPlacement: .collide`, so MapLibre arbitrates
-the pills that would overlap by `MapPoint.labelPriority`: origin (0) never
-drops, observers (10 + strength rank) beat repeaters (1000).
+**Rules** (`PacketScopeReach.swift`, tests in `PacketScopeReachTests`)
 
-**Placement rules** are the heard-repeats map's, with the observer where "us"
-used to be. Origin: an outgoing message started at its send-time stamp, else
-the live best location; an incoming one at its sender, pinned only when the
-sender resolves to one located contact. Hops pin only when they resolve to one
-unambiguous located repeater — the server's `resolved_path` full key first (a
-full key cannot collide, so a hop whose 1-byte hash matches two known
-repeaters still pins when the server names one this phone knows), then the
-shared short-hash rule. **A gap is a gap:** a link is counted only between
-points adjacent in the path, and a route's body splits where a hop could not
-be placed, rather than bridging with a link nothing in the data says exists.
-An observer without a location contributes nothing to the default state — its
-row says "No location" (only once the roster has actually loaded; an empty
-roster says nothing about anyone). Selecting it still draws the bodies of its
-routes up to their last placed hop, since that is what is known. Pin ids derive from what the pin stands for (SHA-256 of
-`origin` / `hop:<key>` / `obs:<id>`), so a poll that changes nothing
-re-sources nothing.
+- *Certain repeater:* the server's full key, or an ID of two or more bytes that matches one known
+  repeater. A one-byte ID is always a guess, shown as "Probably X" with the other matches a tap
+  away. There are 256 one-byte IDs and hundreds of repeaters.
+- *Reached area:* a town where an observer reported the message, or where a certain repeater with a
+  location relayed it. A guess never adds an area. One-byte messages therefore show observers' areas
+  only, and the screen says why.
+- *Summary:* the number of areas and the farthest one north, west, south and east of the start. The
+  start is the sent message's own fix, or the located sender, else the first repeater, else the
+  middle of what was reached. Areas within 12 km are not edges.
+- *First repeater:* the one the most observers' reports came through first.
+- *Main route:* links that at least a quarter of observers' shortest paths use. If that leaves fewer
+  than three that can be seen, the most shared ones stand in, never one that a single observer used.
+- *Gaps stay gaps.* A line joins only repeaters that follow each other in a path and are both certain.
+- *No report:* observers that were online and did not report it, listed last and drawn as empty rings.
+  Offline is a `last_seen` more than 10 minutes before the message. An observer the server first saw
+  after the message is left out.
+- *Signal* appears only where an observer heard the sender's own radio. Through a repeater the figure
+  measures that repeater's link. The old map broke this rule; the new one draws no signal.
+- Tapping an area shows its shortest path hop by hop, then the other paths to it, with the repeaters
+  they share in grey.
 
-**Focus.** One value governs the map and the panel: `PacketScopeFocus` is
-`.all`, `.observer(id)` or `.route(observerID:routeID:)`, so "a route selected
-under no observer" cannot be represented and every entry point writes the
-same thing. Entry points: an observer's row or its pin (toggles), a route row
-in the ladder (a hop pill inside it too), a "distance · SNR" badge on the map
-(`onBadgeTap`), the breadcrumb crumbs, the focus bar's ‹ / › steppers, and a
-tap on the map background, which pops **one** level (route → observer → all)
-so a stray tap while panning costs one recoverable step. `✕` in the focus bar
-and the `All` crumb clear in one tap. Repeater hop pins are inert by design
-(a focus axis reachable only from a map pin would be unreachable to
-VoiceOver); on this screen a tap on one is routed to the map tap, so it pops a
-level like the background does.
+**Town names** (`PacketScopeTownNames`) come from Apple's place lookup, which is sent the published
+locations of repeaters and observers, never the user's. Each spot of about a kilometre is asked about
+once and saved in `packet-scope-towns.json`; the first message took about 9 seconds for 46 spots. The
+list waits for the first round, so rows do not merge under a finger. A place without a town stands for
+itself.
 
-Focus is a **filter that removes, not a dimmer**. Routes of one observer share
-their leading segments by construction, so three "dimmed" copies at 0.2
-composited to ~0.5 and cancelled the contrast the model depended on;
-`MapLine.opacity` no longer appears on this screen. Rules
-(`PacketScopeCoverageBuilder.geometry(for:in:)`, pure, tested):
+**Server start-up.** While `X-CoreScope-Load-Status` is `loading`, a hash without reports is left out
+of the answer, so "No observer heard this packet" is never shown for a server that has not loaded.
 
-- **Route focus** draws only that route's `soloSegments` — bodies in
-  `.messagePath`, the measured leg **straight** with the house chord-midpoint
-  badge — and only its links in the `scope-links` overlay; every other link is
-  dropped. Its placed hops take the `.repeaterRingWhite` sprite numbered by
-  their **true path position** (a gap in the numbers is exactly where a hop
-  could not be placed); every other pin recedes to `MapPoint.recessedEmphasis`
-  with no label. The camera frames origin + placed hops + observer.
-- **Observer focus** draws its drawable routes in full, fanned as before, with
-  exactly one badge (the best route's); the links they use stay at full paint
-  and the rest recede to a casing-less `scope-links-context` overlay. With one
-  drawable route its hops number as in route focus; with several, positions
-  conflict and the pins stay plain.
-- **Where nothing can be drawn** — an observer with no published location whose
-  repeaters could not be placed either, roughly half a real instance's
-  observers — the map is left **exactly as it was**, the camera does not move,
-  and the panel says why (`notOnMapRoute` / `notOnMapObserver`). The builder
-  publishes `drawableRouteIDs`, so a route row shows `mappin.slash` **before**
-  the tap and the panel and the map can never disagree. The builder no longer
-  drops routes with no drawable segment (that mismatch between the ladder and
-  the map was the mechanical cause of "I tapped and nothing happened").
-- A focused route with a body but no drawable leg (the unlocated observer's
-  case) gets a readout badge at the body's end carrying its dB, so two routes
-  that differ only in unplaceable tails still read differently; the body is
-  **not** recoloured — SNR colour means "the observer measured this hop", and
-  nothing measured it. Badge text stays digits and units (the glyph server
-  has one font); every sentence lives in the panel.
+**On real messages (2026-12-22):** one message reached 13 areas and 20 of 21 observers. Another, sent
+minutes later from the same place, reached 8, and the rings showed that a whole side of the region had
+not reported it.
 
-**Camera.** A focus owns the camera while it exists (`cameraFocus` on the
-canvas): every automatic re-fit — the poll-driven `pathSignature` fit and
-both style-load fits — yields to it, and to a user who has panned
-(`onUserCameraMove`; `isCenteredOnUser` cannot serve, since a gesture sets it
-to *false*). The focus id embeds a digest of the framed coordinates, so a poll
-re-fits only when a hop finally resolves. One settle re-fit 350 ms after the
-focus fit, because the panel's height is reported after layout. Reduce Motion
-suppresses camera animation in the shared map view.
-
-**Order stability.** Entering a focus freezes the panel's order — the top-level
-rows and each ladder under them — for the life of the focus; groups heard after
-the freeze append at the tail with their `New` chip. A poll therefore cannot
-move a row or re-rank a ladder under a reaching finger. `PacketScopeFrozenOrder`
-is grouping-neutral: a group key is a chain key while the list is grouped by
-path and an observer id while it is grouped by observer, and a route id already
-carries its own observer, so the ‹ › ladder needs nothing else. A sort change
-re-freezes around the new order and scrolls the focused row back into view; a
-**grouping** change resets the focus to `.all` first, because the focused row
-belonged to the list that is now gone.
-
-**Cost of a focus change.** Pin ids are content-derived, but
-`updatePointSource` compares the whole array and replaces the source wholesale,
-so a focus change is one re-source of the fixed point set (~35 features). That
-is cheap because label sprites are cached by name — toggling a label off and
-back on mints nothing.
-
-**`.collide` acceptance check.** Collision mode enrols our pills in the style's
-single collision index alongside the basemap's own label layers. MapLibre
-Native places layers in reverse render order, so ours — added last — should
-take priority; that is a runtime property of the vendored binary, not
-provable here. **Verify on device over downtown Austin at the metro fit that
-the origin and observer pills draw.** If basemap labels ever suppress ours, the
-bounded fallback is: in `updateLabelPlacement`, when switching to `.collide`,
-set `iconIgnoresPlacement` / `textIgnoresPlacement` on every symbol layer the
-app does not own. That removes basemap labels from the index without hiding
-them, and a style reload undoes it.
-
-**Two list modes.** The list answers one of two questions, and the reader
-picks which. **By path** (`PacketScopePathGrouping`, the default) is one row per
-repeater chain with the observers it reached inside it: observers are the
-network's microphones rather than the mesh, so nine of them reached by three
-chains are three facts, and a row per observer stated the third one nine times.
-**By observer** (`PacketScopeObserverGrouping`) is one row per observer with its
-own routes inside it, and it exists because "which *different* paths did this
-packet take to reach each observer" is a question the chain-major list cannot
-put on one screen. The choice persists (`AppStorageKey.packetScopeGrouping`,
-default `path`, mirrored into `BackupUserDefaults`). Both orders are total —
-falling through to the id — so a poll returning the same data never reshuffles
-a row.
-
-The switch lives **inside the existing sort menu** as a second `Picker` section,
-not as a row of its own: the header spends rows only on what carries its height,
-and clearing rows out of it was the third act of the redesign that made the list
-path-major. Changing it resets the focus to `.all`, re-freezes the order, snaps
-the sort to one the new rows can answer, and announces the reset.
-
-**Panel.** A fixed shape in every state, so nothing appears or disappears
-under the thumb: `Heard by 9` + the view menu (`line.3.horizontal.decrease`,
-the grouping, then the sort in secondary colour — the sort drops at
-accessibility type sizes; "Farthest" is offered only when something has a
-distance, "Most observers" only by path and "Most routes" only by observer),
-then — only once there is a trail — the breadcrumb, then what is being looked
-at. The breadcrumb reads in its own list's order: `All › via A › B ›
-SOCO T1000e` by path, `All › SOCO T1000e › via A › B` by observer, each crumb a
-target that pops to its level and the current level the one that is not a link.
-With nothing focused the header prints `best direct 12.2 dB · shortest 2 hops ·
-farthest ≥ 23 mi · 4 heard directly · still arriving` (farthest is a lower bound
-whenever a heard observer has no location) and, until the model has been used
-once, the one line that teaches it. In a focus the figures follow (`13.8 dB ·
-2 hops · ≥ 12 mi drawn · +1.4 s`), a caveat only when there is one, and on the
-count's row ‹ › (step through the frozen ladder, wrapping across groups), an
-observers toggle (a true full-map view is its second tap), and ✕. The panel has
-a **total height budget** (45% of the screen; 30% in route focus, which keeps
-the tapped row and its ladder on screen while the map gains height; 0 with
-observers hidden) and the list gets what the header leaves, so a focus never
-takes room from the map.
-
-**Rows, and the signal rule that governs both modes.** A chain row is its hops
-as **wrapping** numbered pills (unambiguous, because every route along the chain
-traverses the same repeaters in the same order) with the observers under it; an
-observer row is the observer's name with its routes under it, and no pills,
-because across several chains one repeater would sit at two positions. Both
-carry a leading glyph that states the consequence before the tap
-(`mappin.and.ellipse` when the map can draw something, `mappin.slash` when it
-cannot), the seconds after the first observer (`+1.3 s`, not a wall-clock time
-that reads the same on every row), a `New` chip for 20 s after an observer first
-reports, and chips: the route or observer count, `×3`, `Direct RSSI`, `No
-location`, distance from origin.
-
-A **signal figure appears only for a repeater-free reception**, sourced from
-`reception.directSNR` and never from a fold over route SNRs. Every SNR the
-observer network reports is measured at the observer on its last leg, so through
-a repeater it grades that repeater's link and says nothing about the sender. A
-3-hop route renders with no decibels at all — no figure, no colour, no bars —
-and a footer explains the omission. There is no `Best route` chip and no
-"strongest" sort for the same reason: both ranked by a number that was not the
-sender's. RSSI is only attributed where *every* reception was direct, since the
-fold carries no route attribution.
-
-Route rows are 44 pt, two-line cells; selection is never colour alone, a leading
-accent bar and weight carry it. Every focus transition is announced to VoiceOver
-— branched on drawability, so "Showing the route to X" is never said of a map
-that did not change — and the map carries the same sentence as its
-accessibility label. Haptics: selection on focus, light impact on ‹ ›, success
-on the first load and on Copy summary (toolbar; plain text built from the
-summary, the rows and the resolved names only, so the packet identifier is
-not even in scope).
-
-**Arrivals.** The first successful fetch draws at once. What a later poll adds
-— new links, new observer legs — animates over 0.5 s (links thicken from
-nothing, legs grow from their tail) and the observer's row wears a `New` chip
-for 20 s. Reduce Motion keeps the chip and skips the animation. Route and pin
-identity are stable, so re-resolution never re-draws.
-
-**Canvas additions** (`MessagePathMapCanvas`, all defaulted, siblings
-untouched): `overlays`, `cameraCoordinates`, `onPointTap`, `onMapTap`,
-`cameraFocus`, `labelPlacement`, `onBadgeTap`, `accessibilitySummary`. Shared
-map-layer changes underneath, all inert for existing callers: the path and
-trace line layers honour the per-feature `segmentOpacity`; `MapPoint.emphasis`
-(1 or 0.25, discrete, part of `==`) and `MapPoint.labelPriority` are emitted as
-feature attributes and bound as icon/text opacity and as the collision sort
-key; `MapLabelPlacement` (`.overlap` is byte-for-byte the old placement);
-badge pills now follow their text's overlap flags; pin icons are hit-tested
-inside a 44 pt square with nearest-wins, name pills as an exact-point probe
-after them, and `.badge` points never count as pins; `onUserCameraMove`;
-Reduce Motion on every programmatic camera move.
-
-Known minor behaviours, reviewed and left: a newly heard link appears at the
-ramp's minimum width and thickens rather than growing from nothing (the
-observer leg's draw-in and the `New` chip carry the arrival). An arriving link
-or leg draws in every focus state, so the `New` chip never advertises
-something the map hid.
-
-Deferred, deliberately: an always-on footer chip ("heard by N") on bubbles would
-require persisted observation summaries plus `MessageItem` rebuild plumbing (the
-bubble is `Equatable` on its item) — and auto-fetching per rendered message is
-exactly what the privacy stance rules out. Revisit only with a design that keeps
-fetches user-initiated.
-
-Also deferred, with the trade-offs recorded (2026-09-01):
-
-- **Repeater focus** (tap a hop pin to filter to every route through it). A
-  third focus axis reachable only by tapping a map pin is unreachable to
-  VoiceOver, and it needs its own panel filter, focus-bar figures, builder
-  index and strings. Revisit with map accessibility, and give it a panel-side
-  entry point (a "via <repeater>" affordance on the focus bar's hop pills).
-- **Line hit-testing on the map.** Needs a per-feature `lineID` on every line,
-  a rect query with nearest-polyline ranking, and a builder-published
-  `focusByLineID` map — `routeID` is `"observerID|hops"` and both halves can
-  contain `-`, so no prefix or suffix parse is safe. The rows, the observer
-  pins and the badge tap already cover its entry points.
-- **Per-route timestamps / RSSI on `PacketScopeReception.Route`.** Only a
-  per-route RSSI line would have needed them; RSSI stays observer-wide and is
-  labelled as its best. Three more stored properties on a `Hashable`
-  wire-folded type would churn equality on every poll.
-- **A heavier `MapLine.LineStyle` for the focused route.** Once focus removes
-  the competing lines the focused route is the only line on the map. If a
-  metro-wide fit later proves it unreadable, insert it above `lineMessagePath`
-  and below `lineTraceUntracedCasing` — never above `lineTraceGood`.
-- **A `MapPoint.PinStyle.observer` sprite.** `.pointB` is the deliberate
-  choice; a new style needs registration in `allSpecs` before `renderAll`.
-- **A shared floating panel with detents** across this screen,
-  `MessagePathDetailView` and `HeardRepeatsMapView`. The largest blast radius
-  proposed anywhere, and a grabber on a cover risks stealing the pan or
-  reintroducing dismissal. The height budget stays local.
-- **Dark-mode label pills and Dynamic Type on map label sprites.** Both real
-  gaps; each deserves its own change.
-- **Map pins as accessibility elements.** The right eventual fix; frames must
-  be recomputed on the debounced `regionDidChangeWith`, never on
-  `mapViewRegionIsChanging`. The interim is complete: announcements branched
-  on drawability, the map's `accessibilitySummary`, and a panel from which
-  every focus is reachable by row.
-- **`stringsdict` plurals** for `heardBy` / `hopCount`. Needs real plural
-  categories from a translator for pl/ru/uk; the singular-key precedent
-  (`hopOne`, `routeOne`, `tailUnknownOne`) covers the common case.
-- **Observer noise floor / IATA on the map.** `WireObserver` decodes only
-  id/name/iata/lat/lon; noise floor is server work plus a schema change.
-- **A tappable reach histogram or a propagation timeline.** A second filter
-  axis would fight the single-focus model; the timeline re-encodes the `+1.3 s`
-  offsets the rows already show.
-
-- **Pinning repeaters this phone has never heard** from the server's node
-  table. `GET /api/nodes/{pubkey}` is ~80 KB per repeater (it embeds 20 recent
-  adverts); the full `GET /api/nodes?limit=500` is 286 KB. Worth it only with a
-  slimmer endpoint or a cached roster; today the map is a lower bound, like the
-  path screen's polyline.
-- **Colouring legs by link history** from `GET /api/nodes/{pubkey}/reach`
-  (~12 KB per repeater, cached 5 min server-side: we-hear / they-hear counts,
-  bottleneck direction, bidirectional flag, coordinates inline). One request per
-  hop on the route, user-initiated by the map opening, through the same gate.
-- **The websocket firehose** (`/ws`, every packet with hash, observer, SNR,
-  path, resolved path; non-browser clients pass its origin check). Sub-second
-  updates, and filtering by hash locally would mean the server never learns
-  which packet the user cares about — but it is every packet on the instance,
-  ~5,300/hour with several observations each. The 6 s poll-diff covers the
-  live window well enough to leave this alone.
-
+**Not done:** areas the user defines; comparing one message with an earlier one; a repeater's own page.
 
 ## Observer count on sent bubbles (decided 2026-09-03)
 

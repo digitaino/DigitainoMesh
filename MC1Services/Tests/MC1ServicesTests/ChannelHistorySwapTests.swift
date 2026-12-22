@@ -1,6 +1,7 @@
 import Foundation
 @testable import MC1Services
 @testable import MeshCore
+import os
 import Testing
 
 /// Upstream wipes a slot's messages when a different secret lands at it (70b4bcfd). Channel
@@ -105,5 +106,45 @@ struct ChannelHistorySwapTests {
       contactID: nil, channelIndex: 1, senderNodeName: "Ana", timestamp: 1_700_000_000, content: "hi"
     ))
     #expect(DeduplicationKey.movingChannel(key, from: 4, to: 1) == key)
+  }
+
+  /// Upstream 1.9 also resets a slot's preferences when its secret changes. A radio swap relabels
+  /// slots the same way, so the guard has to hold those too.
+  @Test(arguments: [true, false])
+  func `A slot's pin, level and region survive a guarded relabel and reset on a real change`(guarded: Bool) async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID, maxChannels: 8)
+    let channelID = try await store.saveChannel(radioID: radioID, from: Self.info(3, "Survey", secret: 0x33))
+    try await store.setChannelPinned(channelID, isPinned: true)
+    try await store.setChannelNotificationLevel(channelID, level: .mentionsOnly)
+    try await store.setChannelFloodScope(channelID, floodScope: .region("sc"))
+    if guarded { try await store.armSwapGuard(id: radioID) }
+
+    _ = try await store.batchSaveChannels(
+      radioID: radioID, configured: [Self.info(3, "Theirs", secret: 0x99)],
+      unconfiguredIndices: [], pruneBeyond: nil
+    )
+
+    let channel = try #require(try await store.fetchChannel(radioID: radioID, index: 3))
+    #expect(channel.isPinned == guarded)
+    #expect(channel.notificationLevel == (guarded ? .mentionsOnly : .all))
+    #expect(channel.floodScope == (guarded ? .region("sc") : .inherit))
+  }
+
+  @Test
+  func `Emptying a duplicate slot tells the repeat tracker its message keys changed`() async throws {
+    let radioID = UUID()
+    let store = try await PersistenceStore.createTestDataStore(radioID: radioID, maxChannels: 8)
+    try await Self.seed(store, radioID: radioID, index: 1, name: "#wx", secret: 0x77, count: 1)
+    try await Self.seed(store, radioID: radioID, index: 5, name: "#wx", secret: 0x77, count: 1)
+    let moved = OSAllocatedUnfairLock<[UUID]>(initialState: [])
+    let service = ChannelService(
+      session: MockMeshCoreSession(), dataStore: store, rxLogService: nil,
+      onChannelHistoryMoved: { id in moved.withLock { $0.append(id) } }
+    )
+
+    try await service.vacateSlot(radioID: radioID, index: 5)
+
+    #expect(moved.withLock { $0 } == [radioID])
   }
 }

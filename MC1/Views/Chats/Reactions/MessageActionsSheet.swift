@@ -2,18 +2,289 @@ import MC1Services
 import SwiftUI
 
 struct MessageActionsSheet: View {
+  private enum Metrics {
+    static let horizontalPadding: CGFloat = 16
+    static let topPadding: CGFloat = 20
+    static let bottomPadding: CGFloat = 20
+    static let sectionSpacing: CGFloat = 10
+  }
+
+  private enum RootSheet: Identifiable {
+    case emojiPicker
+    case quickRepliesSettings
+
+    var id: Self {
+      self
+    }
+  }
+
   @Environment(\.appState) private var appState
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @AppStorage(AppStorageKey.replyWithQuote.rawValue) private var replyWithQuote = AppStorageKey.defaultReplyWithQuote
+
   let message: MessageDTO
-  let senderResolution: NodeNameResolution
+  let wireSenderName: String?
+  let activeRegionName: String?
   let recentEmojis: [String]
   let onAction: (MessageAction) -> Void
 
+  init(
+    message: MessageDTO,
+    wireSenderName: String? = nil,
+    activeRegionName: String? = nil,
+    recentEmojis: [String],
+    onAction: @escaping (MessageAction) -> Void
+  ) {
+    self.message = message
+    self.wireSenderName = wireSenderName
+    self.activeRegionName = activeRegionName
+    self.recentEmojis = recentEmojis
+    self.onAction = onAction
+  }
+
+  @State private var destructiveHapticTrigger = 0
+  @State private var isShowingDetails = false
+  @State private var activeRootSheet: RootSheet?
+  @State private var pendingEmojiSelection: String?
+  @State private var repeats: [MessageRepeatDTO]?
+  @State private var selectedArrivalID: UUID?
+  @State private var errorMessage: String?
+  @State private var pathViewModel = MessagePathViewModel()
+  @State private var routeScreen: MessageRouteScreen?
+  /// Route text picked on `MessagePathDetailView`, dispatched from the cover's `onDismiss`. The
+  /// dispatch also dismisses this sheet, and dismissing the parent while the cover is still
+  /// presented can strand the sheet open.
+  @State private var pendingRouteInfo: String?
+
   private var availability: MessageActionAvailability {
     MessageActionAvailability(message: message)
+  }
+
+  private var arrivals: [MessagePathArrival] {
+    MessagePathArrivals.assemble(message: message, repeats: repeats ?? [])
+  }
+
+  private var activeArrival: MessagePathArrival? {
+    MessagePathArrivals.selectedArrival(preferred: selectedArrivalID, in: arrivals)
+  }
+
+  private var selectedNonFirstArrivalIndex: Int? {
+    guard arrivals.count > 1,
+          let activeArrival,
+          let index = arrivals.firstIndex(where: { $0.id == activeArrival.id }),
+          index > 0 else {
+      return nil
+    }
+    return index
+  }
+
+  private var arrivalCount: Int {
+    repeats != nil ? arrivals.count : MessagePathArrivals.arrivalCount(for: message)
+  }
+
+  private var detailsSummary: MessageDetailsSummary {
+    MessageDetailsSummary.make(
+      message: message,
+      availability: availability,
+      activeArrival: activeArrival,
+      selectedArrivalIndex: selectedNonFirstArrivalIndex,
+      arrivalCount: arrivalCount
+    )
+  }
+
+  private var showsQuickReplyContainer: Bool {
+    !message.isOutgoing && !appState.quickRepliesStore.messageReplyTemplates.isEmpty
+  }
+
+  private var needsHopNames: Bool {
+    let tokens = appState.quickRepliesStore.messageReplyTokens
+    return tokens.contains(.firstHopName) || tokens.contains(.lastHopName)
+  }
+
+  /// The route screens name hops for any message, a Network View of a direct one included.
+  private var shouldLoadPathContacts: Bool {
+    routeScreen != nil || availability.showsPathDetail && ((!message.isOutgoing && needsHopNames) || isShowingDetails)
+  }
+
+  private var shouldRequestLocation: Bool {
+    !message.isOutgoing
+      && appState.quickRepliesStore.messageReplyTokens.contains(where: \.requiresLocation)
+      && appState.locationService.isAuthorized
+      && appState.locationService.currentLocation == nil
+  }
+
+  private var primaryTiles: [ActionsPrimaryTilesRow.Tile] {
+    var tiles: [ActionsPrimaryTilesRow.Tile] = []
+    if availability.canReply {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "reply",
+        title: replyWithQuote ? L10n.Chats.Chats.Message.Action.reply : L10n.Chats.Chats.Message.Action.mention,
+        systemImage: "arrowshape.turn.up.left",
+        action: { performAction(.reply) }
+      ))
+    }
+    if availability.canSendDM {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "sendDM",
+        title: L10n.Chats.Chats.Message.Action.sendDM,
+        systemImage: "bubble.left.and.bubble.right",
+        action: { performAction(.sendDM) }
+      ))
+    }
+    if availability.canSendAgain {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "sendAgain",
+        title: L10n.Chats.Chats.Message.Action.sendAgain,
+        systemImage: "arrow.uturn.forward",
+        action: { performAction(.sendAgain) }
+      ))
+    }
+    if !(MeshSeqCodec.parsedSequenceMessage(from: message.text)?.isPureSequenceMessage ?? false) {
+      tiles.append(ActionsPrimaryTilesRow.Tile(
+        id: "translate",
+        title: L10n.Chats.Chats.Message.Action.translate,
+        systemImage: "translate",
+        action: { performAction(.translate) }
+      ))
+    }
+    return tiles
+  }
+
+  var body: some View {
+    ActionsSheetContainer(isShowingDetails: $isShowingDetails) {
+      rootContent
+    } detail: {
+      MessageDetailsInspectorView(
+        message: message,
+        availability: availability,
+        summary: detailsSummary,
+        arrivals: arrivals,
+        repeats: repeats,
+        pathViewModel: pathViewModel,
+        selectedArrivalID: $selectedArrivalID,
+        onShowFullMap: { routeScreen = message.isOutgoing ? .repeats : .path },
+        onReplyWithRoute: { performAction(.replyWithRoute($0)) }
+      )
+    }
+    .fullScreenCover(item: $routeScreen, onDismiss: {
+      if let routeInfo = pendingRouteInfo {
+        pendingRouteInfo = nil
+        performAction(.replyWithRoute(routeInfo))
+      }
+    }, content: routeScreenContent)
+    .sensoryFeedback(.warning, trigger: destructiveHapticTrigger)
+    .errorAlert($errorMessage, retryAction: { Task { await loadRepeats() } })
+    .sheet(item: $activeRootSheet, onDismiss: {
+      if let emoji = pendingEmojiSelection {
+        pendingEmojiSelection = nil
+        performAction(.react(emoji))
+      }
+    }) { sheet in
+      switch sheet {
+      case .emojiPicker:
+        EmojiPickerSheet(onSelect: { pendingEmojiSelection = $0 })
+      case .quickRepliesSettings:
+        QuickRepliesSettingsSheet()
+      }
+    }
+    .task { await loadRepeats() }
+    .task(id: shouldLoadPathContacts) {
+      guard shouldLoadPathContacts else { return }
+      await pathViewModel.loadContactsIfNeeded(
+        dataStore: appState.offlineDataStore,
+        radioID: message.radioID
+      )
+    }
+    .task(id: shouldRequestLocation) {
+      if shouldRequestLocation {
+        appState.locationService.requestLocation()
+      }
+    }
+  }
+
+  private var rootContent: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
+        if availability.canReact {
+          EmojiPickerRow(
+            emojis: recentEmojis,
+            onSelect: { performAction(.react($0)) },
+            onOpenKeyboard: { activeRootSheet = .emojiPicker }
+          )
+        }
+
+        if showsQuickReplyContainer {
+          MessageActionsQuickReplyStrip(
+            message: message,
+            wireSenderName: wireSenderName,
+            activeRegionName: activeRegionName,
+            activeArrival: activeArrival,
+            selectedArrivalIndex: selectedNonFirstArrivalIndex,
+            arrivalCount: arrivalCount,
+            pathViewModel: pathViewModel,
+            onSelect: { performAction(.quickReply($0)) },
+            onCustomize: { activeRootSheet = .quickRepliesSettings }
+          )
+        }
+
+        ActionsPrimaryTilesRow(tiles: primaryTiles)
+          .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsCopySection(onCopy: { performAction(.copy) })
+          .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsDetailsSummaryCard(
+          summary: detailsSummary,
+          onTap: { isShowingDetails = true }
+        )
+        .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsRouteSection(
+          message: message,
+          availability: availability,
+          onOpen: { routeScreen = $0 }
+        )
+        .padding(.horizontal, Metrics.horizontalPadding)
+
+        ActionsDestructiveSection(
+          availability: availability,
+          onSelectAction: performAction
+        )
+        .padding(.horizontal, Metrics.horizontalPadding)
+      }
+      .padding(.top, Metrics.topPadding)
+      .padding(.bottom, Metrics.bottomPadding)
+    }
+  }
+
+  @ViewBuilder
+  private func routeScreenContent(_ screen: MessageRouteScreen) -> some View {
+    switch screen {
+    case .path:
+      MessagePathDetailView(
+        message: message,
+        pathViewModel: pathViewModel,
+        repeats: repeats ?? [],
+        selectedArrivalID: $selectedArrivalID,
+        onReplyWithRoute: { routeInfo in
+          pendingRouteInfo = routeInfo
+          routeScreen = nil
+        }
+      )
+    case .repeats:
+      HeardRepeatsMapView(message: message, repeats: repeats ?? [], pathViewModel: pathViewModel)
+    case .networkView:
+      PacketScopeDetailView(
+        message: message,
+        pathViewModel: pathViewModel,
+        // The stamp-first reference the repeats map resolves against, so a repeater is not
+        // named one thing there and another here.
+        userLocation: SharedRouteMapView.receiverReference(
+          for: .message(message),
+          userLocation: appState.bestAvailableLocation
+        )
+      )
+    }
   }
 
   private func performAction(_ action: MessageAction) {
@@ -24,117 +295,22 @@ struct MessageActionsSheet: View {
     dismiss()
   }
 
-  @State private var destructiveHapticTrigger = 0
-  @State private var showEmojiPicker = false
-  @State private var isDetailExpanded = false
-  @State private var repeats: [MessageRepeatDTO]?
-  @State private var contacts: [ContactDTO] = []
-  @State private var discoveredNodes: [DiscoveredNodeDTO] = []
-  @State private var pathViewModel = MessagePathViewModel()
-
-  var body: some View {
-    VStack(spacing: 0) {
-      ActionsPreviewHeader(
-        message: message,
-        senderResolution: senderResolution
-      )
-
-      Divider()
-
-      if !dynamicTypeSize.isAccessibilitySize {
-        ActionsEmojiSection(
-          recentEmojis: recentEmojis,
-          showEmojiPicker: $showEmojiPicker,
-          onSelectEmoji: { performAction(.react($0)) }
-        )
-        Divider()
+  /// Process-lifetime store so extras survive disconnect; ServiceContainer
+  /// is torn down on disconnect and must not be the read path.
+  private func loadRepeats() async {
+    guard availability.showsPathDetail else { return }
+    do {
+      guard let store = appState.offlineDataStore else {
+        repeats = []
+        errorMessage = L10n.Chats.Chats.Path.extrasLoadFailed
+        return
       }
-
-      ScrollViewReader { proxy in
-        ScrollView {
-          VStack(spacing: 0) {
-            if dynamicTypeSize.isAccessibilitySize {
-              ActionsEmojiSection(
-                recentEmojis: recentEmojis,
-                showEmojiPicker: $showEmojiPicker,
-                onSelectEmoji: { performAction(.react($0)) }
-              )
-              Divider()
-            }
-            ActionsButtonsSection(
-              availability: availability,
-              onSelectAction: performAction
-            )
-            ActionsDetailsSection(
-              message: message,
-              availability: availability,
-              isDetailExpanded: $isDetailExpanded,
-              repeats: repeats,
-              contacts: contacts,
-              discoveredNodes: discoveredNodes,
-              pathViewModel: pathViewModel,
-              onSelectAction: performAction
-            )
-            ActionsDestructiveSection(
-              availability: availability,
-              onSelectAction: performAction
-            )
-          }
-        }
-        .onChange(of: isDetailExpanded) { _, expanded in
-          if expanded {
-            withAnimation(reduceMotion ? nil : .default) {
-              proxy.scrollTo("expandedContent", anchor: .top)
-            }
-          }
-        }
-      }
-    }
-    .presentationDetents(
-      (horizontalSizeClass == .regular || dynamicTypeSize.isAccessibilitySize)
-        ? [.large] : [.medium, .large]
-    )
-    .presentationContentInteraction(.scrolls)
-    .presentationDragIndicator(.visible)
-    .presentationBackground(Color(.systemBackground))
-    .sensoryFeedback(.warning, trigger: destructiveHapticTrigger)
-    .task {
-      // The path view model names hops for every destination — the path screen,
-      // the repeats map and the Network View — so it loads for every message, from
-      // the process store, with no radio required. It used to load only inside the
-      // two local-evidence branches and only when `services` existed, which left a
-      // Network-View-only message (an incoming DM) with unresolved hops forever, and a
-      // disconnected radio with a spinner that never ended (review F010, F075).
-      async let pathLoad: Void = pathViewModel.loadContacts(
-        dataStore: appState.offlineDataStore,
-        radioID: message.radioID
-      )
-      // Incoming messages read their rows too: extra arrival paths are stored as repeats.
-      if availability.canShowRepeatDetails || availability.showsPathDetail {
-        // Repeats, contacts and discovered nodes share no data, so they run
-        // concurrently. The store is the durable home of the repeat rows —
-        // `refreshRepeats` only ever re-read them — so reading it directly drops
-        // the dependency on a connected radio's service container.
-        if let store = appState.offlineDataStore {
-          do {
-            async let fetchedRepeats = store.fetchMessageRepeats(messageID: message.id)
-            async let fetchedContacts = store.fetchContacts(radioID: message.radioID)
-            async let fetchedNodes = store.fetchDiscoveredNodes(radioID: message.radioID)
-            contacts = try await fetchedContacts
-            discoveredNodes = try await fetchedNodes
-            repeats = try await fetchedRepeats
-          } catch {
-            contacts = []
-            discoveredNodes = []
-            repeats = []
-          }
-        } else {
-          // Never paired: there is no store to read. An empty list is a terminal
-          // state the rows can render; `nil` is a spinner that never ends.
-          repeats = []
-        }
-      }
-      await pathLoad
+      repeats = try await store.fetchMessageRepeats(messageID: message.id)
+    } catch is CancellationError {
+      return
+    } catch {
+      repeats = []
+      errorMessage = L10n.Chats.Chats.Path.extrasLoadFailed
     }
   }
 }
@@ -151,9 +327,8 @@ struct MessageActionsSheet: View {
   message.heardRepeats = 2
   return MessageActionsSheet(
     message: MessageDTO(from: message),
-    senderResolution: NodeNameResolution(displayName: "My Device", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
-    onAction: { print("Action: \($0)") }
+    onAction: { _ in }
   )
 }
 
@@ -170,8 +345,7 @@ struct MessageActionsSheet: View {
   message.snr = 8.5
   return MessageActionsSheet(
     message: MessageDTO(from: message),
-    senderResolution: NodeNameResolution(displayName: "Alice", matchKind: .exact),
     recentEmojis: RecentEmojisStore.defaultEmojis,
-    onAction: { print("Action: \($0)") }
+    onAction: { _ in }
   )
 }

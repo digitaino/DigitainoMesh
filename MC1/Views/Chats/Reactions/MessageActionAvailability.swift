@@ -15,6 +15,7 @@ struct MessageActionAvailability {
   /// an echo for outgoing; a message with neither has nothing to look up).
   let canViewPacketScope: Bool
   let canDelete: Bool
+  let canReact: Bool
   /// True when the actions sheet shows the path disclosure.
   let showsPathDetail: Bool
 
@@ -27,7 +28,9 @@ struct MessageActionAvailability {
     canReply = !message.isOutgoing
     canCopy = true
     canSendAgain = message.isOutgoing
-    let hasChannelSender = message.isChannelMessage && !message.isOutgoing && message.senderNodeName != nil
+    let hasChannelSender = message.isChannelMessage
+      && !message.isOutgoing
+      && !(message.senderNodeName?.isEmpty ?? true)
     canBlockSender = hasChannelSender
     canSendDM = hasChannelSender
     canShowRepeatDetails = message.isOutgoing && message.heardRepeats > 0
@@ -36,6 +39,9 @@ struct MessageActionAvailability {
       && !(message.pathNodes?.isEmpty ?? true)
     canViewPacketScope = packetScopeEnabled && message.packetContentHash != nil
     canDelete = true
+    // An outgoing channel row resolves its sender from the connected node when the sheet sends.
+    canReact = !message.isChannelMessage || message.isOutgoing
+      || message.channelReactionTarget(localNodeName: nil) != nil
     showsPathDetail = canViewPath || canShowRepeatDetails || (!message.isOutgoing && message.heardRepeats > 0)
   }
 }

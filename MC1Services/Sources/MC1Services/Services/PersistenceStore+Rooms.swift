@@ -35,6 +35,28 @@ public extension PersistenceStore {
     return sessions.first { $0.publicKey.prefix(6) == prefix }.map { RemoteNodeSessionDTO(from: $0) }
   }
 
+  func fetchRemoteNodeSession(radioID: UUID, publicKeyPrefix prefix: Data) throws -> RemoteNodeSessionDTO? {
+    let targetRadioID = radioID
+    let predicate = #Predicate<RemoteNodeSession> { session in
+      session.radioID == targetRadioID
+    }
+    let sessions = try modelContext.fetch(FetchDescriptor(predicate: predicate))
+    return sessions.first { $0.publicKey.prefix(6) == prefix }.map { RemoteNodeSessionDTO(from: $0) }
+  }
+
+  /// Preserves permission levels while marking each session disconnected.
+  func disconnectAllRemoteNodeSessions(radioID: UUID) throws {
+    let targetRadioID = radioID
+    let predicate = #Predicate<RemoteNodeSession> { session in
+      session.radioID == targetRadioID
+    }
+    let sessions = try modelContext.fetch(FetchDescriptor(predicate: predicate))
+    for session in sessions where session.isConnected {
+      session.isConnected = false
+    }
+    try modelContext.save()
+  }
+
   /// Fetch all connected sessions for re-authentication after BLE reconnection
   func fetchConnectedRemoteNodeSessions() throws -> [RemoteNodeSessionDTO] {
     let predicate = #Predicate<RemoteNodeSession> { session in
@@ -199,7 +221,7 @@ public extension PersistenceStore {
 
   /// Delete remote node session and all associated room messages
   func deleteRemoteNodeSession(id: UUID) throws {
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     do {
       let targetID = id
 
@@ -216,7 +238,7 @@ public extension PersistenceStore {
       }
       if let session = try modelContext.fetch(FetchDescriptor(predicate: sessionPredicate)).first {
         if let conversationID = session.textRulesID {
-          try stageRecentlyBlockedRoomDeletion(radioID: session.radioID, conversationID: conversationID)
+          try stageRecentlyBlockedConversationDeletion(radioID: session.radioID, conversationID: conversationID)
         }
         modelContext.delete(session)
       }

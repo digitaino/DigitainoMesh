@@ -30,7 +30,7 @@ struct NodeConfigImportRecoveryTests {
 
       model.applyConfig()
       #expect(model.recoverySheetDismissalDisabled)
-      try await waitUntil(timeout: .seconds(35)) { !model.isApplying }
+      try await env.waitAdvancingClock { !model.isApplying }
 
       #expect(!model.recoverySheetDismissalDisabled)
       #expect(model.identityRecoveryComplete)
@@ -60,12 +60,12 @@ struct NodeConfigImportRecoveryTests {
       ), source: nil)
       model.sections = ConfigSections(channels: true)
       model.prepareConfirmation()
-      try await waitUntil(timeout: .seconds(35)) { model.showConfirmation || model.errorMessage != nil }
+      try await env.waitAdvancingClock { model.showConfirmation || model.errorMessage != nil }
       #expect(model.showConfirmation)
       #expect(model.confirmButtonRole == nil)
       #expect(!model.recoverySheetDismissalDisabled)
       model.applyConfig()
-      try await waitUntil(timeout: .seconds(35)) { !model.isApplying }
+      try await env.waitAdvancingClock { !model.isApplying }
       #expect(model.importComplete)
       #expect(try await env.manager.persistenceStore.fetchChannels(radioID: device.radioID)
         .contains { $0.name == Self.tailChannelName })
@@ -176,11 +176,11 @@ struct NodeConfigImportRecoveryTests {
       let configB = MeshCoreNodeConfig(privateKey: Self.replacementPrivateKey)
       try await selectFile(configB, model: model)
       model.prepareConfirmation()
-      try await waitUntil(timeout: .seconds(35)) { model.showConfirmation || model.errorMessage != nil }
+      try await env.waitAdvancingClock { model.showConfirmation || model.errorMessage != nil }
       #expect(model.showConfirmation)
       await env.wifi.enqueueResponsePackets(for: .importPrivateKey, packets: [])
       model.applyConfig()
-      try await waitUntil(timeout: .seconds(35)) { !model.isApplying }
+      try await env.waitAdvancingClock { !model.isApplying }
       let recoveryB = try #require(model.recovery)
       #expect(recoveryB.receiptID != recoveryA.receiptID)
       let retainedB = model.importedConfig == configB
@@ -222,7 +222,7 @@ struct NodeConfigImportRecoveryTests {
       await env.bluetooth.setPublicKey(Self.recoveredPublicKey, for: env.device.id)
       var connectionFailure: (any Error)?
       do {
-        _ = try await env.appState.connectViaBluetooth(peripheralID: env.device.id)
+        try await env.advancingClock { _ = try await env.appState.connectViaBluetooth(peripheralID: env.device.id) }
         Issue.record("An ordinary connection must require explicit identity recovery")
       } catch {
         connectionFailure = error
@@ -242,10 +242,102 @@ struct NodeConfigImportRecoveryTests {
     }
   }
 
+  @Test
+  func `prefilled raw hex recovery retries without JSON file and clears stale input on edit`() async throws {
+    try await withInterruptedImport { env, _, recovery in
+      let viewModel = NodeConfigImportViewModel()
+      configure(viewModel, environment: env)
+      let spacedKey = " \(Self.privateKey.uppercased().prefix(64))\n  \(Self.privateKey.uppercased().dropFirst(64)) "
+      #expect(viewModel.beginRecovery(recovery, prefilledKeyHex: spacedKey))
+      #expect(viewModel.recoveryKeyHex == Self.privateKey.uppercased())
+
+      viewModel.updateRecoveryKeyHex("DEAD")
+      #expect(viewModel.recoveryKeyHex == "DEAD")
+      viewModel.prepareConfirmation()
+      #expect(!viewModel.showConfirmation)
+      #expect(viewModel.errorMessage == L10n.Settings.ImportKey.Error.invalidHex)
+
+      viewModel.updateRecoveryKeyHex(Self.replacementPrivateKey)
+      viewModel.prepareConfirmation()
+      #expect(!viewModel.showConfirmation)
+      #expect(viewModel.errorMessage == L10n.Settings.ImportKey.Error.invalidKey)
+
+      viewModel.updateRecoveryKeyHex(Self.privateKey)
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+      #expect(!viewModel.showFilePicker)
+
+      viewModel.cancelConfirmation()
+      viewModel.updateRecoveryKeyHex("")
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showFilePicker)
+      viewModel.showFilePicker = false
+
+      viewModel.updateRecoveryKeyHex(Self.privateKey)
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+      await env.bluetooth.setConnectError(nil)
+      await env.bluetooth.setPublicKey(Self.recoveredPublicKey, for: env.device.id)
+      viewModel.applyConfig()
+      try await env.waitAdvancingClock { !viewModel.isApplying }
+
+      #expect(viewModel.identityRecoveryComplete)
+      #expect(viewModel.recoveryKeyHex.isEmpty)
+    }
+  }
+
+  @Test
+  func `prefilled standalone hex survives dismissal and re-entry while switching receipts clears it`() async throws {
+    try await withInterruptedImport { env, _, recoveryA in
+      let viewModel = NodeConfigImportViewModel()
+      configure(viewModel, environment: env)
+
+      #expect(viewModel.beginRecovery(recoveryA, prefilledKeyHex: Self.privateKey))
+      #expect(viewModel.inputReceiptID == recoveryA.receiptID)
+
+      viewModel.handleDismissal()
+      #expect(viewModel.recoveryKeyHex == Self.privateKey.uppercased())
+      #expect(viewModel.inputReceiptID == recoveryA.receiptID)
+
+      #expect(viewModel.beginRecovery(recoveryA))
+      #expect(viewModel.recoveryKeyHex == Self.privateKey.uppercased())
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+
+      _ = try await connectOtherRadio(env)
+      let configB = MeshCoreNodeConfig(privateKey: Self.replacementPrivateKey)
+      let otherModel = NodeConfigImportViewModel()
+      configure(otherModel, environment: env)
+      otherModel.beginImport()
+      try await selectFile(configB, model: otherModel)
+      otherModel.prepareConfirmation()
+      try await env.waitAdvancingClock { otherModel.showConfirmation || otherModel.errorMessage != nil }
+      await env.wifi.enqueueResponsePackets(for: .importPrivateKey, packets: [])
+      otherModel.applyConfig()
+      try await env.waitAdvancingClock { !otherModel.isApplying }
+      let recoveryB = try #require(otherModel.recovery)
+      #expect(recoveryB.receiptID != recoveryA.receiptID)
+
+      #expect(viewModel.beginRecovery(recoveryB))
+      #expect(viewModel.recoveryKeyHex.isEmpty)
+
+      #expect(viewModel.beginRecovery(recoveryA, prefilledKeyHex: Self.privateKey))
+      viewModel.prepareConfirmation()
+      #expect(viewModel.showConfirmation)
+      await env.bluetooth.setConnectError(nil)
+      await env.bluetooth.setPublicKey(Self.recoveredPublicKey, for: env.device.id)
+      viewModel.applyConfig()
+      try await env.waitAdvancingClock { !viewModel.isApplying }
+
+      #expect(viewModel.identityRecoveryComplete)
+      #expect(viewModel.recoveryKeyHex.isEmpty)
+    }
+  }
+
   private func withInterruptedImport(
     _ body: (ConnectionLinkSwitchHarness, NodeConfigImportViewModel, IdentityImportRecovery) async throws -> Void
   ) async throws {
-    let env = try await ConnectionLinkSwitchHarness.make()
+    let env = try await ConnectionLinkSwitchHarness.make(sessionClock: TestClock())
     let model = NodeConfigImportViewModel()
     configure(model, environment: env)
     do {
@@ -255,11 +347,11 @@ struct NodeConfigImportRecoveryTests {
       ), source: nil)
       model.sections = ConfigSections(nodeIdentity: true, channels: true, contacts: false)
       model.prepareConfirmation()
-      try await waitUntil(timeout: .seconds(35)) { model.showConfirmation || model.errorMessage != nil }
+      try await env.waitAdvancingClock { model.showConfirmation || model.errorMessage != nil }
       #expect(model.showConfirmation)
       await env.bluetooth.enqueueResponsePackets(for: .importPrivateKey, packets: [])
       model.applyConfig()
-      try await waitUntil(timeout: .seconds(35)) { !model.isApplying }
+      try await env.waitAdvancingClock { !model.isApplying }
       let recovery = try #require(env.manager.identityImportRecoveries.first)
       #expect(model.errorMessage == L10n.Settings.ConfigImport.identityOutcomeUnknown(recovery.sourceName))
       try await body(env, model, recovery)
@@ -296,7 +388,7 @@ struct NodeConfigImportRecoveryTests {
     await env.wifi.setDeviceID(other.id)
     await env.wifi.setPublicKey(other.publicKey, for: other.id)
     await env.wifi.setConnectError(nil)
-    _ = try await env.manager.connectViaWiFi(host: "other.local", port: 4242)
+    try await env.advancingClock { _ = try await env.manager.connectViaWiFi(host: "other.local", port: 4242) }
     #expect(env.manager.connectedDevice?.radioID == other.radioID)
     return other
   }

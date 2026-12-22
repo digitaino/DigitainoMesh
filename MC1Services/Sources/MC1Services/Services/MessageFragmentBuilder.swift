@@ -35,10 +35,33 @@ public enum MessageFragmentBuilder {
   ) -> [MessageFragment] {
     var fragments: [MessageFragment] = []
 
-    fragments.append(.text(makeText(message: message, inputs: inputs, envInputs: envInputs)))
+    if let image = MCOImageCodec.content(from: message.text) {
+      fragments.append(.mcoImage(image))
+      if let summary = message.reactionSummary, !summary.isEmpty {
+        fragments.append(.reactionSummary(summary))
+      }
+      return fragments
+    }
 
+    let parsedSequence = inputs.parsedMeshSeq ?? MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    if parsedSequence?.isPureSequenceMessage != true {
+      fragments.append(.text(makeText(
+        raw: parsedSequence?.proseText ?? message.text,
+        message: message,
+        inputs: inputs,
+        envInputs: envInputs
+      )))
+    }
+    if let parsedSequence {
+      for content in parsedSequence.contents {
+        fragments.append(.meshSeq(content))
+      }
+    }
     if let summary = message.reactionSummary, !summary.isEmpty {
       fragments.append(.reactionSummary(summary))
+    }
+    if parsedSequence?.isPureSequenceMessage == true {
+      return fragments
     }
 
     if !message.isOutgoing,
@@ -97,12 +120,13 @@ public enum MessageFragmentBuilder {
   }
 
   private static func makeText(
+    raw: String,
     message: MessageDTO,
     inputs: MessageBuildInputs,
     envInputs: EnvInputs
   ) -> MessageTextPayload {
     MessageTextPayload(
-      raw: message.text,
+      raw: raw,
       formatted: inputs.formattedText,
       baseColor: inputs.baseColor,
       isOutgoing: message.isOutgoing,
@@ -120,7 +144,11 @@ public enum MessageFragmentBuilder {
     case .loaded:
       if inputs.hasInlineImageRef {
         .loaded(
-          ImageReference(cacheKey: inputs.messageID, role: .inline),
+          ImageReference(
+            cacheKey: inputs.messageID,
+            role: .inline,
+            url: url.map { ImageURLClassifier.directImageURL(for: $0) }
+          ),
           isGIF: inputs.imageIsGIF
         )
       } else if let url {
@@ -149,17 +177,26 @@ public enum MessageFragmentBuilder {
     url: URL?,
     inputs: MessageBuildInputs
   ) -> LinkPreviewFragmentState {
-    let imageRef = inputs.hasPreviewImageRef
+    let previewCacheURL = inputs.loadedPreview.flatMap { URL(string: $0.url) } ?? url
+    let legacyImageRef = inputs.hasPreviewImageRef
       ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewImage)
       : nil
-    let iconRef = inputs.hasPreviewIconRef
+    let legacyIconRef = inputs.hasPreviewIconRef
       ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewIcon)
       : nil
 
     let mode: LinkPreviewFragmentState.Mode = switch inputs.previewState {
     case .loaded:
       if let preview = inputs.loadedPreview {
-        .loaded(preview, image: imageRef, icon: iconRef)
+        .loaded(
+          preview,
+          image: inputs.hasPreviewImageRef
+            ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewImage, url: previewCacheURL)
+            : nil,
+          icon: inputs.hasPreviewIconRef
+            ? ImageReference(cacheKey: inputs.messageID, role: .linkPreviewIcon, url: previewCacheURL)
+            : nil
+        )
       } else {
         .noPreview
       }
@@ -175,8 +212,8 @@ public enum MessageFragmentBuilder {
         .legacy(
           url: legacyURL,
           title: message.linkPreviewTitle,
-          image: imageRef,
-          icon: iconRef
+          image: legacyImageRef,
+          icon: legacyIconRef
         )
       } else if let url {
         .loading(url)
@@ -249,7 +286,7 @@ public enum MessageFragmentBuilder {
       regionToShow: regionToShow,
       regionMatchNames: regionMatchNames,
       sendTimeToShow: sendTimeToShow,
-      sendTimeWasCorrected: message.timestampCorrected,
+      sendTimeWasCorrected: message.timestampCorrected && message.hasWireSendTime,
       showStatusRow: message.isOutgoing,
       status: message.status,
       isChannelMessage: message.isChannelMessage,
@@ -289,8 +326,13 @@ public enum MessageFragmentBuilder {
     inputs: MessageBuildInputs,
     message: MessageDTO
   ) -> Bool {
-    inputs.previewState == .idle
-      && inputs.cachedURL != nil
-      && message.linkPreviewURL == nil
+    guard inputs.cachedURL != nil,
+          inputs.previewState == .idle,
+          message.linkPreviewURL == nil,
+          message.mcoImage == nil else {
+      return false
+    }
+    let parsed = inputs.parsedMeshSeq ?? MeshSeqCodec.parsedSequenceMessage(from: message.text)
+    return !(parsed?.isPureSequenceMessage ?? false)
   }
 }

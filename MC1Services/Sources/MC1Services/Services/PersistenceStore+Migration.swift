@@ -4,7 +4,7 @@ import SwiftData
 
 extension PersistenceStore {
   private static let migrationLogger = Logger(subsystem: "com.mc1", category: "RadioIDMigration")
-  private static let migrationKey = "hasPopulatedRadioIDs"
+  static let radioIDMigrationKey = "hasPopulatedRadioIDs"
 
   /// One-time migration: populate radioID on all Devices, then backfill
   /// deduplicationKey on outgoing Messages with nil keys.
@@ -22,7 +22,7 @@ extension PersistenceStore {
   /// of its initial value.)
   public func performRadioIDMigration(defaults: UserDefaults = .standard) throws {
     Self.migrationLogger.info("radioID migration: entered")
-    guard !defaults.bool(forKey: Self.migrationKey) else {
+    guard !defaults.bool(forKey: Self.radioIDMigrationKey) else {
       Self.migrationLogger.info("radioID migration: already complete, skipping")
       return
     }
@@ -79,14 +79,14 @@ extension PersistenceStore {
       backfilled += batch.count
     }
 
-    defaults.set(true, forKey: Self.migrationKey)
+    defaults.set(true, forKey: Self.radioIDMigrationKey)
 
     Self.migrationLogger.info("radioID migration complete: \(devices.count) devices, \(backfilled) dedup keys backfilled")
   }
 
   /// Resets the migration flag (for testing only).
   public func resetRadioIDMigrationFlag(defaults: UserDefaults = .standard) {
-    defaults.removeObject(forKey: Self.migrationKey)
+    defaults.removeObject(forKey: Self.radioIDMigrationKey)
   }
 
   // MARK: - Channel flood scope corrective migration

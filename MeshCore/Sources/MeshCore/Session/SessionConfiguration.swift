@@ -2,6 +2,8 @@ import Foundation
 
 /// Provides configuration settings for a `MeshCoreSession`.
 public struct SessionConfiguration: Sendable {
+  public static let defaultCommandTimeout: TimeInterval = 8.0
+
   /// The default timeout for device operations in seconds.
   public let defaultTimeout: TimeInterval
 
@@ -20,6 +22,17 @@ public struct SessionConfiguration: Sendable {
   /// Multiplier on firmware `suggestedTimeoutMs` for retransmit spacing.
   /// Firmware's estimate is outbound airtime×path; the return path needs headroom.
   public static let binaryRetransmitRTTHeadroom: TimeInterval = 2.0
+
+  static let loginRetransmitRTTMultiplier: TimeInterval = 1.25
+  static let loginFloodRetransmitFloor: TimeInterval = 15.0
+  static let loginMaxSends = 2
+  static let minimumUsefulResendTailRatio: TimeInterval = 0.5
+
+  /// Maximum sends (initial + resends) for flood-routed or background mesh exchanges.
+  static let floodOrBackgroundMaxSends = 2
+
+  /// Maximum sends for single-shot exchanges such as `discoverPath` or disabled retransmit.
+  static let singleSendMaxSends = 1
 
   /// Maximum idle gap allowed between contact stream events.
   public let contactStreamInactivityTimeout: TimeInterval
@@ -45,7 +58,7 @@ public struct SessionConfiguration: Sendable {
   /// Initializes a new session configuration.
   ///
   /// - Parameters:
-  ///   - defaultTimeout: The timeout for operations. Defaults to 5.0 seconds.
+  ///   - defaultTimeout: The timeout for operations. Defaults to 8.0 seconds.
   ///   - clientIdentifier: The identifier for this client. Defaults to "MeshCore-Swift".
   ///   - binaryRequestOverallTimeout: Wall-clock budget for one binary exchange.
   ///   - binaryRequestRetransmitInterval: Retransmit floor, or `nil` to disable resends.
@@ -56,7 +69,7 @@ public struct SessionConfiguration: Sendable {
   ///   - channelPipelineHardTimeout: Total duration cap for a pipelined channel read.
   ///   - channelPipelinePostDrainGrace: Straggler-drain window after the last response.
   public init(
-    defaultTimeout: TimeInterval = 5.0,
+    defaultTimeout: TimeInterval = SessionConfiguration.defaultCommandTimeout,
     clientIdentifier: String = "MeshCore-Swift",
     binaryRequestOverallTimeout: TimeInterval = 40.0,
     binaryRequestRetransmitInterval: TimeInterval? = 1.0,
@@ -149,6 +162,10 @@ public enum MeshCoreError: Error, Sendable {
 
   /// The requested feature is disabled on the device.
   case featureDisabled
+
+  /// A background mesh exchange was preempted by an interactive request.
+  /// `afterHandOff` is `true` once a frame has been handed to the transport.
+  case preempted(afterHandOff: Bool)
 }
 
 /// Represents the result of a message fetch operation.

@@ -257,6 +257,9 @@
 /* Location: MeshCoreError+UserFacingMessage.swift - Feature disabled in device firmware */
 "error.meshCore.featureDisabled" = "이 기기에서 해당 기능이 비활성화되어 있습니다.";
 
+/* Background request yielded to a higher-priority operation */
+"error.meshCore.preempted" = "백그라운드 요청이 중단되었습니다. 우선순위가 더 높은 작업에 무선 기기가 필요했습니다.";
+
 /* Location: MeshCoreError+UserFacingMessage.swift, ProtocolError+UserFacingMessage.swift - Firmware error code: command unsupported */
 "error.device.unsupportedCommand" = "기기 펌웨어에서 지원하지 않는 명령입니다.";
 
@@ -407,6 +410,9 @@
 /* Location: ContactServiceError+UserFacingMessage.swift - Node advertisement missing or stale, so the node cannot be shared */
 "error.contactService.shareContactUnavailable" = "노드를 공유할 수 없습니다. 노드의 애드버트가 없거나 너무 오래되었을 수 있습니다.";
 
+/* Marked repeater must leave the Watchlist before Favorite is turned off */
+"error.contactService.removeFromWatchlistBeforeUnfavorite" = "즐겨찾기를 해제하기 전에 워치리스트에서 제거하십시오.";
+
 /* Location: MessageServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.messageService.notConnected" = "기기에 연결되어 있지 않습니다.";
 
@@ -424,6 +430,9 @@
 
 /* Location: MessageServiceError+UserFacingMessage.swift - Message text exceeds the maximum length */
 "error.messageService.messageTooLong" = "메시지가 허용된 최대 길이를 초과합니다.";
+
+/* Channel datagram image sent on firmware without group data support */
+"error.messageService.channelDataUnsupported" = "이 이미지는 무선 기기가 펌웨어 1.15 이상을 실행해야 보낼 수 있습니다.";
 
 /* Location: ChannelServiceError+UserFacingMessage.swift - No active connection to the radio */
 "error.channelService.notConnected" = "기기에 연결되어 있지 않습니다.";
@@ -645,3 +654,55 @@
 
 /* Location: KeyGenerationError+UserFacingMessage.swift - Key data is not a valid Ed25519 expanded private key */
 "error.keyGeneration.invalidKey" = "유효한 Ed25519 개인 키가 아닙니다.";
+
+/* Location: PacketScopeDetailView.swift - where a message got to, told in areas */
+"packetScope.title" = "네트워크 보기";
+"packetScope.refresh" = "새로 고침";
+"packetScope.loading" = "관측소 확인 중…";
+"packetScope.notObserved" = "이 패킷을 들은 관측소가 없습니다";
+"packetScope.notObservedFooter" = "패킷이 관측 네트워크에 도달하지 않았습니다. 그래도 메시에서는 전달되었을 수 있습니다. 관측소는 해당 지역만 담당합니다.";
+"packetScope.coverageFooter" = "설정한 관측 네트워크의 보고만 표시합니다. 관측되지 않아도 메시지가 전달되었을 수 있습니다.";
+"packetScope.error.disabled" = "설정에서 Packet Scope가 꺼져 있습니다.";
+"packetScope.error.invalidBaseUrl" = "Packet Scope 서버 주소가 올바른 HTTPS URL이 아닙니다.";
+"packetScope.error.invalidResponse" = "관측 서버의 응답을 읽을 수 없습니다.";
+"packetScope.error.unreadableHash" = "이 메시지의 패킷 식별자를 읽을 수 없어 조회하지 않았습니다.";
+"packetScope.direct" = "중계기 없이 직접";
+"packetScope.hopOne" = "1홉";
+"packetScope.hopCount" = "%d홉";
+"packetScope.retriedFooter" = "%d번 전송됨. 시도마다 별개의 패킷입니다. 관측소가 먼저 들은 것을 표시합니다.";
+"packetScope.stillArriving" = "아직 도착 중";
+"packetScope.hintRoute" = "이 경로를 지도에 표시합니다";
+"packetScope.hopNotOnMap" = "지도에 없음";
+"packetScope.copySummary" = "요약 복사";
+"packetScope.showAll" = "모두 보기";
+"packetScope.error.serverStarting" = "관측 서버가 방금 시작되어 아직 패킷을 불러오지 못했습니다. 잠시 후 다시 시도하세요.";
+"packetScope.reachedAreas" = "%1$d개 지역에 도달: %2$@";
+"packetScope.reachedList" = "%@에 도달";
+"packetScope.north" = "북쪽 %@까지";
+"packetScope.west" = "서쪽 %@까지";
+"packetScope.south" = "남쪽 %@까지";
+"packetScope.east" = "동쪽 %@까지";
+"packetScope.reportedBy" = "온라인 관측소 %2$d곳 중 %1$d곳이 보고";
+"packetScope.reportedByCount" = "관측소 %d곳이 보고";
+"packetScope.farthestDistance" = "최대 거리 %@";
+"packetScope.firstRepeater" = "첫 중계기";
+"packetScope.probably" = "아마도 %@";
+"packetScope.unknownRepeater" = "알 수 없음, ID %@";
+"packetScope.guessOnlyMatch" = "여러 중계기가 ID %@를 함께 쓸 수 있습니다. 이 휴대폰이 아는 것은 이 중계기뿐입니다.";
+"packetScope.guessOthers" = "ID %1$@는 %2$@와도 일치합니다.";
+"packetScope.inReports" = "보고 %2$d건 중 %1$d건";
+"packetScope.heardDirectlyBy" = "중계기 없이 들은 관측소: %@";
+"packetScope.shortIDs" = "이 메시지는 짧은 중계기 ID를 사용했습니다. 중계기는 추정이므로 지역에 포함되지 않습니다.";
+"packetScope.unknownStart" = "보낸 사람의 위치를 알 수 없어 거리를 표시하지 않습니다.";
+"packetScope.findingTowns" = "지명 찾는 중: %1$d/%2$d";
+"packetScope.noLocationSection" = "보고했지만 위치를 공개하지 않음";
+"packetScope.noReport" = "보고 없음";
+"packetScope.noReportFooter" = "이 관측소들은 온라인이었지만 보고하지 않았습니다. 그래도 도착했을 수 있습니다.";
+"packetScope.offline" = "오프라인";
+"packetScope.lastSeen" = "마지막 접속 %@";
+"packetScope.howItGotThere" = "도달한 경로";
+"packetScope.otherPaths" = "다른 경로(%d)";
+"packetScope.sentBy" = "보낸 사람";
+"packetScope.heardAt" = "들은 곳";
+"packetScope.relayedBy" = "중계한 곳";
+"packetScope.allAreas" = "모든 지역";

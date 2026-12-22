@@ -165,18 +165,98 @@ struct SettingsRefreshPropagationTests {
   }
 
   @Test
+  func `standalone import and regenerate surface interrupted recovery with hex for NodeConfigImportViewModel`() async throws {
+    let key = Data([
+      0x70, 0x65, 0xE1, 0x8F, 0xD9, 0xFA, 0xBB, 0x70, 0xC1, 0xED, 0x90, 0xDC, 0xA1, 0x99, 0x07, 0xDE,
+      0x69, 0x8C, 0x88, 0xB7, 0x09, 0xEA, 0x14, 0x6E, 0xAF, 0xD9, 0x3D, 0x9B, 0x83, 0x0C, 0x7B, 0x60,
+      0xC4, 0x68, 0x11, 0x93, 0xC7, 0x9B, 0xBC, 0x39, 0x94, 0x5B, 0xA8, 0x06, 0x41, 0x04, 0xBB, 0x61,
+      0x8F, 0x8F, 0xD7, 0xA8, 0x4A, 0x0A, 0xF6, 0xF5, 0x70, 0x33, 0xD6, 0xE8, 0xDD, 0xCD, 0x64, 0x71
+    ])
+    let expectedHex = key.uppercaseHexString()
+    let regeneratedPublicKey = Data(repeating: 0x33, count: ProtocolLimits.publicKeySize)
+
+    for isRegenerate in [false, true] {
+      let env = try await ConnectionLinkSwitchHarness.make(sessionClock: TestClock())
+      do {
+        await env.appState.wireServicesIfConnected()
+        await env.bluetooth.setConnectError(nil)
+        await env.bluetooth.setIdentityImportPublicKey(regeneratedPublicKey)
+        await env.bluetooth.enqueueResponsePackets(for: .importPrivateKey, packets: [])
+
+        let recoveryModel = NodeConfigImportViewModel()
+        recoveryModel.configure(
+          nodeConfigService: { env.manager.services?.nodeConfigService },
+          settingsService: { env.manager.services?.settingsService },
+          connectedDevice: { env.manager.connectedDevice },
+          connectionManager: env.manager
+        )
+
+        let outcome: IdentityImportOutcome
+        if isRegenerate {
+          let regenerateModel = RegenerateIdentityViewModel()
+          regenerateModel.configure(importIdentity: { data in
+            try await env.manager.importIdentity(data)
+          })
+          regenerateModel.generatedKey = .init(
+            expandedKey: key,
+            publicKeyHex: regeneratedPublicKey.hexString,
+            privateKeyHex: expectedHex,
+            accessibilityLabel: "Synthetic key"
+          )
+          let task = Task { await regenerateModel.replaceIdentity() }
+          outcome = try await env.advancingClock { await task.value }
+          #expect(regenerateModel.errorMessage == nil)
+          #expect(regenerateModel.successTrigger == 0)
+          #expect(!regenerateModel.isImporting)
+        } else {
+          let importModel = ImportKeyViewModel()
+          importModel.configure(importIdentity: { data in
+            try await env.manager.importIdentity(data)
+          })
+          importModel.hexInput = expectedHex
+          importModel.validateAndConfirm()
+          try #require(importModel.showingReplaceAlert && importModel.errorMessage == nil)
+          let task = Task { await importModel.importKey() }
+          outcome = try await env.advancingClock { await task.value }
+          #expect(importModel.errorMessage == nil)
+          #expect(importModel.successTrigger == 0)
+          #expect(!importModel.isImporting)
+        }
+
+        guard case let .interrupted(recovery, keyHex: handedOffHex) = outcome else {
+          Issue.record("Expected .interrupted outcome, got \(outcome)")
+          await env.close()
+          return
+        }
+        #expect(handedOffHex == expectedHex)
+        #expect(env.manager.identityImportRecoveries.contains { $0.receiptID == recovery.receiptID })
+        #expect(recoveryModel.beginRecovery(recovery, prefilledKeyHex: handedOffHex))
+        #expect(recoveryModel.recoveryKeyHex == expectedHex)
+        #expect(recoveryModel.inputReceiptID == recovery.receiptID)
+      } catch {
+        await env.close()
+        throw error
+      }
+      await env.close()
+    }
+  }
+
+  @Test
   func `importing a key publishes the radio public key without changing Radio ID`() async throws {
     let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init())
     defer { fixture.stop() }
     let viewModel = ImportKeyViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     let generated = try await KeyGenerationService.generateIdentity(hexPrefix: nil)
     viewModel.hexInput = generated.expandedPrivateKey.map { String(format: "%02X", $0) }.joined()
     viewModel.validateAndConfirm()
     #expect(viewModel.showingReplaceAlert)
     #expect(viewModel.errorMessage == nil)
 
-    #expect(await viewModel.importKey())
+    #expect(await viewModel.importKey() == .imported)
     try await waitUntil("the imported public key should reach the live device") {
       fixture.appState.connectedDevice?.publicKey == Data(repeating: 0x22, count: ProtocolLimits.publicKeySize)
     }
@@ -193,13 +273,16 @@ struct SettingsRefreshPropagationTests {
     let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init())
     defer { fixture.stop() }
     let viewModel = RegenerateIdentityViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     viewModel.generateKey()
     try await waitUntil("a replacement key should be generated") {
       viewModel.generatedKey != nil
     }
 
-    #expect(await viewModel.replaceIdentity())
+    #expect(await viewModel.replaceIdentity() == .imported)
     try await waitUntil("the regenerated public key should reach the live device") {
       fixture.appState.connectedDevice?.publicKey == Data(repeating: 0x22, count: ProtocolLimits.publicKeySize)
     }
@@ -212,16 +295,28 @@ struct SettingsRefreshPropagationTests {
 
   @Test
   func `a failed refresh after key import keeps the existing error and public key`() async throws {
-    let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init())
+    let clock = TestClock()
+    let fixture = try await RefreshFixture.make(device: savedDevice(catalogID: nil), state: .init(), clock: clock)
     defer { fixture.stop() }
     await fixture.radio.armFailSecondAppStartAfterImport()
     let viewModel = ImportKeyViewModel()
-    viewModel.configure(settingsService: { fixture.services.settingsService })
+    viewModel.configure { key in
+      try await fixture.services.settingsService.importPrivateKey(key)
+      try await fixture.services.settingsService.refreshDeviceInfo()
+    }
     let generated = try await KeyGenerationService.generateIdentity(hexPrefix: nil)
     viewModel.hexInput = generated.expandedPrivateKey.map { String(format: "%02X", $0) }.joined()
     viewModel.validateAndConfirm()
 
-    #expect(await viewModel.importKey() == false)
+    let importing = Task { await viewModel.importKey() }
+    // Only the refresh's appStart goes unanswered; advancing earlier would fail the import itself.
+    try await waitUntil("the refresh after import should wait on its unanswered appStart") {
+      let imported = await fixture.radio.importCount == 1
+      let refreshing = await fixture.radio.appStartsSinceImport == 2
+      return imported && refreshing && clock.sleeperCount > 0
+    }
+    clock.advanceToNextSleep()
+    #expect(await importing.value == .failed)
     #expect(viewModel.errorMessage != nil)
     #expect(viewModel.successTrigger == 0)
     #expect(fixture.appState.connectedDevice?.publicKey == fixture.device.publicKey)
@@ -530,7 +625,9 @@ private struct RefreshFixture {
   let services: ServiceContainer
   let device: DeviceDTO
 
-  static func make(device: DeviceDTO, state: PropagationRadio.State) async throws -> RefreshFixture {
+  static func make(
+    device: DeviceDTO, state: PropagationRadio.State, clock: TestClock? = nil
+  ) async throws -> RefreshFixture {
     let preferences = IsolatedUserDefaults()
     let appState = try AppState(
       modelContainer: PersistenceStore.createContainer(inMemory: true),
@@ -540,7 +637,7 @@ private struct RefreshFixture {
     let store = appState.connectionManager.persistenceStore
     try await store.saveDevice(device)
     let radio = PropagationRadio(state: state)
-    let session = MeshCoreSession(transport: radio)
+    let session = MeshCoreSession(transport: radio, clock: clock)
     try await session.start()
     let services = ServiceContainer(session: session, dataStore: store, radioID: device.radioID)
     appState.connectionManager.setTestState(
@@ -637,7 +734,8 @@ private actor PropagationRadio: MeshTransport {
   private var holdContinuation: CheckedContinuation<Void, Never>?
   private var failSecondAppStartAfterImport = false
   private var failNextOtherParams = false
-  private var appStartsSinceImport = 0
+  private(set) var appStartsSinceImport = 0
+  private(set) var importCount = 0
   private(set) var isHoldingAppStart = false
   private(set) var otherParamsTelemetry: [UInt8] = []
 
@@ -725,6 +823,7 @@ private actor PropagationRadio: MeshTransport {
       await inner.simulateOK()
     case .importPrivateKey:
       appStartsSinceImport = 0
+      importCount += 1
       state.publicKey = state.publicKeyAfterImport
       await inner.simulateOK()
     case .setPathHashMode:

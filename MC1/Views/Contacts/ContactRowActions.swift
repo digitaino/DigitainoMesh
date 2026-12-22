@@ -21,7 +21,12 @@ struct ContactRowActions: View {
 
   /// ZephCore V-contact remove is disabled (would turn off firmware admin CLI).
   private var isVContact: Bool {
-    guard let selfKey = appState.connectedDevice?.publicKey else { return false }
+    let selfKey: Data? = if let connectedDevice = appState.connectedDevice, connectedDevice.radioID == contact.radioID {
+      connectedDevice.publicKey
+    } else {
+      viewModel.loadedPublicKey(for: contact.radioID)
+    }
+    guard let selfKey else { return false }
     return VContactIdentity.isVContact(publicKey: contact.publicKey, selfPublicKey: selfKey)
   }
 
@@ -35,6 +40,9 @@ struct ContactRowActions: View {
         blockButton
       }
       favoriteButton
+      if contact.supportsWatchlist, !(isVContact && !contact.isMyNode) {
+        watchlistButton
+      }
       if !isVContact {
         Divider()
         deleteButton
@@ -96,7 +104,33 @@ struct ContactRowActions: View {
         systemImage: contact.isFavorite ? "star.slash" : "star.fill"
       )
     }
-    .disabled(!isConnected || viewModel.togglingFavoriteID == contact.id)
+    .disabled(
+      !isConnected || viewModel.togglingFavoriteID == contact.id || viewModel.togglingWatchlistID == contact.id
+        || WatchlistFavoriteExplanation.locksFavorite(
+          supportsWatchlist: contact.supportsWatchlist,
+          isMyNode: contact.isMyNode,
+          isFavorite: contact.isFavorite,
+          isVContact: isVContact
+        )
+    )
+  }
+
+  private var watchlistButton: some View {
+    Button {
+      Task {
+        await viewModel.setWatchlistMembership(contact, isMember: !contact.isMyNode)
+      }
+    } label: {
+      Label(
+        contact.isMyNode
+          ? L10n.Contacts.Contacts.Action.removeFromWatchlist
+          : L10n.Contacts.Contacts.Action.addToWatchlist,
+        systemImage: contact.isMyNode ? "minus.circle" : "plus.circle"
+      )
+    }
+    .disabled(
+      !isConnected || viewModel.togglingWatchlistID != nil || viewModel.togglingFavoriteID == contact.id
+    )
   }
 }
 

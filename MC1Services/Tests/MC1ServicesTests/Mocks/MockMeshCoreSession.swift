@@ -97,13 +97,18 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     MessageSentInfo(route: 0, expectedAck: Data([0x01, 0x02, 0x03, 0x04]), suggestedTimeoutMs: 5000)
   )
 
+  public var stubbedSendMessageWithRetryResult: Result<MessageSentInfo?, Error> = .failure(NotStubbed.method("sendMessageWithRetry"))
+
+  public func setSendMessageWithRetryResult(_ result: Result<MessageSentInfo?, Error>) {
+    stubbedSendMessageWithRetryResult = result
+  }
+
   private var sendMessageObserver: (@Sendable () async -> Void)?
 
   /// Result to return from sendChannelMessage
   public var stubbedSendChannelMessageError: Error?
-
-  /// Result to return from sendChannelData (the binary datagram command, 0x3E)
   public var stubbedSendChannelDataError: Error?
+  private var sendChannelDataErrors: [MeshCoreError?] = []
 
   /// Contacts to return from getContacts
   public var stubbedContacts: [MeshContact] = []
@@ -150,6 +155,18 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
 
   /// Error to throw from resetPath
   public var stubbedResetPathError: Error?
+  /// When true, `resetPath` clears the seeded radio contact to flood before throwing `stubbedResetPathError`.
+  public var stubbedResetPathWritesFloodBeforeError = false
+
+  public func setStubbedResetPathWritesFloodBeforeError(_ value: Bool) {
+    stubbedResetPathWritesFloodBeforeError = value
+  }
+
+  public var stubbedDiscoverPathResults: [Result<PathInfo, Error>] = []
+
+  public func setStubbedDiscoverPathResults(_ results: [Result<PathInfo, Error>]) {
+    stubbedDiscoverPathResults = results
+  }
 
   /// Result to return from sendPathDiscovery
   public var stubbedSendPathDiscoveryResult: Result<MessageSentInfo, Error> = .success(
@@ -221,6 +238,22 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
 
   /// Result to return from getMessage
   public var stubbedGetMessageResult: Result<MessageResult, Error> = .success(.noMoreMessages)
+  private var queuedMessageResults: [MessageResult] = []
+
+  public func setGetMessageResult(_ result: Result<MessageResult, Error>) {
+    stubbedGetMessageResult = result
+  }
+
+  func setQueuedMessageResults(_ results: [MessageResult]) {
+    queuedMessageResults = results
+  }
+
+  /// Results to return from successive `login` calls, consumed FIFO.
+  public var stubbedLoginResults: [Result<LoginExchangeResult, Error>] = []
+
+  public func setStubbedLoginResults(_ results: [Result<LoginExchangeResult, Error>]) {
+    stubbedLoginResults = results
+  }
 
   /// Results to return from successive `sendLogin` calls, consumed FIFO.
   public var stubbedSendLoginResults: [Result<MessageSentInfo, Error>] = []
@@ -284,6 +317,8 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     public let payload: Data
     public let pathLength: UInt8
     public let pathBytes: Data
+    /// Nil when the send omitted the flood-scope preface.
+    public let floodScope: ResolvedFloodScope?
   }
 
   public struct AddContactInvocation: Sendable, Equatable {
@@ -293,6 +328,18 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   public struct SendLoginInvocation: Sendable, Equatable {
     public let destination: Data
     public let password: String
+  }
+
+  public struct LoginInvocation: Sendable, Equatable {
+    public let destination: Data
+    public let password: String
+    public let priority: MeshRequestPriority
+    public let samePasswordExemption: Bool
+  }
+
+  public struct DiscoverPathInvocation: Sendable, Equatable {
+    public let destination: Data
+    public let priority: MeshRequestPriority
   }
 
   public struct SendCommandInvocation: Sendable, Equatable {
@@ -312,23 +359,40 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     public let timeout: TimeInterval?
   }
 
+  public struct SendMessageWithRetryInvocation: Sendable, Equatable {
+    public let destination: Data
+    public let text: String
+    public let timestamp: Date
+    public let maxAttempts: Int
+    public let floodAfter: Int
+    public let maxFloodAttempts: Int
+    public let timeout: TimeInterval?
+  }
+
   public private(set) var sendMessageInvocations: [SendMessageInvocation] = []
+  public private(set) var sendMessageWithRetryInvocations: [SendMessageWithRetryInvocation] = []
   public private(set) var sendChannelMessageInvocations: [SendChannelMessageInvocation] = []
   public private(set) var sendChannelDataInvocations: [SendChannelDataInvocation] = []
   public private(set) var getContactsInvocations: [Date?] = []
   public private(set) var getContactPublicKeys: [Data] = []
   public private(set) var addContactInvocations: [AddContactInvocation] = []
   public private(set) var sendLoginInvocations: [SendLoginInvocation] = []
+  public private(set) var loginInvocations: [LoginInvocation] = []
   public private(set) var completedSendLoginCount = 0
   public private(set) var sendCommandInvocations: [SendCommandInvocation] = []
   public private(set) var removeContactPublicKeys: [Data] = []
   public private(set) var resetPathPublicKeys: [Data] = []
   public private(set) var sendPathDiscoveryDestinations: [Data] = []
+  public private(set) var discoverPathInvocations: [DiscoverPathInvocation] = []
+  public private(set) var requestStatusPriorities: [MeshRequestPriority] = []
+  public private(set) var requestTelemetryPriorities: [MeshRequestPriority] = []
+  public private(set) var requestOwnerInfoPriorities: [MeshRequestPriority] = []
   public private(set) var getChannelIndices: [UInt8] = []
   public private(set) var setChannelInvocations: [SetChannelInvocation] = []
   public private(set) var waitForEventInvocations: [WaitForEventInvocation] = []
   public private(set) var getMessageTimeouts: [TimeInterval?] = []
   public private(set) var startAutoMessageFetchingCallCount = 0
+  public private(set) var startAutoMessageFetchingDrainPendingArguments: [Bool] = []
   public private(set) var stopAutoMessageFetchingCallCount = 0
 
   // MARK: - Initialization
@@ -392,6 +456,14 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     stubbedSendChannelMessageError = error
   }
 
+  public func setSendChannelDataError(_ error: Error?) {
+    stubbedSendChannelDataError = error
+  }
+
+  public func setSendChannelDataErrors(_ errors: [MeshCoreError?]) {
+    sendChannelDataErrors = errors
+  }
+
   public func setGetChannelError(_ error: Error?) {
     stubbedGetChannelError = error
   }
@@ -436,6 +508,10 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   }
 
   /// Sets the contact returned by `getContact` for a specific public key.
+  public func setStubbedResetPathError(_ error: Error?) {
+    stubbedResetPathError = error
+  }
+
   public func setStubbedContact(_ contact: MeshContact?, for publicKey: Data) {
     stubbedContactsByKey[publicKey] = contact
   }
@@ -563,17 +639,6 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     }
   }
 
-  public func sendChannelData(
-    channelIndex: UInt8, dataType: UInt16, payload: Data, pathLength: UInt8, pathBytes: Data
-  ) async throws {
-    sendChannelDataInvocations.append(SendChannelDataInvocation(
-      channelIndex: channelIndex, dataType: dataType, payload: payload,
-      pathLength: pathLength, pathBytes: pathBytes))
-    if let error = stubbedSendChannelDataError {
-      throw error
-    }
-  }
-
   public func sendChannelMessage(
     channel: UInt8,
     text: String,
@@ -581,6 +646,46 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     floodScope: ResolvedFloodScope
   ) async throws {
     try await sendChannelMessage(channel: channel, text: text, timestamp: timestamp)
+  }
+
+  public func sendChannelData(
+    channelIndex: UInt8, dataType: UInt16, payload: Data, floodScope: ResolvedFloodScope
+  ) async throws {
+    try await recordChannelData(
+      channelIndex: channelIndex, dataType: dataType, payload: payload, floodScope: floodScope
+    )
+  }
+
+  public func sendChannelData(
+    channelIndex: UInt8,
+    dataType: UInt16,
+    payload: Data,
+    pathLength: UInt8,
+    pathBytes: Data
+  ) async throws {
+    try await recordChannelData(
+      channelIndex: channelIndex, dataType: dataType, payload: payload,
+      pathLength: pathLength, pathBytes: pathBytes, floodScope: nil
+    )
+  }
+
+  private func recordChannelData(
+    channelIndex: UInt8,
+    dataType: UInt16,
+    payload: Data,
+    pathLength: UInt8 = PacketBuilder.floodPathSentinel,
+    pathBytes: Data = Data(),
+    floodScope: ResolvedFloodScope?
+  ) async throws {
+    sendChannelDataInvocations.append(SendChannelDataInvocation(
+      channelIndex: channelIndex, dataType: dataType, payload: payload,
+      pathLength: pathLength, pathBytes: pathBytes, floodScope: floodScope
+    ))
+    if !sendChannelDataErrors.isEmpty {
+      if let error = sendChannelDataErrors.removeFirst() { throw error }
+      return
+    }
+    if let error = stubbedSendChannelDataError { throw error }
   }
 
   public func getContacts(since lastModified: Date?) async throws -> [MeshContact] {
@@ -668,6 +773,22 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   public func resetPath(publicKey: Data) async throws {
     resetPathPublicKeys.append(publicKey)
     if let error = stubbedResetPathError {
+      if stubbedResetPathWritesFloodBeforeError, let existing = radioContacts[publicKey] {
+        radioContacts[publicKey] = MeshContact(
+          id: existing.id,
+          publicKey: existing.publicKey,
+          type: existing.type,
+          typeRawValue: existing.typeRawValue,
+          flags: existing.flags,
+          outPathLength: PacketBuilder.floodPathSentinel,
+          outPath: Data(),
+          advertisedName: existing.advertisedName,
+          lastAdvertisement: existing.lastAdvertisement,
+          latitude: existing.latitude,
+          longitude: existing.longitude,
+          lastModified: existing.lastModified
+        )
+      }
       throw error
     }
     if let existing = radioContacts[publicKey] {
@@ -688,11 +809,27 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     }
   }
 
-  public func sendPathDiscovery(to destination: Data) async throws -> MessageSentInfo {
+  public func discoverPath(
+    to destination: Data,
+    priority: MeshRequestPriority,
+    budget: @escaping @Sendable (MessageSentInfo) -> TimeInterval,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> PathInfo {
     sendPathDiscoveryDestinations.append(destination)
+    discoverPathInvocations.append(DiscoverPathInvocation(destination: destination, priority: priority))
+    if !stubbedDiscoverPathResults.isEmpty {
+      let result = stubbedDiscoverPathResults.removeFirst()
+      switch result {
+      case let .success(pathInfo):
+        return pathInfo
+      case let .failure(error):
+        throw error
+      }
+    }
     switch stubbedSendPathDiscoveryResult {
     case let .success(info):
-      return info
+      await onTimeoutKnown?(budget(info))
+      throw MeshCoreError.timeout
     case let .failure(error):
       throw error
     }
@@ -813,6 +950,7 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
 
   public func getMessage(timeout: TimeInterval?) async throws -> MessageResult {
     getMessageTimeouts.append(timeout)
+    if !queuedMessageResults.isEmpty { return queuedMessageResults.removeFirst() }
     switch stubbedGetMessageResult {
     case let .success(result):
       return result
@@ -821,8 +959,9 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
     }
   }
 
-  public func startAutoMessageFetching() async {
+  public func startAutoMessageFetching(drainPending: Bool = false) async {
     startAutoMessageFetchingCallCount += 1
+    startAutoMessageFetchingDrainPendingArguments.append(drainPending)
   }
 
   public func suspendMessageFetching() async throws {}
@@ -841,22 +980,29 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
   /// Resets all recorded invocations
   public func reset() {
     sendMessageInvocations = []
+    sendMessageWithRetryInvocations = []
     sendChannelMessageInvocations = []
     sendChannelDataInvocations = []
     getContactsInvocations = []
     getContactPublicKeys = []
     addContactInvocations = []
     sendLoginInvocations = []
+    loginInvocations = []
     completedSendLoginCount = 0
     sendCommandInvocations = []
     removeContactPublicKeys = []
     resetPathPublicKeys = []
     sendPathDiscoveryDestinations = []
+    discoverPathInvocations = []
+    requestStatusPriorities = []
+    requestTelemetryPriorities = []
+    requestOwnerInfoPriorities = []
     getChannelIndices = []
     setChannelInvocations = []
     waitForEventInvocations = []
     getMessageTimeouts = []
     startAutoMessageFetchingCallCount = 0
+    startAutoMessageFetchingDrainPendingArguments = []
     stopAutoMessageFetchingCallCount = 0
   }
 }
@@ -864,15 +1010,40 @@ public actor MockMeshCoreSession: MeshCoreSessionProtocol, AdvertisingSessionOps
 // MARK: - RemoteAccessSessionOps
 
 extension MockMeshCoreSession: RemoteAccessSessionOps {
-  public func sendLogin(to destination: Data, password: String) async throws -> MessageSentInfo {
+  public func login(
+    to destination: Data,
+    password: String,
+    priority: MeshRequestPriority,
+    budget: @escaping @Sendable (MessageSentInfo) -> TimeInterval,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?,
+    samePasswordExemption: Bool
+  ) async throws -> LoginExchangeResult {
     sendLoginInvocations.append(SendLoginInvocation(destination: destination, password: password))
+    loginInvocations.append(LoginInvocation(
+      destination: destination,
+      password: password,
+      priority: priority,
+      samePasswordExemption: samePasswordExemption
+    ))
     defer { completedSendLoginCount += 1 }
-    guard !stubbedSendLoginResults.isEmpty else { throw NotStubbed.method("sendLogin") }
-    let result = stubbedSendLoginResults.removeFirst()
     try await sendLoginHold?()
-    switch result {
-    case let .success(info): return info
-    case let .failure(error): throw error
+    if !stubbedLoginResults.isEmpty {
+      let result = stubbedLoginResults.removeFirst()
+      switch result {
+      case let .success(outcome):
+        return outcome
+      case let .failure(error):
+        throw error
+      }
+    }
+    guard !stubbedSendLoginResults.isEmpty else { throw NotStubbed.method("login") }
+    let sentResult = stubbedSendLoginResults.removeFirst()
+    switch sentResult {
+    case let .success(info):
+      await onTimeoutKnown?(budget(info))
+      throw MeshCoreError.timeout
+    case let .failure(error):
+      throw error
     }
   }
 
@@ -903,7 +1074,16 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     throw NotStubbed.method("sendKeepAlive")
   }
 
-  public func requestOwnerInfo(from publicKey: Data) async throws -> OwnerInfoResponse {
+  public func requestOwnerInfo(from publicKey: Data, priority: MeshRequestPriority) async throws -> OwnerInfoResponse {
+    try await requestOwnerInfo(from: publicKey, priority: priority, onTimeoutKnown: nil)
+  }
+
+  public func requestOwnerInfo(
+    from publicKey: Data,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> OwnerInfoResponse {
+    requestOwnerInfoPriorities.append(priority)
     if !stubbedRequestOwnerInfoResults.isEmpty {
       switch stubbedRequestOwnerInfoResults.removeFirst() {
       case let .success(response): return response
@@ -916,11 +1096,21 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     }
   }
 
-  public func requestStatus(from publicKey: Data) async throws -> StatusResponse {
-    try await requestStatus(from: publicKey, type: .repeater)
+  public func requestStatus(from publicKey: Data, priority: MeshRequestPriority) async throws -> StatusResponse {
+    try await requestStatus(from: publicKey, type: .repeater, priority: priority)
   }
 
-  public func requestStatus(from publicKey: Data, type: ContactType) async throws -> StatusResponse {
+  public func requestStatus(from publicKey: Data, type: ContactType, priority: MeshRequestPriority) async throws -> StatusResponse {
+    try await requestStatus(from: publicKey, type: type, priority: priority, onTimeoutKnown: nil)
+  }
+
+  public func requestStatus(
+    from publicKey: Data,
+    type: ContactType,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> StatusResponse {
+    requestStatusPriorities.append(priority)
     if !stubbedRequestStatusResults.isEmpty {
       switch stubbedRequestStatusResults.removeFirst() {
       case let .success(response): return response
@@ -933,7 +1123,16 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     }
   }
 
-  public func requestTelemetry(from publicKey: Data) async throws -> TelemetryResponse {
+  public func requestTelemetry(from publicKey: Data, priority: MeshRequestPriority) async throws -> TelemetryResponse {
+    try await requestTelemetry(from: publicKey, priority: priority, onTimeoutKnown: nil)
+  }
+
+  public func requestTelemetry(
+    from publicKey: Data,
+    priority: MeshRequestPriority,
+    onTimeoutKnown: (@Sendable (TimeInterval) async -> Void)?
+  ) async throws -> TelemetryResponse {
+    requestTelemetryPriorities.append(priority)
     if !stubbedRequestTelemetryResults.isEmpty {
       switch stubbedRequestTelemetryResults.removeFirst() {
       case let .success(response): return response
@@ -949,16 +1148,22 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
   public func fetchAllNeighbours(
     from publicKey: Data,
     orderBy: UInt8,
-    pubkeyPrefixLength: UInt8
+    pubkeyPrefixLength: UInt8,
+    priority: MeshRequestPriority
   ) async throws -> NeighboursResponse {
     throw NotStubbed.method("fetchAllNeighbours")
   }
 
-  public func requestMMA(from publicKey: Data, start: Date, end: Date) async throws -> MMAResponse {
+  public func requestMMA(
+    from publicKey: Data,
+    start: Date,
+    end: Date,
+    priority: MeshRequestPriority
+  ) async throws -> MMAResponse {
     throw NotStubbed.method("requestMMA")
   }
 
-  public func requestACL(from publicKey: Data) async throws -> ACLResponse {
+  public func requestACL(from publicKey: Data, priority: MeshRequestPriority) async throws -> ACLResponse {
     throw NotStubbed.method("requestACL")
   }
 
@@ -980,7 +1185,8 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     count: UInt8,
     offset: UInt16,
     orderBy: UInt8,
-    pubkeyPrefixLength: UInt8
+    pubkeyPrefixLength: UInt8,
+    priority: MeshRequestPriority
   ) async throws -> NeighboursResponse {
     throw NotStubbed.method("requestNeighbours")
   }
@@ -994,6 +1200,20 @@ extension MockMeshCoreSession: RemoteAccessSessionOps {
     maxFloodAttempts: Int,
     timeout: TimeInterval?
   ) async throws -> MessageSentInfo? {
-    throw NotStubbed.method("sendMessageWithRetry")
+    sendMessageWithRetryInvocations.append(SendMessageWithRetryInvocation(
+      destination: destination,
+      text: text,
+      timestamp: timestamp,
+      maxAttempts: maxAttempts,
+      floodAfter: floodAfter,
+      maxFloodAttempts: maxFloodAttempts,
+      timeout: timeout
+    ))
+    switch stubbedSendMessageWithRetryResult {
+    case let .success(info):
+      return info
+    case let .failure(error):
+      throw error
+    }
   }
 }

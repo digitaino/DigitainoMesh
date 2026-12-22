@@ -1,14 +1,27 @@
 import Foundation
 import MC1Services
 import MeshCore
+import os
 import OSLog
 
 /// Manages device battery polling, threshold checks, and low-battery notifications.
 @Observable
 @MainActor
 final class BatteryMonitor {
+  private struct BackgroundFetchGate: Sendable {
+    var nextAllowedDate: Date = .distantPast
+    var isFetching = false
+  }
+
   private let logger = Logger(subsystem: "com.mc1", category: "BatteryMonitor")
+  private let defaults: UserDefaults
   private weak var connectionManager: ConnectionManager?
+  private nonisolated let backgroundFetchGate = OSAllocatedUnfairLock(initialState: BackgroundFetchGate())
+  private var alertTracker = LowBatteryAlertTracker()
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
 
   func configure(connectionManager: ConnectionManager) {
     self.connectionManager = connectionManager
@@ -34,17 +47,31 @@ final class BatteryMonitor {
   /// Task for periodic battery refresh (cancelled on disconnect/background)
   private var batteryRefreshTask: Task<Void, Never>?
 
-  /// Thresholds that have already triggered a notification this session
-  private var notifiedBatteryThresholds: Set<Int> = []
+  /// Deduplicates overlapping battery fetches across foreground loop, RX wake, and BGTask.
+  private var inFlightFetchTask: Task<Void, Never>?
 
   /// Tracks last successful battery fetch for background piggybacking
   private var lastSuccessfulFetchDate: Date?
 
-  /// Battery warning threshold levels (percentage)
-  private let batteryWarningThresholds = [20, 10, 5]
-
   /// Called when battery info is updated, for Live Activity
   var onBatteryChanged: ((_ battery: BatteryInfo) -> Void)?
+
+  var shouldRunRefreshLoopProvider: (@MainActor () -> Bool)?
+
+  #if DEBUG
+    var isRefreshLoopActiveForTesting: Bool {
+      batteryRefreshTask != nil
+    }
+
+    func waitForBootstrapForTesting() async {
+      await bootstrapTask?.value
+    }
+  #endif
+
+  private static let refreshIntervalSeconds: TimeInterval = 120
+  private static let refreshToleranceSeconds: TimeInterval = 5
+  static let backgroundBatteryInterval: TimeInterval = 900
+  static let backgroundFailureBackoffSeconds: TimeInterval = 120
 
   /// The active OCV array for the connected device
   func activeBatteryOCVArray(for device: DeviceDTO?) -> [Int] {
@@ -55,32 +82,61 @@ final class BatteryMonitor {
 
   /// Fetch device battery level on demand
   func fetchDeviceBattery(services: ServiceContainer?, device: DeviceDTO?) async {
-    guard let services, let context = context(for: services) else { return }
-    let settingsService = services.settingsService
-
-    do {
-      let battery = try await settingsService.getBattery()
-      guard isCurrent(context) else { return }
-      deviceBattery = battery
-      lastSuccessfulFetchDate = .now
-      if let battery = deviceBattery {
-        onBatteryChanged?(battery)
+    guard let services else {
+      if let existingTask = inFlightFetchTask {
+        await existingTask.value
       }
-      await checkBatteryThresholds(device: device, services: services)
-    } catch {
-      guard isCurrent(context) else { return }
-      deviceBattery = nil
+      backgroundFetchGate.withLock { $0.isFetching = false }
+      return
+    }
+    await runBatteryFetch(services: services, device: device, clearBatteryOnFailure: true)
+  }
+
+  /// Fetches battery only when both the background interval and failure backoff have elapsed.
+  func fetchBatteryIfOverdue(services: ServiceContainer?, device: DeviceDTO?, now: Date = .now) async {
+    if let last = lastSuccessfulFetchDate,
+       now.timeIntervalSince(last) < Self.backgroundBatteryInterval { return }
+    let canProceed = backgroundFetchGate.withLock { state in
+      guard !state.isFetching, now >= state.nextAllowedDate else { return false }
+      state.isFetching = true
+      return true
+    }
+    guard canProceed else { return }
+    await fetchDeviceBattery(services: services, device: device)
+  }
+
+  /// Checks overdue and backoff state off the main actor so high-rate RX wakes
+  /// never hop to `@MainActor` or stall the RX stream.
+  nonisolated func requestOverdueBackgroundFetch(
+    now: Date = .now,
+    perform: @escaping @MainActor @Sendable () async -> Void
+  ) {
+    let shouldStart = backgroundFetchGate.withLock { state -> Bool in
+      guard !state.isFetching, now >= state.nextAllowedDate else { return false }
+      state.isFetching = true
+      return true
+    }
+    guard shouldStart else { return }
+    Task(priority: .utility) { @MainActor [weak self] in
+      await perform()
+      self?.backgroundFetchGate.withLock { $0.isFetching = false }
     }
   }
 
-  private static let backgroundBatteryInterval: TimeInterval = 900
-
-  /// Fetch battery only if enough time has passed since last successful fetch.
-  /// Called from packet reception handler to piggyback on active BLE wake-ups.
-  func fetchBatteryIfOverdue(services: ServiceContainer?, device: DeviceDTO?) async {
-    if let last = lastSuccessfulFetchDate,
-       Date.now.timeIntervalSince(last) < Self.backgroundBatteryInterval { return }
-    await fetchDeviceBattery(services: services, device: device)
+  private func applyFetchedBattery(_ battery: BatteryInfo, device: DeviceDTO?) {
+    let ocv = activeBatteryOCVArray(for: device)
+    let previousPercent = deviceBattery?.percentage(using: ocv)
+    let newPercent = battery.percentage(using: ocv)
+    if deviceBattery != battery {
+      deviceBattery = battery
+    }
+    let now = Date.now
+    lastSuccessfulFetchDate = now
+    let nextAllowed = now.addingTimeInterval(Self.backgroundBatteryInterval)
+    backgroundFetchGate.withLock { $0.nextAllowedDate = nextAllowed }
+    if previousPercent != newPercent {
+      onBatteryChanged?(battery)
+    }
   }
 
   /// Start battery monitoring for a newly connected device.
@@ -94,19 +150,19 @@ final class BatteryMonitor {
       do {
         let battery = try await services.settingsService.getBattery()
         guard isCurrent(context) else { return }
-        deviceBattery = battery
-        lastSuccessfulFetchDate = .now
-        if let battery = deviceBattery {
-          onBatteryChanged?(battery)
-        }
+        applyFetchedBattery(battery, device: device)
       } catch {
         guard isCurrent(context) else { return }
         logger.debug("Deferred battery bootstrap failed: \(error.localizedDescription, privacy: .public)")
-        deviceBattery = nil
+        let nextAllowed = Date.now.addingTimeInterval(Self.backgroundFailureBackoffSeconds)
+        backgroundFetchGate.withLock { $0.nextAllowedDate = nextAllowed }
+        if deviceBattery != nil {
+          deviceBattery = nil
+        }
       }
 
       guard isCurrent(context) else { return }
-      await initializeBatteryThresholds(device: device, services: services)
+      await evaluateBatteryThresholds(device: device, services: services)
       guard isCurrent(context) else { return }
       startRefreshLoop(services: services, device: device)
     }
@@ -118,58 +174,41 @@ final class BatteryMonitor {
     bootstrapTask = nil
     batteryRefreshTask?.cancel()
     batteryRefreshTask = nil
+    inFlightFetchTask?.cancel()
+    inFlightFetchTask = nil
+    backgroundFetchGate.withLock { $0.isFetching = false }
   }
 
-  /// Clear notification thresholds for a fresh connection
-  func clearThresholds() {
-    notifiedBatteryThresholds = []
+  /// Drops the fetched reading. Already-sent alerts stay recorded for this radio.
+  func clearFetchedBattery() {
+    deviceBattery = nil
+    lastSuccessfulFetchDate = nil
+    backgroundFetchGate.withLock {
+      $0.nextAllowedDate = .distantPast
+      $0.isFetching = false
+    }
   }
 
   /// Check for battery thresholds crossed while app was backgrounded.
   /// Posts a single notification if any thresholds were missed.
   func checkMissedBatteryThreshold(device: DeviceDTO?, services: ServiceContainer?) async {
-    guard let device, let services, let context = context(for: services) else { return }
-    let settingsService = services.settingsService
-    let notificationService = services.notificationService
-    do {
-      let battery = try await settingsService.getBattery()
-      guard isCurrent(context) else { return }
-      deviceBattery = battery
-      if let battery = deviceBattery {
-        onBatteryChanged?(battery)
-      }
-    } catch {
-      return
-    }
-
-    guard let battery = deviceBattery else { return }
-    guard battery.isBatteryPresent else { return }
-    let percentage = battery.percentage(using: device.activeOCVArray)
-
-    let missedThresholds = batteryWarningThresholds.filter { threshold in
-      percentage <= threshold && !notifiedBatteryThresholds.contains(threshold)
-    }
-
-    guard !missedThresholds.isEmpty else { return }
-
-    for threshold in missedThresholds {
-      notifiedBatteryThresholds.insert(threshold)
-    }
-
-    await notificationService.postLowBatteryNotification(
-      deviceName: device.nodeName,
-      batteryPercentage: percentage
-    )
+    guard let device, let services, context(for: services) != nil else { return }
+    await runBatteryFetch(services: services, device: device, clearBatteryOnFailure: false)
   }
 
   /// Restart the battery refresh loop (e.g., returning to foreground)
   func startRefreshLoop(services: ServiceContainer, device: DeviceDTO?) {
-    guard let context = context(for: services) else { return }
     batteryRefreshTask?.cancel()
+    batteryRefreshTask = nil
+    guard shouldRunRefreshLoopProvider?() ?? true else { return }
+    guard let context = context(for: services) else { return }
     batteryRefreshTask = Task { [weak self] in
       while true {
         do {
-          try await Task.sleep(for: .seconds(120))
+          try await Task.sleep(
+            for: .seconds(Self.refreshIntervalSeconds),
+            tolerance: .seconds(Self.refreshToleranceSeconds)
+          )
         } catch {
           break
         }
@@ -179,54 +218,83 @@ final class BatteryMonitor {
     }
   }
 
-  /// Initialize battery thresholds based on current level and notify if already below a threshold
-  private func initializeBatteryThresholds(device: DeviceDTO?, services: ServiceContainer) async {
-    guard let battery = deviceBattery,
-          let device else {
-      notifiedBatteryThresholds = []
+  private func runBatteryFetch(
+    services: ServiceContainer,
+    device: DeviceDTO?,
+    clearBatteryOnFailure: Bool
+  ) async {
+    if let existingTask = inFlightFetchTask {
+      await existingTask.value
+      backgroundFetchGate.withLock { $0.isFetching = false }
       return
     }
-
-    guard battery.isBatteryPresent else {
-      notifiedBatteryThresholds = []
+    guard let context = context(for: services) else {
+      backgroundFetchGate.withLock { $0.isFetching = false }
       return
     }
-
-    let percentage = battery.percentage(using: device.activeOCVArray)
-
-    let crossedThresholds = batteryWarningThresholds.filter { percentage <= $0 }
-
-    notifiedBatteryThresholds = Set(crossedThresholds)
-
-    if !crossedThresholds.isEmpty {
-      await services.notificationService.postLowBatteryNotification(
-        deviceName: device.nodeName,
-        batteryPercentage: percentage
+    let task = Task { @MainActor [weak self] in
+      guard let self else { return }
+      defer {
+        self.inFlightFetchTask = nil
+        self.backgroundFetchGate.withLock { $0.isFetching = false }
+      }
+      let fetched = await self.fetchAndApply(
+        services: services,
+        device: device,
+        context: context,
+        clearBatteryOnFailure: clearBatteryOnFailure
       )
+      guard fetched, self.isCurrent(context) else { return }
+      await self.evaluateBatteryThresholds(device: device, services: services)
+    }
+    inFlightFetchTask = task
+    await task.value
+  }
+
+  private func fetchAndApply(
+    services: ServiceContainer,
+    device: DeviceDTO?,
+    context: ConnectionCallbackContext,
+    clearBatteryOnFailure: Bool
+  ) async -> Bool {
+    do {
+      let battery = try await services.settingsService.getBattery()
+      guard isCurrent(context) else { return false }
+      applyFetchedBattery(battery, device: device)
+      return true
+    } catch {
+      guard isCurrent(context) else { return false }
+      let nextAllowed = Date.now.addingTimeInterval(Self.backgroundFailureBackoffSeconds)
+      backgroundFetchGate.withLock { $0.nextAllowedDate = nextAllowed }
+      if clearBatteryOnFailure, deviceBattery != nil {
+        deviceBattery = nil
+      }
+      return false
     }
   }
 
-  /// Check battery level against thresholds and send notifications
-  private func checkBatteryThresholds(device: DeviceDTO?, services: ServiceContainer?) async {
-    guard let battery = deviceBattery,
-          let device,
-          let notificationService = services?.notificationService else { return }
-
-    guard battery.isBatteryPresent else { return }
-
+  private func evaluateBatteryThresholds(device: DeviceDTO?, services: ServiceContainer) async {
+    guard let device, let battery = deviceBattery, battery.isBatteryPresent else { return }
     let percentage = battery.percentage(using: device.activeOCVArray)
-
-    for threshold in batteryWarningThresholds {
-      if percentage <= threshold, !notifiedBatteryThresholds.contains(threshold) {
-        notifiedBatteryThresholds.insert(threshold)
-        await notificationService.postLowBatteryNotification(
-          deviceName: device.nodeName,
-          batteryPercentage: percentage
-        )
-        break
-      } else if percentage > threshold, notifiedBatteryThresholds.contains(threshold) {
-        notifiedBatteryThresholds.remove(threshold)
-      }
+    let radioID = device.radioID
+    alertTracker.rearmRecovered(percentage: percentage, for: radioID)
+    let policy = LowBatteryAlertPolicy.current(defaults: defaults)
+    let newlyCrossed = alertTracker.unnotifiedCrossedThresholds(
+      percentage: percentage,
+      for: radioID,
+      policy: policy
+    )
+    guard !newlyCrossed.isEmpty else { return }
+    let notificationService = services.notificationService
+    guard notificationService.canPostLowBatteryNotification else { return }
+    alertTracker.markNotified(newlyCrossed, for: radioID)
+    let posted = await notificationService.postLowBatteryNotification(
+      radioID: radioID,
+      deviceName: device.nodeName,
+      batteryPercentage: percentage
+    )
+    if !posted {
+      alertTracker.unmarkNotified(newlyCrossed, for: radioID)
     }
   }
 }

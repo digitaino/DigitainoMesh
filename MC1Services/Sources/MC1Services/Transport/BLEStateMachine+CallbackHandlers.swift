@@ -40,8 +40,7 @@ extension BLEStateMachine {
         handleRestoredPeripheral(peripheral)
       }
 
-      // Fulfill pending scan request
-      if pendingScanRequest {
+      if scanState == .waitingForPower {
         startScanning()
       }
 
@@ -49,10 +48,8 @@ extension BLEStateMachine {
       onBluetoothPoweredOn?()
 
     case .poweredOff:
-      let wasScanning = isCurrentlyScanning
-      isCurrentlyScanning = false
-      if wasScanning {
-        pendingScanRequest = true
+      if scanState == .scanning {
+        scanState = .waitingForPower
       }
 
       if case .waitingForBluetooth = phase {
@@ -108,8 +105,7 @@ extension BLEStateMachine {
 
   /// Handles Bluetooth becoming permanently unavailable (unauthorized or unsupported).
   private func handleBluetoothBecomingUnavailable(error: BLEError) {
-    isCurrentlyScanning = false
-    pendingScanRequest = false
+    scanState = .idle
     if case let .waitingForBluetooth(continuation) = phase {
       transition(to: .idle)
       continuation.resume(throwing: error)
@@ -482,6 +478,7 @@ extension BLEStateMachine {
        peripheral.identifier == expected.identifier {
       if let error {
         logger.warning("Auto-reconnect service discovery failed: \(error.localizedDescription)")
+        centralManager?.cancelPeripheralConnection(expected)
         transition(to: .idle)
         notifyDisconnection(expected.identifier, ReconnectPolicy.makeConnectionError(error))
         return
@@ -508,12 +505,14 @@ extension BLEStateMachine {
     }
 
     if let error {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
     }
 
     guard let service = peripheral.services?.first(where: { $0.uuid == nordicUARTServiceUUID }) else {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.characteristicNotFound)
       return
@@ -539,6 +538,7 @@ extension BLEStateMachine {
        peripheral.identifier == expected.identifier {
       if let error {
         logger.warning("Auto-reconnect characteristic discovery failed: \(error.localizedDescription)")
+        centralManager?.cancelPeripheralConnection(expected)
         transition(to: .idle)
         notifyDisconnection(expected.identifier, ReconnectPolicy.makeConnectionError(error))
         return
@@ -572,6 +572,7 @@ extension BLEStateMachine {
     }
 
     if let error {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
@@ -580,6 +581,7 @@ extension BLEStateMachine {
     guard let characteristics = service.characteristics,
           let tx = characteristics.first(where: { $0.uuid == txCharacteristicUUID }),
           let rx = characteristics.first(where: { $0.uuid == rxCharacteristicUUID }) else {
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.characteristicNotFound)
       return
@@ -609,7 +611,7 @@ extension BLEStateMachine {
     }
 
     if let error {
-      centralManager.cancelPeripheralConnection(expected)
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: ReconnectPolicy.makeConnectionError(error))
       return
@@ -618,6 +620,7 @@ extension BLEStateMachine {
     // C9: Verify notification subscription actually succeeded
     guard characteristic.isNotifying else {
       logger.warning("[BLE] Notification subscription completed without isNotifying=true")
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       continuation.resume(throwing: BLEError.connectionFailed("Notification subscription failed"))
       return
@@ -649,6 +652,7 @@ extension BLEStateMachine {
 
     if let error {
       logger.warning("Auto-reconnect notification subscription failed: \(error.localizedDescription)")
+      centralManager?.cancelPeripheralConnection(expected)
       transition(to: .idle)
       notifyDisconnection(peripheral.identifier, ReconnectPolicy.makeConnectionError(error))
       return
@@ -689,7 +693,6 @@ extension BLEStateMachine {
       rx: rx,
       dataContinuation: continuation
     ))
-    startRSSIKeepalive(for: peripheral)
 
     logger.info("[BLE] iOS auto-reconnect complete: \(peripheral.identifier.uuidString.prefix(8))")
     notifyReconnection(peripheral.identifier, stream)
@@ -730,45 +733,31 @@ extension BLEStateMachine {
     } else {
       logger.debug("[BLE] Write complete: seq=\(writeSequence)")
       continuation.resume()
+      refreshBondVerificationIfLive()
     }
 
     earliestNextWrite = operationClock.now().advanced(by: .seconds(writePacingDelay))
     resumeNextWriteWaiter()
   }
 
-  func handleDidReadRSSI(_ peripheral: CBPeripheral, RSSI: NSNumber, error: Error?, generation: UInt64) {
+  func handleLiveTrafficBondRefresh(_ peripheral: CBPeripheral, generation: UInt64) {
     guard case let .connected(expected, _, _, _) = phase,
           expected === peripheral, connectionGeneration == generation else { return }
-    handleDidReadRSSI(RSSI: RSSI, error: error)
+    refreshBondVerificationIfLive()
   }
 
-  func handleDidReadRSSI(RSSI: NSNumber, error: Error?) {
-    if let error {
-      consecutiveRSSIFailures += 1
-      if consecutiveRSSIFailures == 3 || consecutiveRSSIFailures % 10 == 0 {
-        logger.warning(
-          "[BLE] RSSI read failed (\(consecutiveRSSIFailures) consecutive): \(error.localizedDescription)"
-        )
-      }
-      return
-    }
-
-    if consecutiveRSSIFailures > 0 {
-      logger.info("[BLE] RSSI read recovered after \(consecutiveRSSIFailures) failures, RSSI: \(RSSI)")
-    }
-    consecutiveRSSIFailures = 0
-
-    // Refresh an existing bond stamp only while `.connected` with a live
-    // app-layer session. GATT liveness alone is not bond proof — combined with
-    // a preserved dead stack, ticks would otherwise suppress `.bondSuspect`.
+  /// Refreshes an existing bond stamp only while `.connected` with a live app session so a preserved dead stack cannot extend `.bondSuspect` grace.
+  func refreshBondVerificationIfLive(now: Date = Date()) {
     guard case .connected = phase,
           let deviceID = connectedDeviceID,
-          deviceID == appSessionLiveDeviceID,
-          reconnectPolicy.bondVerificationDates[deviceID] != nil
+          deviceID == appSessionLiveDeviceID
     else { return }
 
-    let now = Date()
-    if reconnectPolicy.refreshBondVerification(deviceID: deviceID, at: now) {
+    if reconnectPolicy.refreshBondVerification(
+      deviceID: deviceID,
+      at: now,
+      persistInterval: bondRefreshPersistInterval
+    ) == .refreshedAndPersistDue {
       onBondRefreshed?(deviceID)
     }
   }

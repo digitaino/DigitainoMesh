@@ -98,15 +98,62 @@ extension PersistenceStore {
     radioIDs: Set<UUID>
   ) throws -> (inserted: Int, skipped: Int, merged: Int, contactIDsByKey: [String: UUID]) {
     var existingContactsByKey = try fetchExistingContactsByKey(radioIDs: radioIDs)
+    let devices = try modelContext.fetch(FetchDescriptor<Device>())
+    let vContactKeysByRadioID: [UUID: Data] = devices.reduce(into: [:]) { map, device in
+      if let vKey = VContactIdentity.publicKey(forSelfPublicKey: device.publicKey) {
+        map[device.radioID] = vKey
+      }
+    }
+    let avatarKeys = Array(Set(dtos.compactMap { Self.avatarKey(for: $0.publicKey) }))
+    var existingAvatarHexes: Set<String>
+    if avatarKeys.isEmpty {
+      existingAvatarHexes = []
+    } else {
+      let existingAvatars = try fetchInChunks(keys: avatarKeys) { chunk in
+        let predicate = #Predicate<ContactAvatarRecord> { chunk.contains($0.publicKeyHex) }
+        return try modelContext.fetch(FetchDescriptor(predicate: predicate))
+      }
+      existingAvatarHexes = Set(existingAvatars.map(\.publicKeyHex))
+    }
+
+    var preferredBackupCandidatesByHex: [String: ContactDTO] = [:]
+    for dto in dtos {
+      guard let hex = Self.avatarKey(for: dto.publicKey),
+            Self.normalizedAvatarData(dto.avatarImageData) != nil else {
+        continue
+      }
+      if let current = preferredBackupCandidatesByHex[hex] {
+        if Self.avatarCandidateOutranks(
+          (dto.lastMessageDate, dto.lastHeardTimestamp ?? 0, dto.lastModified, dto.id),
+          (current.lastMessageDate, current.lastHeardTimestamp ?? 0, current.lastModified, current.id)
+        ) {
+          preferredBackupCandidatesByHex[hex] = dto
+        }
+      } else {
+        preferredBackupCandidatesByHex[hex] = dto
+      }
+    }
+    let preferredBackupAvatarsByHex = preferredBackupCandidatesByHex.compactMapValues {
+      Self.normalizedAvatarData($0.avatarImageData)
+    }
     var contactIDsByKey: [String: UUID] = [:]
     contactIDsByKey.reserveCapacity(dtos.count)
     var inserted = 0
     var skipped = 0
     var merged = 0
     for dto in dtos {
+      let isVContact = vContactKeysByRadioID[dto.radioID] == dto.publicKey
       let key = contactKey(radioID: dto.radioID, publicKey: dto.publicKey)
       if let existing = existingContactsByKey[key] {
-        if mergeBackupMetadata(into: existing, from: dto) {
+        var didMerge = mergeBackupMetadata(into: existing, from: dto, allowWatchlistMembership: !isVContact)
+        if let hex = Self.avatarKey(for: dto.publicKey),
+           !existingAvatarHexes.contains(hex),
+           let backupAvatar = preferredBackupAvatarsByHex[hex] {
+          modelContext.insert(ContactAvatarRecord(publicKeyHex: hex, imageData: backupAvatar))
+          existingAvatarHexes.insert(hex)
+          didMerge = true
+        }
+        if didMerge {
           merged += 1
         }
         skipped += 1
@@ -114,12 +161,21 @@ extension PersistenceStore {
         continue
       }
       let contact = Contact(dto: dto)
+      if isVContact {
+        contact.isMyNode = false
+      }
       // A shareable backup must not grant remote CLI on a newly inserted contact.
       contact.flags = contact.flags & ~ContactFlags.remoteCLIAllowed.rawValue
       // Same future-clock clamp as mergeBackupMetadata so an insert-only
       // future stamp cannot pin sort/prune under max-wins.
       contact.lastHeardTimestamp = clampedBackupLastHeardTimestamp(dto.lastHeardTimestamp)
       modelContext.insert(contact)
+      if let hex = Self.avatarKey(for: dto.publicKey),
+         !existingAvatarHexes.contains(hex),
+         let backupAvatar = preferredBackupAvatarsByHex[hex] {
+        modelContext.insert(ContactAvatarRecord(publicKeyHex: hex, imageData: backupAvatar))
+        existingAvatarHexes.insert(hex)
+      }
       existingContactsByKey[key] = contact
       contactIDsByKey[key] = contact.id
       inserted += 1
@@ -301,6 +357,60 @@ extension PersistenceStore {
     !secret.isEmpty && !secret.allSatisfy { $0 == 0 }
   }
 
+  private struct CachedIncomingDatagram {
+    let id: UUID
+    let radioID: UUID
+    let channelIndex: UInt8
+    let timestamp: UInt32
+    let dataType: UInt16
+    let dataField: Data
+  }
+
+  /// Incoming `ChannelAppDataEnvelope` datagram on this radio and local slot with matching data
+  /// type and payload within `ChannelAppDataEnvelope.datagramMatchWindowSeconds`, including earlier imports.
+  private func matchingImportedIncomingDatagram(
+    dataType: UInt16?,
+    blob: Data?,
+    dto: MessageDTO,
+    accepted: [CachedIncomingDatagram],
+    storedCache: inout [String: [CachedIncomingDatagram]]
+  ) throws -> UUID? {
+    guard dto.direction == .incoming,
+          let channelIndex = dto.channelIndex,
+          let dataType,
+          let blob else { return nil }
+    let cacheKey = "\(dto.radioID.uuidString)-\(channelIndex)"
+    if storedCache[cacheKey] == nil {
+      storedCache[cacheKey] = try fetchIncomingDatagramMessages(
+        radioID: dto.radioID,
+        channelIndex: channelIndex
+      ).compactMap { row in
+        guard let rowType = row.channelDatagramDataType,
+              let rowField = row.channelDatagramDataField else { return nil }
+        return CachedIncomingDatagram(
+          id: row.id,
+          radioID: row.radioID,
+          channelIndex: channelIndex,
+          timestamp: row.timestamp,
+          dataType: rowType,
+          dataField: rowField
+        )
+      }
+    }
+    let stored = storedCache[cacheKey] ?? []
+    let window = ChannelAppDataEnvelope.datagramMatchWindow(around: dto.timestamp)
+    if let match = stored.first(where: { window.contains($0.timestamp) && $0.dataType == dataType && $0.dataField == blob }) {
+      return match.id
+    }
+    return accepted.first(where: {
+      $0.radioID == dto.radioID &&
+        $0.channelIndex == channelIndex &&
+        window.contains($0.timestamp) &&
+        $0.dataType == dataType &&
+        $0.dataField == blob
+    })?.id
+  }
+
   @discardableResult
   func batchInsertMessages(
     _ dtos: [MessageDTO],
@@ -321,13 +431,18 @@ extension PersistenceStore {
     toInsert.reserveCapacity(dtos.count)
     var skipped = 0
     var merged = 0
+    var acceptedIncomingDatagrams: [CachedIncomingDatagram] = []
+    var storedIncomingDatagrams: [String: [CachedIncomingDatagram]] = [:]
 
     // Pass 1: resolve duplicates and build the backup→local ID remap. Doing this
     // before any insert lets pass 2 rewrite replyToID onto winning local UUIDs,
     // so reply chains survive imports where the parent already exists locally.
     for dto in dtos {
       let key = messageBackupKey(for: dto)
-      if knownKeys.contains(key) {
+      let incomingDatagramType = dto.direction == .incoming ? dto.channelDatagramDataType : nil
+      let incomingDatagramBlob = dto.direction == .incoming ? dto.channelDatagramDataField : nil
+      let isIncomingClocklessDatagram = incomingDatagramBlob != nil && !dto.hasWireSendTime
+      if !isIncomingClocklessDatagram, knownKeys.contains(key) {
         // Deterministic tiebreak when multiple locals share a key.
         let winning = idsByKey[key]?.min(by: { $0.uuidString < $1.uuidString })
         if let winning, winning != dto.id {
@@ -341,6 +456,22 @@ extension PersistenceStore {
         skipped += 1
         continue
       }
+      if let matchID = try matchingImportedIncomingDatagram(
+        dataType: incomingDatagramType,
+        blob: incomingDatagramBlob,
+        dto: dto,
+        accepted: acceptedIncomingDatagrams,
+        storedCache: &storedIncomingDatagrams
+      ) {
+        if matchID != dto.id {
+          messageIDByBackupID[dto.id] = matchID
+        }
+        skippedIncomingParents.append((localMessageID: matchID, dto: dto))
+        knownKeys.insert(key)
+        idsByKey[key, default: []].append(matchID)
+        skipped += 1
+        continue
+      }
       // Message.id is unique; skip so this unsaved context does not hold two
       // objects for one identity.
       if !knownIDs.insert(dto.id).inserted {
@@ -350,6 +481,18 @@ extension PersistenceStore {
       knownKeys.insert(key)
       idsByKey[key, default: []].append(dto.id)
       toInsert.append(dto)
+      if let channelIndex = dto.channelIndex,
+         let incomingDatagramType,
+         let incomingDatagramBlob {
+        acceptedIncomingDatagrams.append(CachedIncomingDatagram(
+          id: dto.id,
+          radioID: dto.radioID,
+          channelIndex: channelIndex,
+          timestamp: dto.timestamp,
+          dataType: incomingDatagramType,
+          dataField: incomingDatagramBlob
+        ))
+      }
     }
 
     // Pass 2: insert, rewriting replyToID through the remap so retained messages
@@ -461,6 +604,9 @@ extension PersistenceStore {
       let foreignPath = skippedParent.dto.pathNodes
 
       if parent.pathNodes == nil {
+        if let foreignRSSI = skippedParent.dto.rssi, parent.rssi == nil {
+          parent.rssi = foreignRSSI
+        }
         if let foreignPath {
           parent.pathNodes = foreignPath
           parent.pathLength = skippedParent.dto.pathLength
@@ -470,7 +616,14 @@ extension PersistenceStore {
         continue
       }
 
-      guard let foreignPath, foreignPath != parent.pathNodes, extrasByMessage[localID, default: []].insert(foreignPath).inserted else { continue }
+      if foreignPath == parent.pathNodes {
+        if let foreignRSSI = skippedParent.dto.rssi, parent.rssi == nil {
+          parent.rssi = foreignRSSI
+        }
+        continue
+      }
+
+      guard let foreignPath, extrasByMessage[localID, default: []].insert(foreignPath).inserted else { continue }
       modelContext.insert(MessageRepeat(
         dto: MessageRepeatDTO(
           messageID: localID,
@@ -478,7 +631,7 @@ extension PersistenceStore {
           pathNodes: foreignPath,
           pathLength: skippedParent.dto.pathLength,
           snr: skippedParent.dto.snr,
-          rssi: nil,
+          rssi: skippedParent.dto.rssi,
           rxLogEntryID: nil
         ),
         message: parent
@@ -491,6 +644,11 @@ extension PersistenceStore {
       guard incomingIDs.contains(repeatDTO.messageID) else { return false }
       if let canonical = canonicalByMessage[repeatDTO.messageID],
          repeatDTO.pathNodes == canonical {
+        if let parent = parentsByID[repeatDTO.messageID],
+           parent.rssi == nil,
+           let repeatRSSI = repeatDTO.rssi {
+          parent.rssi = repeatRSSI
+        }
         skipped += 1
         return true
       }
@@ -669,11 +827,11 @@ extension PersistenceStore {
     var inserted = 0
 
     for incoming in dtos {
+      guard !knownIDs.contains(incoming.id) else { continue }
       let owner: UUID?
       if let incomingOwner = incoming.selfRadioID {
         // A backup made before ghost reconciliation must not overwrite the adopted owner.
-        guard !knownIDs.contains(incoming.id),
-              let remapped = radioIDMapping[incomingOwner],
+        guard let remapped = radioIDMapping[incomingOwner],
               validRadioIDs.contains(remapped) else { continue }
         owner = remapped
       } else {

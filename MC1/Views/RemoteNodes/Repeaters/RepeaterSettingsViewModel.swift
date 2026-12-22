@@ -186,7 +186,7 @@ final class RepeaterSettingsViewModel {
     isLoadingNodeInfo = true
     defer { isLoadingNodeInfo = false }
     do {
-      let response = try await repeaterAdminService.requestOwnerInfo(sessionID: session.id)
+      let response = try await repeaterAdminService.requestOwnerInfo(sessionID: session.id, priority: .interactive)
       helper.setNodeInfo(
         firmwareVersion: response.firmwareVersion,
         name: response.nodeName,
@@ -250,6 +250,11 @@ final class RepeaterSettingsViewModel {
     behaviorTicket = ticket
     isLoadingBehavior = true
     behaviorError = false
+    defer {
+      if ticket.isCurrent(in: behaviorEpoch) {
+        isLoadingBehavior = false
+      }
+    }
     var hadTimeout = false
 
     do {
@@ -322,8 +327,6 @@ final class RepeaterSettingsViewModel {
     if hadTimeout {
       behaviorError = true
     }
-
-    isLoadingBehavior = false
   }
 
   func applyBehaviorSettings() async {

@@ -293,7 +293,8 @@ public extension PersistenceStore {
   /// Does NOT delete the Device record itself.
   func deleteDeviceData(id: UUID) throws {
     guard let radioID = try fetchDevice(id: id)?.radioID else { return }
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       try stageDeleteAllDeviceData(radioID: radioID)
       try modelContext.save()
@@ -463,7 +464,8 @@ public extension PersistenceStore {
   /// Use for factory reset and explicit "delete all data" user action.
   func deleteDeviceAndData(id: UUID) throws {
     guard let radioID = try fetchDevice(id: id)?.radioID else { return }
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
+    try ensureLegacyContactAvatarsMigrated()
     do {
       try stageDeleteAllDeviceData(radioID: radioID)
       let predicate = #Predicate<Device> { $0.id == id }
@@ -508,7 +510,7 @@ public extension PersistenceStore {
   func reconcileGhostIdentity(currentDeviceID: UUID, newPublicKey: Data) throws -> UUID? {
     guard let current = try identityDevice(id: currentDeviceID),
           try !isRadioErasePending(current.radioID, deviceID: current.id) else { return nil }
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     do {
       guard let adoption = try stageGhostIdentity(current: current, newPublicKey: newPublicKey) else { return nil }
       try saveIdentityChanges(retiring: adoption.abandonedRadioID)
@@ -528,14 +530,22 @@ public extension PersistenceStore {
           !current.connectionMethods.isEmpty,
           try !isRadioErasePending(current.radioID, deviceID: current.id) else { return nil }
     guard let selfInfo else { return DeviceDTO(from: current) }
-    try commitPendingRxLogEntries()
+    try commitDeferredWrites()
     do {
+      let changedKey = current.publicKey != selfInfo.publicKey
       current.apply(DeviceDTO(from: current).updating(from: selfInfo))
       // A ghost holds the key's history first; failing that, another saved radio may carry it,
       // and this radio joins that radio's history with its deletions held (docs/RADIO_SWAP.md).
       let adoption = try stageGhostIdentity(current: current, newPublicKey: selfInfo.publicKey)
       if adoption == nil, let joined = try stageSiblingIdentity(current: current, newPublicKey: selfInfo.publicKey) {
         guard try !isRadioErasePending(joined) else { throw PersistenceStoreError.deviceNotFound }
+      } else if adoption == nil, changedKey {
+        // A key no saved radio carries (Regenerate). This path rebuilds the connection without
+        // `prepareConnection`, and the row already holds the new key, so no later connect can
+        // notice the change: hold this radio's own deletions here.
+        current.swapProfile = try swapProfileData(inheritingFrom: current)
+        current.swapGuard = SwapGuard.all.rawValue
+        current.lastContactSync = 0
       }
       try saveIdentityChanges(retiring: adoption?.abandonedRadioID)
       return DeviceDTO(from: current)
@@ -643,13 +653,29 @@ public extension PersistenceStore {
       modelContext.delete(session)
     }
 
-    // Delete remote history only when no other session references the public key.
-    for pubKey in sessionPublicKeys {
-      let remainingPredicate = #Predicate<RemoteNodeSession> { session in
-        session.publicKey == pubKey
+    // Delete contacts before snapshot cleanup so unreferenced remote snapshots are removed too.
+    let contactPredicate = #Predicate<Contact> { contact in
+      contact.radioID == targetRadioID
+    }
+    let contacts = try modelContext.fetch(FetchDescriptor(predicate: contactPredicate))
+    let contactPublicKeys = contacts.map(\.publicKey)
+    for contact in contacts {
+      modelContext.delete(contact)
+    }
+    try stageDeleteOrphanContactAvatars(publicKeys: Set(contactPublicKeys), excludingRadioID: targetRadioID)
+
+    // Delete remote history only when no other radio's session or contact references the public key.
+    let snapshotPublicKeys = Set(sessionPublicKeys).union(contactPublicKeys)
+    for pubKey in snapshotPublicKeys {
+      let remainingSessions = #Predicate<RemoteNodeSession> { session in
+        session.publicKey == pubKey && session.radioID != targetRadioID
       }
-      let remainingCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingPredicate))
-      guard remainingCount == 0 else { continue }
+      let remainingContacts = #Predicate<Contact> { contact in
+        contact.publicKey == pubKey && contact.radioID != targetRadioID
+      }
+      let remainingSessionCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingSessions))
+      let remainingContactCount = try modelContext.fetchCount(FetchDescriptor(predicate: remainingContacts))
+      guard remainingSessionCount == 0, remainingContactCount == 0 else { continue }
 
       let key = pubKey
       let snapshots = try modelContext.fetch(
@@ -687,15 +713,6 @@ public extension PersistenceStore {
     let discoveredNodes = try modelContext.fetch(FetchDescriptor(predicate: discoveredPredicate))
     for node in discoveredNodes {
       modelContext.delete(node)
-    }
-
-    // Delete contacts
-    let contactPredicate = #Predicate<Contact> { contact in
-      contact.radioID == targetRadioID
-    }
-    let contacts = try modelContext.fetch(FetchDescriptor(predicate: contactPredicate))
-    for contact in contacts {
-      modelContext.delete(contact)
     }
 
     // Delete messages — cascade PendingSend and MessageRepeat first.
