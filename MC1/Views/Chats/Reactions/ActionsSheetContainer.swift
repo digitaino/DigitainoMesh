@@ -11,6 +11,8 @@ struct ActionsSheetContainer<RootContent: View, DetailContent: View>: View {
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   @State private var preferredDetent: PresentationDetent = .medium
+  /// The height the actions had before the details opened, put back on the way out.
+  @State private var rootDetent: PresentationDetent = .medium
 
   private var forcesLargeDetent: Bool {
     horizontalSizeClass == .regular || dynamicTypeSize.isAccessibilitySize
@@ -57,6 +59,15 @@ struct ActionsSheetContainer<RootContent: View, DetailContent: View>: View {
         }
     }
     .presentationDetents(availableDetents, selection: detentSelection)
+    // Fork: the details are a map, a hop list and a table, too much for half a screen.
+    .onChange(of: isShowingDetails) { _, isShowing in
+      if isShowing {
+        rootDetent = preferredDetent
+        preferredDetent = .large
+      } else {
+        preferredDetent = rootDetent
+      }
+    }
     .presentationDragIndicator(.visible)
     .actionsSheetGroupedFallbackBackground()
   }
