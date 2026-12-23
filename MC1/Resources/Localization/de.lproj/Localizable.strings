@@ -846,10 +846,10 @@
 "packetScope.refresh" = "Aktualisieren";
 "packetScope.loading" = "Beobachter werden geprüft …";
 "packetScope.notObserved" = "Kein Beobachter hat dieses Paket empfangen";
-"packetScope.notObservedFooter" = "Das Paket hat das Beobachternetz nicht erreicht – es kann dennoch im Mesh zugestellt worden sein. Beobachter decken nur ihre eigene Region ab.";
-"packetScope.coverageFooter" = "Die Abdeckung zeigt nur das konfigurierte Beobachternetz. Eine Nachricht kann zugestellt werden, ohne beobachtet zu werden.";
+"packetScope.notObservedFooter" = "Kein Beobachter, der an %@ meldet, hat diese Nachricht gehört. Sie kann trotzdem angekommen sein: Beobachter decken nur ihre eigene Gegend ab.";
+"packetScope.coverageFooter" = "Diese Angaben kommen über das Internet von Beobachtern, die an %@ melden, nicht von deinem Funkgerät oder aus dem Mesh. Die Nachricht kann auch Orte ohne Beobachter erreicht haben.";
 "packetScope.error.disabled" = "Packet Scope ist in den Einstellungen deaktiviert.";
-"packetScope.error.invalidBaseUrl" = "Die Packet-Scope-Serveradresse ist keine gültige HTTPS-URL.";
+"packetScope.error.invalidBaseUrl" = "Die Serveradresse ist keine gültige HTTPS-URL. Ändere sie unter Einstellungen > Chats.";
 "packetScope.error.invalidResponse" = "Der Beobachter-Server hat eine Antwort gesendet, die die App nicht lesen konnte.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -904,3 +904,17 @@
 "packetScope.heardAt" = "Gehört von";
 "packetScope.relayedBy" = "Weitergeleitet von";
 "packetScope.allAreas" = "Alle Gebiete";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "Aus dem Internet, nicht aus dem Mesh: Beobachter, die an %@ melden";
+"packetScope.defaultServerArea" = "Das ist der eigene Server der App. Er deckt die Gegend um Austin, Texas ab. Bist du woanders, trage unter Einstellungen > Chats einen CoreScope-Server für deine Gegend ein.";
+"packetScope.intro.headline" = "Sieh, wie weit deine Nachricht kam";
+"packetScope.intro.internetTitle" = "Aus dem Internet, nicht aus dem Mesh";
+"packetScope.intro.internetBody" = "Dein Funkgerät weiß nicht, wohin eine Nachricht nach dem Senden gelangt ist. Die Netzwerkansicht fragt das über die Internetverbindung deines Telefons ab.";
+"packetScope.intro.observersTitle" = "Von Beobachtern gemeldet";
+"packetScope.intro.observersBody" = "Beobachter sind Funkgeräte mit Internetanschluss, die gehörte Nachrichten an einen CoreScope-Server melden. Gibt es in einer Gegend keine Beobachter, kann die Netzwerkansicht nicht sagen, ob eine Nachricht dort ankam.";
+"packetScope.intro.customServer" = "Du hast diesen Server unter Einstellungen > Chats gewählt.";
+"packetScope.intro.privacyTitle" = "Was dein Telefon sendet";
+"packetScope.intro.privacyBody" = "Die Paketkennung der Nachricht, nie ihr Text, geht an diesen Server. Apple erhält für die Ortsnamen die veröffentlichten Standorte von Repeatern und Beobachtern, nie deinen.";
+"packetScope.intro.turnOn" = "Einschalten";
+"packetScope.intro.turnOffNote" = "Du kannst sie unter Einstellungen > Chats ausschalten.";

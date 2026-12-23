@@ -856,10 +856,10 @@
 "packetScope.refresh" = "Actualiser";
 "packetScope.loading" = "Vérification des observateurs…";
 "packetScope.notObserved" = "Aucun observateur n'a entendu ce paquet";
-"packetScope.notObservedFooter" = "Le paquet n'a pas atteint le réseau d'observateurs — il peut néanmoins avoir été livré sur le maillage. Les observateurs ne couvrent que leur propre région.";
-"packetScope.coverageFooter" = "La couverture ne reflète que le réseau d'observateurs configuré. Un message peut être livré sans être observé.";
+"packetScope.notObservedFooter" = "Aucun observateur qui rapporte à %@ n’a entendu ce message. Il a quand même pu arriver : les observateurs ne couvrent que leur propre zone.";
+"packetScope.coverageFooter" = "Ces informations viennent par internet des observateurs qui rapportent à %@, pas de votre radio ni du maillage. Le message a aussi pu atteindre des endroits sans observateur.";
 "packetScope.error.disabled" = "Packet Scope est désactivé dans les Réglages.";
-"packetScope.error.invalidBaseUrl" = "L'adresse du serveur Packet Scope n'est pas une URL HTTPS valide.";
+"packetScope.error.invalidBaseUrl" = "L’adresse du serveur n’est pas une URL HTTPS valide. Modifiez-la dans Réglages > Discussions.";
 "packetScope.error.invalidResponse" = "Le serveur d’observateurs a envoyé une réponse que l’app n’a pas pu lire.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -914,3 +914,17 @@
 "packetScope.heardAt" = "Entendu par";
 "packetScope.relayedBy" = "Relayé par";
 "packetScope.allAreas" = "Toutes les zones";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "D’internet, pas du maillage : observateurs qui rapportent à %@";
+"packetScope.defaultServerArea" = "C’est le serveur de l’app, et il couvre la région d’Austin, au Texas. Si vous êtes ailleurs, saisissez un serveur CoreScope de votre région dans Réglages > Discussions.";
+"packetScope.intro.headline" = "Voyez jusqu’où votre message est allé";
+"packetScope.intro.internetTitle" = "D’internet, pas du maillage";
+"packetScope.intro.internetBody" = "Votre radio ne peut pas savoir où un message est allé après son envoi. La Vue réseau le demande via la connexion internet de votre téléphone.";
+"packetScope.intro.observersTitle" = "Signalé par des observateurs";
+"packetScope.intro.observersBody" = "Les observateurs sont des radios connectées à internet qui signalent les messages qu’elles entendent à un serveur CoreScope. Sans observateur dans une zone, la Vue réseau ne peut pas dire si un message y est arrivé.";
+"packetScope.intro.customServer" = "Vous avez choisi ce serveur dans Réglages > Discussions.";
+"packetScope.intro.privacyTitle" = "Ce que votre téléphone envoie";
+"packetScope.intro.privacyBody" = "L’identifiant du paquet du message, jamais son texte, est envoyé à ce serveur. Apple reçoit les positions publiées des répéteurs et des observateurs pour trouver les noms de villes, jamais la vôtre.";
+"packetScope.intro.turnOn" = "Activer";
+"packetScope.intro.turnOffNote" = "Vous pouvez la désactiver dans Réglages > Discussions.";

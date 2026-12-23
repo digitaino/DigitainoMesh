@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Покрытие прямой видимости";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Выберите точку, и инструмент «Прямая видимость» закрасит, куда должна доставать рация оттуда. Можно ввести высоту антенн и найти репитер по имени.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Узнайте, куда дошло сообщение";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "«Сетевой вид» показывает, сколько районов охватило сообщение и как далеко оно ушло. Данные приходят из интернета, где наблюдатели сообщают об услышанных сообщениях, а не с вашей рации. Чтобы включить, нажмите и удерживайте сообщение и выберите «Сетевой вид».";

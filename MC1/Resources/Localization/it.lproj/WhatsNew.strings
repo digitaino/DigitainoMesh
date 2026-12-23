@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Copertura in linea di vista";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Scegli un punto e Linea di vista colora fin dove dovrebbe arrivare una radio da lì. Puoi digitare le altezze delle antenne e cercare un ripetitore per nome.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Scopri fin dove è arrivato il messaggio";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "Vista di rete mostra quante zone ha raggiunto un messaggio e quanto è andato lontano. Le informazioni arrivano da internet, dove gli osservatori segnalano i messaggi che sentono, non dalla tua radio. Tieni premuto un messaggio e tocca Vista di rete per attivarla.";

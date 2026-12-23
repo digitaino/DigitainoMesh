@@ -153,8 +153,16 @@ about *their own* messages — but the rules here are:
 ## UI (rebuilt 2026-12-22)
 
 Network View (`PacketScopeDetailView`) opens from its own row in the message sheet, apart from
-Path & Details, when the feature is on and the message has a packet hash. It is a full-screen
-cover. It asks once, then every 6 seconds while the message is under 3 minutes old, until three
+Path & Details, when the message has a packet hash. It is a full-screen cover.
+
+**It must never read as something the radio or the mesh told us** (owner, 2026-12-22). It needs
+the internet, a CoreScope server and observers. So the row's second line says it is internet
+reports, the panel names the server under the headline, and an empty result says that observers
+only cover their own area. With the default server it also says that server covers Austin.
+
+**While the feature is off, the row is still there** and opens `PacketScopeIntroView`: where the
+information comes from, which server, what is sent, and Turn On. Nothing is sent from it. Being
+off used to hide the row, so nobody could find the feature. It asks once, then every 6 seconds while the message is under 3 minutes old, until three
 answers in a row bring nothing new.
 
 **What it is for (owner's answers).** Mostly curiosity: did the message get out, and how far. Sent
@@ -219,7 +227,7 @@ having to click into the Network View." Decisions:
   few hours that lack a fresh count into `POST /api/packets/observations` (≤100 per call), and
   re-polls on a tiered cadence. Nothing is fetched from a bubble's `body`; a conversation-scoped
   task owns the polling.
-- **A second switch** under Settings → Chats → Packet Scope: "Show observer counts on
+- **A second switch** under Settings → Chats → Network View (called Packet Scope until 1.9.0): "Show observer counts on
   messages", off by default, only enabled when Packet Scope itself is on. The Network View can
   stay on with the counter off.
 - Only the 16-hex content hash leaves the phone, as before. Counts are cached on the message

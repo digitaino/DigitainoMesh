@@ -854,10 +854,10 @@
 "packetScope.refresh" = "Обновить";
 "packetScope.loading" = "Проверка наблюдателей…";
 "packetScope.notObserved" = "Ни один наблюдатель не услышал этот пакет";
-"packetScope.notObservedFooter" = "Пакет не достиг сети наблюдателей — при этом он всё равно мог быть доставлен по mesh-сети. Наблюдатели покрывают только свой регион.";
-"packetScope.coverageFooter" = "Покрытие отражает только настроенную сеть наблюдателей. Сообщение может быть доставлено, не будучи замеченным.";
+"packetScope.notObservedFooter" = "Ни один наблюдатель, передающий данные на %@, не услышал это сообщение. Оно всё равно могло дойти: наблюдатели охватывают только свой район.";
+"packetScope.coverageFooter" = "Эти данные приходят через интернет от наблюдателей, которые передают их на %@, а не с вашей рации и не из mesh-сети. Сообщение могло дойти и туда, где наблюдателей нет.";
 "packetScope.error.disabled" = "Packet Scope отключён в настройках.";
-"packetScope.error.invalidBaseUrl" = "Адрес сервера Packet Scope не является корректным HTTPS-URL.";
+"packetScope.error.invalidBaseUrl" = "Адрес сервера не является корректным HTTPS-URL. Измените его в разделе Настройки > Чаты.";
 "packetScope.error.invalidResponse" = "Сервер наблюдателей прислал ответ, который приложение не смогло прочитать.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -912,3 +912,17 @@
 "packetScope.heardAt" = "Услышал";
 "packetScope.relayedBy" = "Передал";
 "packetScope.allAreas" = "Все районы";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "Из интернета, не из mesh-сети: наблюдатели, которые передают данные на %@";
+"packetScope.defaultServerArea" = "Это собственный сервер приложения, он охватывает район Остина, Техас. Если вы в другом месте, укажите сервер CoreScope для своего района в разделе Настройки > Чаты.";
+"packetScope.intro.headline" = "Узнайте, куда дошло сообщение";
+"packetScope.intro.internetTitle" = "Из интернета, не из mesh-сети";
+"packetScope.intro.internetBody" = "Рация не может знать, куда ушло сообщение после отправки. «Сетевой вид» узнаёт это через интернет-соединение телефона.";
+"packetScope.intro.observersTitle" = "Сообщают наблюдатели";
+"packetScope.intro.observersBody" = "Наблюдатели — это рации, подключённые к интернету, которые сообщают об услышанных сообщениях на сервер CoreScope. Если в районе нет наблюдателей, «Сетевой вид» не может узнать, дошло ли туда сообщение.";
+"packetScope.intro.customServer" = "Вы выбрали этот сервер в разделе Настройки > Чаты.";
+"packetScope.intro.privacyTitle" = "Что отправляет телефон";
+"packetScope.intro.privacyBody" = "На этот сервер уходит идентификатор пакета сообщения, но не его текст. Apple получает опубликованные координаты ретрансляторов и наблюдателей, чтобы найти названия мест, но не ваши.";
+"packetScope.intro.turnOn" = "Включить";
+"packetScope.intro.turnOffNote" = "Отключить можно в разделе Настройки > Чаты.";

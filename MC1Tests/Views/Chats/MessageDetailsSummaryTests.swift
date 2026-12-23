@@ -9,7 +9,7 @@ struct MessageDetailsSummaryTests {
   private let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
 
   @Test
-  func `incoming multi arrival channel first selection uses SNR quality, hop count, and arrival count`() {
+  func `incoming multi arrival channel first selection uses hop count and arrival count, not the last hop's SNR`() {
     let message = makeMessage(
       channelIndex: 0,
       direction: .incoming,
@@ -39,14 +39,14 @@ struct MessageDetailsSummaryTests {
     let expectedSNR = MessageDetailsSummary.formattedSNRWithQuality(6.5)
     #expect(summary.title == L10n.Chats.Chats.Message.Action.pathAndDetails)
     #expect(summary.systemImage == "point.topleft.down.to.point.bottomright.curvepath")
-    #expect(summary.signalQuality == expectedSNR.quality)
-    #expect(summary.subtitle.contains(expectedSNR.text))
+    #expect(summary.signalQuality == nil)
+    #expect(!summary.subtitle.contains(expectedSNR.text))
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Summary.hopPlural(2)))
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Summary.arrivalsPlural(2)))
   }
 
   @Test
-  func `incoming multi arrival channel second selection updates SNR, singular hop, and arrival badge`() {
+  func `incoming multi arrival channel second selection updates singular hop and arrival badge, not the last hop's SNR`() {
     let message = makeMessage(
       channelIndex: 0,
       direction: .incoming,
@@ -74,11 +74,28 @@ struct MessageDetailsSummaryTests {
     )
 
     let expectedSNR = MessageDetailsSummary.formattedSNRWithQuality(-8.0)
-    #expect(summary.signalQuality == expectedSNR.quality)
-    #expect(summary.subtitle.contains(expectedSNR.text))
+    #expect(summary.signalQuality == nil)
+    #expect(!summary.subtitle.contains(expectedSNR.text))
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Summary.hopSingular))
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Summary.arrivalIndex(2)))
     #expect(!summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Summary.arrivalsPlural(2)))
+  }
+
+  @Test
+  func `a message heard straight from its sender keeps the SNR, which is then the sender's`() {
+    let message = makeMessage(
+      channelIndex: 0, direction: .incoming, status: .delivered,
+      pathLength: encodePathLen(hashSize: 1, hopCount: 0), snr: 6.5, pathNodes: Data(), routeType: .flood
+    )
+
+    let summary = MessageDetailsSummary.make(
+      message: message, availability: MessageActionAvailability(message: message),
+      activeArrival: nil, selectedArrivalIndex: nil, arrivalCount: 1
+    )
+
+    let expectedSNR = MessageDetailsSummary.formattedSNRWithQuality(6.5)
+    #expect(summary.signalQuality == expectedSNR.quality)
+    #expect(summary.subtitle.contains(expectedSNR.text))
   }
 
   @Test
@@ -107,6 +124,8 @@ struct MessageDetailsSummaryTests {
     #expect(summary.title == L10n.Chats.Chats.Message.Action.messageDetails)
     #expect(summary.systemImage == "info.circle")
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Hops.direct))
+    // Direct-routed is not the same as heard from the sender: its path is used up on arrival.
+    #expect(summary.signalQuality == nil)
     #expect(summary.subtitle.contains(L10n.Chats.Chats.Message.Detail.Value.adjusted))
   }
 

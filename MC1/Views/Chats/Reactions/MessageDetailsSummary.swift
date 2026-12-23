@@ -110,7 +110,11 @@ struct MessageDetailsSummary: Equatable, Sendable {
     arrivalCount: Int
   ) -> MessageDetailsSummary {
     let resolvedSNR = availability.showsPathDetail ? (activeArrival?.snr ?? message.snr) : message.snr
-    let snrSummary = resolvedSNR.map(formattedSNRWithQuality)
+    // The row has no room to say whose signal it is, and beside a hop count it reads as the whole
+    // route's. So it is here only when no repeater was in between; the details name the hop.
+    let snrSummary = MessageSignalSource(message: message, arrival: activeArrival) == .sender
+      ? resolvedSNR.map(formattedSNRWithQuality)
+      : nil
     var parts: [String] = []
     if let snrSummary {
       parts.append(snrSummary.text)

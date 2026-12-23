@@ -274,7 +274,7 @@ struct MessageActionsSheet: View {
     case .repeats:
       HeardRepeatsMapView(message: message, repeats: repeats ?? [], pathViewModel: pathViewModel)
     case .networkView:
-      PacketScopeDetailView(
+      PacketScopeScreen(
         message: message,
         pathViewModel: pathViewModel,
         // The stamp-first reference the repeats map resolves against, so a repeater is not

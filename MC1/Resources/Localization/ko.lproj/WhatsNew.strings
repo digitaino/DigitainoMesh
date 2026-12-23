@@ -178,3 +178,8 @@
 "whatsNew.losCoverage.title" = "가시선 커버리지";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "지점을 선택하면 그곳의 무전기가 닿을 만한 범위를 가시선 도구가 지도에 표시합니다. 안테나 높이를 직접 입력하고 이름으로 리피터를 찾을 수 있습니다.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "메시지가 어디까지 갔는지 확인하세요";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "네트워크 보기는 메시지가 도달한 지역 수와 거리를 보여 줍니다. 이 정보는 내 무전기가 아니라 관측소가 들은 메시지를 보고하는 인터넷에서 가져옵니다. 메시지를 길게 누르고 네트워크 보기를 탭하여 켜세요.";

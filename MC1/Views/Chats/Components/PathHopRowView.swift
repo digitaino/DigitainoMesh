@@ -17,6 +17,8 @@ struct PathHopRowView: View {
   let snr: Double?
   let rssi: Int?
   let matchKind: NodeNameMatchKind
+  /// On the receiver row, the repeater whose transmission the reading measures.
+  let heardFrom: String?
 
   init(
     hopType: PathHopType,
@@ -24,7 +26,8 @@ struct PathHopRowView: View {
     nodeID: String?,
     snr: Double?,
     rssi: Int? = nil,
-    matchKind: NodeNameMatchKind = .exact
+    matchKind: NodeNameMatchKind = .exact,
+    heardFrom: String? = nil
   ) {
     self.hopType = hopType
     self.nodeName = nodeName
@@ -32,6 +35,7 @@ struct PathHopRowView: View {
     self.snr = snr
     self.rssi = rssi
     self.matchKind = matchKind
+    self.heardFrom = heardFrom
   }
 
   var body: some View {
@@ -56,6 +60,12 @@ struct PathHopRowView: View {
         Text(hopLabel)
           .font(.caption)
           .foregroundStyle(.secondary)
+
+        if showsSignal, let heardFrom {
+          Text(L10n.Chats.Chats.Path.Hop.heardFrom(heardFrom))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
       }
 
       Spacer()
@@ -104,6 +114,9 @@ struct PathHopRowView: View {
 
   private var accessibilityValueText: String {
     var values: [String] = []
+    if showsSignal, let heardFrom {
+      values.append(L10n.Chats.Chats.Path.Hop.heardFrom(heardFrom))
+    }
     if case .receiver = hopType, let snr {
       let snrText = snr.formatted(.number.precision(.fractionLength(1)))
       values.append(L10n.Chats.Chats.Path.Hop.signalQuality(signalQualityText, snrText))

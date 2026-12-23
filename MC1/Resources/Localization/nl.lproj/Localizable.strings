@@ -857,10 +857,10 @@
 "packetScope.refresh" = "Vernieuwen";
 "packetScope.loading" = "Waarnemers controleren…";
 "packetScope.notObserved" = "Geen waarnemer heeft dit pakket gehoord";
-"packetScope.notObservedFooter" = "Het pakket heeft het waarnemersnetwerk niet bereikt — het kan toch op de mesh zijn bezorgd. Waarnemers dekken alleen hun eigen regio.";
-"packetScope.coverageFooter" = "De dekking toont alleen het geconfigureerde waarnemersnetwerk. Een bericht kan bezorgd zijn zonder waargenomen te zijn.";
+"packetScope.notObservedFooter" = "Geen waarnemer die meldt aan %@ hoorde dit bericht. Het kan toch zijn aangekomen: waarnemers dekken alleen hun eigen gebied.";
+"packetScope.coverageFooter" = "Dit komt via internet van waarnemers die melden aan %@, niet van je radio of de mesh. Het bericht kan ook plaatsen zonder waarnemer hebben bereikt.";
 "packetScope.error.disabled" = "Packet Scope is uitgeschakeld in Instellingen.";
-"packetScope.error.invalidBaseUrl" = "Het serveradres van Packet Scope is geen geldige HTTPS-URL.";
+"packetScope.error.invalidBaseUrl" = "Het serveradres is geen geldige HTTPS-URL. Wijzig het in Instellingen > Chats.";
 "packetScope.error.invalidResponse" = "De waarnemersserver stuurde een antwoord dat de app niet kon lezen.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -915,3 +915,17 @@
 "packetScope.heardAt" = "Gehoord door";
 "packetScope.relayedBy" = "Doorgestuurd door";
 "packetScope.allAreas" = "Alle gebieden";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "Van internet, niet van de mesh: waarnemers die melden aan %@";
+"packetScope.defaultServerArea" = "Dit is de eigen server van de app en die dekt de omgeving van Austin, Texas. Ben je ergens anders, vul dan een CoreScope-server voor jouw gebied in bij Instellingen > Chats.";
+"packetScope.intro.headline" = "Zie hoe ver je bericht kwam";
+"packetScope.intro.internetTitle" = "Van internet, niet van de mesh";
+"packetScope.intro.internetBody" = "Je radio weet niet waar een bericht na het verzenden heen ging. Netwerkweergave zoekt dat op via de internetverbinding van je telefoon.";
+"packetScope.intro.observersTitle" = "Gemeld door waarnemers";
+"packetScope.intro.observersBody" = "Waarnemers zijn radio's met internet die de berichten die ze horen melden aan een CoreScope-server. Zonder waarnemers in een gebied kan Netwerkweergave niet zeggen of een bericht daar aankwam.";
+"packetScope.intro.customServer" = "Je hebt deze server gekozen in Instellingen > Chats.";
+"packetScope.intro.privacyTitle" = "Wat je telefoon verstuurt";
+"packetScope.intro.privacyBody" = "De pakket-ID van het bericht, nooit de tekst, gaat naar deze server. Apple krijgt de gepubliceerde locaties van repeaters en waarnemers om plaatsnamen op te zoeken, nooit die van jou.";
+"packetScope.intro.turnOn" = "Zet aan";
+"packetScope.intro.turnOffNote" = "Je kunt dit uitzetten in Instellingen > Chats.";

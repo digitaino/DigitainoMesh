@@ -34,6 +34,8 @@ struct PacketScopeDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @AppStorage(AppStorageKey.packetScopeBaseURL.rawValue)
+  private var baseURL = AppStorageKey.defaultPacketScopeBaseURL
 
   let message: MessageDTO
   let pathViewModel: MessagePathViewModel
@@ -183,6 +185,10 @@ struct PacketScopeDetailView: View {
     }
   }
 
+  private var server: PacketScopeServer {
+    PacketScopeServer(baseURL: baseURL)
+  }
+
   private var isWaiting: Bool {
     receptions == nil || (receptions?.isEmpty == true && isLive)
   }
@@ -204,7 +210,13 @@ struct PacketScopeDetailView: View {
   @ViewBuilder
   private var statusFooter: some View {
     if errorText == nil, !isWaiting {
-      Text(L10n.Localizable.PacketScope.notObservedFooter)
+      // With the default server, "nobody heard it" is most often "nobody here listens where you are".
+      Text(
+        L10n.Localizable.PacketScope.notObservedFooter(server.host)
+          + (server.isDefault ? "\n\n" + L10n.Localizable.PacketScope.defaultServerArea : "")
+      )
+    } else {
+      Text(L10n.Localizable.PacketScope.source(server.host))
     }
   }
 
@@ -268,6 +280,9 @@ struct PacketScopeDetailView: View {
       Text(PacketScopeText.facts(of: reach, isLive: isLive))
         .font(.caption)
         .foregroundStyle(.secondary)
+      Label(L10n.Localizable.PacketScope.source(server.host), systemImage: "globe")
+        .font(.caption)
+        .foregroundStyle(.secondary)
       if message.sendCount > 1 {
         Text(L10n.Localizable.PacketScope.retriedFooter(message.sendCount))
           .font(.caption)
@@ -310,7 +325,7 @@ struct PacketScopeDetailView: View {
     stationSection(L10n.Localizable.PacketScope.noLocationSection, reach.digest.unlocated)
     stationSection(L10n.Localizable.PacketScope.noReport, reach.digest.silent, footer: L10n.Localizable.PacketScope.noReportFooter)
     stationSection(L10n.Localizable.PacketScope.offline, reach.digest.offline)
-    footnote(L10n.Localizable.PacketScope.coverageFooter)
+    footnote(L10n.Localizable.PacketScope.coverageFooter(server.host))
   }
 
   private func areaRow(_ area: PacketScopeArea) -> some View {

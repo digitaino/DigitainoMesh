@@ -105,7 +105,7 @@ struct PathAndDetailsRouteTests {
     #expect(Self.buttons(in: host, containing: pathRow).first?.accessibilityActivate() == true)
 
     let reply = L10n.Chats.Chats.Path.replyWithRoute
-    let laterArrival = "2.0"
+    let laterArrival = L10n.Chats.Chats.Path.Arrival.offsetAccessibility(L10n.Chats.Chats.Repeats.Hop.plural(3), "5s")
     try await waitUntil("the later arrival and Reply with Route did not appear") {
       Self.buttons(in: host, containing: reply).contains { !$0.accessibilityTraits.contains(.notEnabled) }
         && !Self.buttons(in: host, containing: laterArrival).isEmpty

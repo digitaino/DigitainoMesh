@@ -852,10 +852,10 @@
 "packetScope.refresh" = "Refresh";
 "packetScope.loading" = "Checking observers…";
 "packetScope.notObserved" = "No observer heard this packet";
-"packetScope.notObservedFooter" = "The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.";
-"packetScope.coverageFooter" = "Coverage reflects only the configured observer network. A message can be delivered without being observed.";
+"packetScope.notObservedFooter" = "No observer reporting to %@ heard this message. It may still have arrived: observers only cover their own area.";
+"packetScope.coverageFooter" = "This comes over the internet from observers reporting to %@, not from your radio or the mesh. The message may also have reached places without an observer.";
 "packetScope.error.disabled" = "Packet Scope is turned off in Settings.";
-"packetScope.error.invalidBaseUrl" = "The Packet Scope server address is not a valid HTTPS URL.";
+"packetScope.error.invalidBaseUrl" = "The server address is not a valid HTTPS URL. Change it in Settings > Chats.";
 /* Location: PacketScopeService.swift - error shown when the observer server returns a response the app cannot decode */
 "packetScope.error.invalidResponse" = "The observer server sent a response the app couldn’t read.";
 
@@ -911,3 +911,17 @@
 "packetScope.heardAt" = "Heard by";
 "packetScope.relayedBy" = "Relayed by";
 "packetScope.allAreas" = "All areas";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "From the internet, not the mesh: observers reporting to %@";
+"packetScope.defaultServerArea" = "This is the app's own server, and it covers the Austin, Texas area. If you're somewhere else, enter a CoreScope server for your area in Settings > Chats.";
+"packetScope.intro.headline" = "See where your message got to";
+"packetScope.intro.internetTitle" = "From the internet, not the mesh";
+"packetScope.intro.internetBody" = "Your radio can't tell where a message went after it was sent. Network View looks that up over your phone's internet connection.";
+"packetScope.intro.observersTitle" = "Reported by observers";
+"packetScope.intro.observersBody" = "Observers are radios connected to the internet that report the messages they hear to a CoreScope server. Without observers in an area, Network View can't tell whether a message got there.";
+"packetScope.intro.customServer" = "You chose this server in Settings > Chats.";
+"packetScope.intro.privacyTitle" = "What your phone sends";
+"packetScope.intro.privacyBody" = "The message's packet ID, never its text, goes to this server. Apple gets the published locations of repeaters and observers to look up town names, never yours.";
+"packetScope.intro.turnOn" = "Turn On";
+"packetScope.intro.turnOffNote" = "You can turn it off in Settings > Chats.";

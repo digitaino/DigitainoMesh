@@ -47,7 +47,8 @@ struct MessagePathContent: View {
         nodeName: receiverName,
         nodeID: nil,
         snr: arrival.snr,
-        rssi: arrival.rssi
+        rssi: arrival.rssi,
+        heardFrom: viewModel.signalSourceName(MessageSignalSource(arrival: arrival), userLocation: userLocation)
       )
 
       if showsCopyBar, !pathHops.isEmpty {

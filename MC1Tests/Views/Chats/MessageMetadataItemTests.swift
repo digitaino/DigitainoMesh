@@ -59,6 +59,7 @@ struct MessageMetadataItemTests {
     )
     #expect(item("pathHash", in: firstItems)?.value == L10n.Chats.Chats.Message.Detail.Value.pathHashBytes(2))
     #expect(item("snr", in: firstItems)?.valueTone == .signal(SNRQuality(snr: 7.0)))
+    #expect(item("snr", in: firstItems)?.label == L10n.Chats.Chats.Message.Detail.Label.signalLastHop)
     #expect(item("received", in: firstItems)?.value == received1.formatted(date: .abbreviated, time: .standard))
 
     #expect(
@@ -68,6 +69,18 @@ struct MessageMetadataItemTests {
     #expect(item("pathHash", in: secondItems)?.value == L10n.Chats.Chats.Message.Detail.Value.pathHashBytes(3))
     #expect(item("snr", in: secondItems)?.valueTone == .signal(SNRQuality(snr: -8.0)))
     #expect(item("received", in: secondItems)?.value == received2.formatted(date: .abbreviated, time: .standard))
+  }
+
+  @Test
+  func `the signal is the sender's only when no repeater was in between`() {
+    let direct = makeMessage(
+      channelIndex: 0, direction: .incoming, status: .delivered,
+      pathLength: encodePathLen(hashSize: 1, hopCount: 0), snr: 7.0, routeType: .flood
+    )
+    let items = MessageMetadataItem.items(
+      for: direct, activeArrival: nil, selectedArrivalIndex: nil, arrivalCount: 1
+    )
+    #expect(item("snr", in: items)?.label == L10n.Chats.Chats.Message.Detail.Label.signalFromSender)
   }
 
   @Test

@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Abdeckung in „Sichtlinie“";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Wähle einen Punkt, und Sichtlinie schattiert, wie weit ein Funkgerät von dort reichen sollte. Antennenhöhen lassen sich eintippen und Repeater nach Namen suchen.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Sieh, wie weit deine Nachricht kam";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "Die Netzwerkansicht zeigt, wie viele Gebiete eine Nachricht erreicht hat und wie weit sie kam. Das kommt aus dem Internet, wo Beobachter gehörte Nachrichten melden, nicht von deinem Funkgerät. Halte eine Nachricht gedrückt und tippe auf Netzwerkansicht, um sie einzuschalten.";

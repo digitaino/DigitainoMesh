@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Zasięg w linii wzroku";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Wybierz punkt, a narzędzie Linia wzroku zaznaczy, dokąd powinno sięgać radio z tego miejsca. Możesz wpisać wysokości anten i znaleźć przekaźnik po nazwie.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Zobacz, dokąd dotarła wiadomość";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "Widok sieci pokazuje, do ilu obszarów dotarła wiadomość i jak daleko. Te informacje pochodzą z internetu, gdzie obserwatorzy zgłaszają usłyszane wiadomości, a nie z Twojego radia. Przytrzymaj wiadomość i stuknij Widok sieci, aby go włączyć.";

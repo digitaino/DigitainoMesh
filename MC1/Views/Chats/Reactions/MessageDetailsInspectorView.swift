@@ -94,6 +94,11 @@ struct MessageDetailsInspectorView: View {
               arrivalCount: message.isOutgoing ? 1 : incomingArrivalCount
             )
           )
+
+          // Under the path when there is one, where the reading is first shown.
+          if !availability.showsPathDetail {
+            signalFootnote
+          }
         }
       }
       .padding(.horizontal, Metrics.horizontalPadding)
@@ -171,6 +176,8 @@ struct MessageDetailsInspectorView: View {
           .padding(Metrics.cardPadding)
         }
 
+        signalFootnote
+
         // The preview draws one echo and is missing when that one cannot be placed. This is every
         // echo at once, so it is always here.
         if message.isOutgoing {
@@ -188,6 +195,35 @@ struct MessageDetailsInspectorView: View {
           }
         }
       }
+    }
+  }
+
+  /// Says which hop the reading is for. A radio measures only what it hears itself, so for a
+  /// received message that is the last hop, and for a sent one a repeater's echo.
+  @ViewBuilder
+  private var signalFootnote: some View {
+    if !pathViewModel.isLoading, let signalNote {
+      Text(signalNote)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, Metrics.metadataHeaderLeading)
+    }
+  }
+
+  private var signalNote: String? {
+    guard (activeArrival?.snr ?? message.snr) != nil else { return nil }
+    let source = MessageSignalSource(message: message, arrival: activeArrival)
+    let name = pathViewModel.signalSourceName(
+      source, userLocation: receiverFix ?? appState.bestAvailableLocation
+    )
+    if message.isOutgoing {
+      return name.map(L10n.Chats.Chats.Message.Detail.SignalNote.echo)
+    }
+    switch source {
+    case .sender: return nil
+    case .repeater: return name.map(L10n.Chats.Chats.Message.Detail.SignalNote.lastHop)
+    case .unknown: return L10n.Chats.Chats.Message.Detail.SignalNote.lastHopUnknown
     }
   }
 

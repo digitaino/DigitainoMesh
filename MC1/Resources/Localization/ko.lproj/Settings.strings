@@ -2744,9 +2744,9 @@
 "quickReplies.token.altitude" = "고도";
 
 /* Location: PacketScopeSettingsSection.swift */
-"packetScope.header" = "Packet Scope";
+"packetScope.header" = "네트워크 보기";
 "packetScope.toggle" = "메시지 도달 범위 조회";
 "packetScope.server" = "서버";
 "packetScope.observerCounts" = "메시지에 관측소 수 표시";
 "packetScope.observerCountsFooter" = "보낸 메시지마다 몇 곳의 관측소가 들었는지도 표시합니다. 채팅이 열려 있는 동안 보낸 메시지를 자동으로 조회합니다.";
-"packetScope.footer" = "메시지 동작에 네트워크 보기를 추가하여 메시지가 어디까지 도달했는지 보여 줍니다. 조회하면 패킷의 식별자(내용은 절대 아님)가 휴대폰의 인터넷 연결을 통해 아래 서버로 전송됩니다. 지명은 Apple에서 제공하며, 중계기와 관측소가 공개한 위치만 전송되고 내 위치는 전송되지 않습니다.";
+"packetScope.footer" = "이 정보는 내 무전기나 메시가 아니라 인터넷에서 가져옵니다. 메시지 동작에 네트워크 보기를 추가하여 메시지가 어디까지 도달했는지 보여 줍니다. 조회하면 패킷의 식별자(내용은 절대 아님)가 휴대폰의 인터넷 연결을 통해 아래 서버로 전송됩니다. 지명은 Apple에서 제공하며, 중계기와 관측소가 공개한 위치만 전송되고 내 위치는 전송되지 않습니다.";

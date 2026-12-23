@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Покриття прямої видимості";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Виберіть точку, і інструмент «Пряма видимість» зафарбує, куди має діставати рація звідти. Можна ввести висоту антен і знайти ретранслятор за назвою.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Дізнайтеся, куди дійшло повідомлення";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "«Мережевий вигляд» показує, скільки районів охопило повідомлення і як далеко воно дійшло. Дані надходять з інтернету, де спостерігачі повідомляють про почуті повідомлення, а не з вашої рації. Щоб увімкнути, утримуйте повідомлення й виберіть «Мережевий вигляд».";

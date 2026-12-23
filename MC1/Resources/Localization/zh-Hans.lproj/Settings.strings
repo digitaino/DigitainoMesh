@@ -2745,12 +2745,12 @@
 "signalBars.footer" = "Measures how well nearby repeaters and this radio hear each other, and shows the best link in the toolbar. On stock firmware the app does the measuring, which transmits a discovery request and occasional probes.";
 
 /* Packet Scope (opt-in CoreScope observer lookup) */
-"packetScope.header" = "Packet Scope";
+"packetScope.header" = "网络视图";
 "packetScope.toggle" = "查询消息覆盖情况";
 "packetScope.server" = "服务器";
 "packetScope.observerCounts" = "在消息上显示观察站数量";
 "packetScope.observerCountsFooter" = "还会在你发送的每条消息上显示有多少观察站听到了它：聊天打开时会自动查询你发送的消息。";
-"packetScope.footer" = "在消息操作中添加“网络视图”，显示哪些网状网观察站听到了该数据包以及信号强度。查询时会通过手机的互联网连接将数据包标识符（绝不包含内容）发送到下方服务器。覆盖范围取决于服务器监测的观察站网络。地名由 Apple 提供，只会向其发送中继和观测站公布的位置，绝不会发送你的位置。";
+"packetScope.footer" = "这些信息来自互联网，而非你的电台或网状网。在消息操作中添加“网络视图”，显示哪些网状网观察站听到了该数据包以及信号强度。查询时会通过手机的互联网连接将数据包标识符（绝不包含内容）发送到下方服务器。覆盖范围取决于服务器监测的观察站网络。地名由 Apple 提供，只会向其发送中继和观测站公布的位置，绝不会发送你的位置。";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

@@ -812,6 +812,8 @@ public enum L10n {
           public static let messageDetails = L10n.tr("Chats", "chats.message.action.messageDetails", fallback: "Message Details")
           /// Location: ActionsDetailsSection.swift - opens the Packet Scope observer view
           public static let networkView = L10n.tr("Chats", "chats.message.action.networkView", fallback: "Network View")
+          /// DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID
+          public static let networkViewSource = L10n.tr("Chats", "chats.message.action.networkViewSource", fallback: "Internet reports, not your radio")
           /// Location: MessageLinkAccessibility.swift - VoiceOver action to open a shared channel link, %@ is the channel name
           public static func openChannel(_ p1: Any) -> String {
             return L10n.tr("Chats", "chats.message.action.openChannel", String(describing: p1), fallback: "Open Channel: %@")
@@ -885,10 +887,26 @@ public enum L10n {
             public static let roundTrip = L10n.tr("Chats", "chats.message.detail.label.roundTrip", fallback: "Round Trip")
             /// Location: MessageMetadataItem.swift - Detail label for send timestamp
             public static let sent = L10n.tr("Chats", "chats.message.detail.label.sent", fallback: "Sent")
+            /// Signal from sender
+            public static let signalFromSender = L10n.tr("Chats", "chats.message.detail.label.signalFromSender", fallback: "Signal from sender")
+            /// Last hop to you
+            public static let signalLastHop = L10n.tr("Chats", "chats.message.detail.label.signalLastHop", fallback: "Last hop to you")
             /// Location: MessageMetadataItem.swift - Detail label for SNR
             public static let snr = L10n.tr("Chats", "chats.message.detail.label.snr", fallback: "SNR")
             /// Location: MessageMetadataItem.swift - Detail label for delivery status
             public static let status = L10n.tr("Chats", "chats.message.detail.label.status", fallback: "Status")
+          }
+          public enum SignalNote {
+            /// This is how well your radio heard %@ repeat your message. It doesn't show how well that repeater heard you.
+            public static func echo(_ p1: Any) -> String {
+              return L10n.tr("Chats", "chats.message.detail.signalNote.echo", String(describing: p1), fallback: "This is how well your radio heard %@ repeat your message. It doesn't show how well that repeater heard you.")
+            }
+            /// A radio measures only what it hears itself, so this is how well yours heard %@, the last hop. The signal on earlier hops isn't known.
+            public static func lastHop(_ p1: Any) -> String {
+              return L10n.tr("Chats", "chats.message.detail.signalNote.lastHop", String(describing: p1), fallback: "A radio measures only what it hears itself, so this is how well yours heard %@, the last hop. The signal on earlier hops isn't known.")
+            }
+            /// A radio measures only what it hears itself, so this is only the last hop to you. The signal on earlier hops isn't known.
+            public static let lastHopUnknown = L10n.tr("Chats", "chats.message.detail.signalNote.lastHopUnknown", fallback: "A radio measures only what it hears itself, so this is only the last hop to you. The signal on earlier hops isn't known.")
           }
           public enum Summary {
             /// Location: MessageDetailsSummary.swift - Selected non-first arrival in summary subtitle - %d is 1-based arrival number
@@ -1148,6 +1166,10 @@ public enum L10n {
           public static let incompleteTitle = L10n.tr("Chats", "chats.path.distance.incompleteTitle", fallback: "Path Distance")
         }
         public enum Hop {
+          /// Heard from %@
+          public static func heardFrom(_ p1: Any) -> String {
+            return L10n.tr("Chats", "chats.path.hop.heardFrom", String(describing: p1), fallback: "Heard from %@")
+          }
           /// Location: PathHopRowView.swift - Accessibility value format for non-last hops - %@ is hex ID
           public static func nodeId(_ p1: Any) -> String {
             return L10n.tr("Chats", "chats.path.hop.nodeId", String(describing: p1), fallback: "Node ID: %@")
@@ -3284,8 +3306,12 @@ public enum L10n {
       public static let allAreas = L10n.tr("Localizable", "packetScope.allAreas", fallback: "All areas")
       /// Copy summary
       public static let copySummary = L10n.tr("Localizable", "packetScope.copySummary", fallback: "Copy summary")
-      /// Coverage reflects only the configured observer network. A message can be delivered without being observed.
-      public static let coverageFooter = L10n.tr("Localizable", "packetScope.coverageFooter", fallback: "Coverage reflects only the configured observer network. A message can be delivered without being observed.")
+      /// This comes over the internet from observers reporting to %@, not from your radio or the mesh. The message may also have reached places without an observer.
+      public static func coverageFooter(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.coverageFooter", String(describing: p1), fallback: "This comes over the internet from observers reporting to %@, not from your radio or the mesh. The message may also have reached places without an observer.")
+      }
+      /// This is the app's own server, and it covers the Austin, Texas area. If you're somewhere else, enter a CoreScope server for your area in Settings > Chats.
+      public static let defaultServerArea = L10n.tr("Localizable", "packetScope.defaultServerArea", fallback: "This is the app's own server, and it covers the Austin, Texas area. If you're somewhere else, enter a CoreScope server for your area in Settings > Chats.")
       /// Location: PacketScopeDetailView.swift - propagation summary and per-observer detail
       public static let direct = L10n.tr("Localizable", "packetScope.direct", fallback: "Direct, no repeaters")
       /// east to %@
@@ -3350,8 +3376,10 @@ public enum L10n {
       }
       /// No observer heard this packet
       public static let notObserved = L10n.tr("Localizable", "packetScope.notObserved", fallback: "No observer heard this packet")
-      /// The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.
-      public static let notObservedFooter = L10n.tr("Localizable", "packetScope.notObservedFooter", fallback: "The packet never reached the observer network — it may still have been delivered on the mesh. Observers only cover their own region.")
+      /// No observer reporting to %@ heard this message. It may still have arrived: observers only cover their own area.
+      public static func notObservedFooter(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.notObservedFooter", String(describing: p1), fallback: "No observer reporting to %@ heard this message. It may still have arrived: observers only cover their own area.")
+      }
       /// Offline
       public static let offline = L10n.tr("Localizable", "packetScope.offline", fallback: "Offline")
       /// Other paths (%d)
@@ -3392,6 +3420,10 @@ public enum L10n {
       public static let shortIDs = L10n.tr("Localizable", "packetScope.shortIDs", fallback: "This message used short repeater IDs. Its repeaters are guesses, so they don’t add areas.")
       /// Show all
       public static let showAll = L10n.tr("Localizable", "packetScope.showAll", fallback: "Show all")
+      /// DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address
+      public static func source(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "packetScope.source", String(describing: p1), fallback: "From the internet, not the mesh: observers reporting to %@")
+      }
       /// south to %@
       public static func south(_ p1: Any) -> String {
         return L10n.tr("Localizable", "packetScope.south", String(describing: p1), fallback: "south to %@")
@@ -3413,14 +3445,36 @@ public enum L10n {
       public enum Error {
         /// Packet Scope is turned off in Settings.
         public static let disabled = L10n.tr("Localizable", "packetScope.error.disabled", fallback: "Packet Scope is turned off in Settings.")
-        /// The Packet Scope server address is not a valid HTTPS URL.
-        public static let invalidBaseUrl = L10n.tr("Localizable", "packetScope.error.invalidBaseUrl", fallback: "The Packet Scope server address is not a valid HTTPS URL.")
+        /// The server address is not a valid HTTPS URL. Change it in Settings > Chats.
+        public static let invalidBaseUrl = L10n.tr("Localizable", "packetScope.error.invalidBaseUrl", fallback: "The server address is not a valid HTTPS URL. Change it in Settings > Chats.")
         /// Location: PacketScopeService.swift - error shown when the observer server returns a response the app cannot decode
         public static let invalidResponse = L10n.tr("Localizable", "packetScope.error.invalidResponse", fallback: "The observer server sent a response the app couldn’t read.")
         /// Location: PacketScopeDetailView.swift - where a message got to, told in areas
         public static let serverStarting = L10n.tr("Localizable", "packetScope.error.serverStarting", fallback: "The observer server has only just started and hasn’t loaded its packets yet. Try again in a minute.")
         /// Location: PacketScopeDetailView.swift - rejected hash and retried-message caveat
         public static let unreadableHash = L10n.tr("Localizable", "packetScope.error.unreadableHash", fallback: "This message's packet identifier is unreadable, so nothing was looked up.")
+      }
+      public enum Intro {
+        /// You chose this server in Settings > Chats.
+        public static let customServer = L10n.tr("Localizable", "packetScope.intro.customServer", fallback: "You chose this server in Settings > Chats.")
+        /// See where your message got to
+        public static let headline = L10n.tr("Localizable", "packetScope.intro.headline", fallback: "See where your message got to")
+        /// Your radio can't tell where a message went after it was sent. Network View looks that up over your phone's internet connection.
+        public static let internetBody = L10n.tr("Localizable", "packetScope.intro.internetBody", fallback: "Your radio can't tell where a message went after it was sent. Network View looks that up over your phone's internet connection.")
+        /// From the internet, not the mesh
+        public static let internetTitle = L10n.tr("Localizable", "packetScope.intro.internetTitle", fallback: "From the internet, not the mesh")
+        /// Observers are radios connected to the internet that report the messages they hear to a CoreScope server. Without observers in an area, Network View can't tell whether a message got there.
+        public static let observersBody = L10n.tr("Localizable", "packetScope.intro.observersBody", fallback: "Observers are radios connected to the internet that report the messages they hear to a CoreScope server. Without observers in an area, Network View can't tell whether a message got there.")
+        /// Reported by observers
+        public static let observersTitle = L10n.tr("Localizable", "packetScope.intro.observersTitle", fallback: "Reported by observers")
+        /// The message's packet ID, never its text, goes to this server. Apple gets the published locations of repeaters and observers to look up town names, never yours.
+        public static let privacyBody = L10n.tr("Localizable", "packetScope.intro.privacyBody", fallback: "The message's packet ID, never its text, goes to this server. Apple gets the published locations of repeaters and observers to look up town names, never yours.")
+        /// What your phone sends
+        public static let privacyTitle = L10n.tr("Localizable", "packetScope.intro.privacyTitle", fallback: "What your phone sends")
+        /// You can turn it off in Settings > Chats.
+        public static let turnOffNote = L10n.tr("Localizable", "packetScope.intro.turnOffNote", fallback: "You can turn it off in Settings > Chats.")
+        /// Turn On
+        public static let turnOn = L10n.tr("Localizable", "packetScope.intro.turnOn", fallback: "Turn On")
       }
     }
     public enum SignalBars {
@@ -6634,10 +6688,10 @@ public enum L10n {
       }
     }
     public enum PacketScope {
-      /// Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.
-      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.")
+      /// This information comes from the internet, not from your radio or the mesh. Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.
+      public static let footer = L10n.tr("Settings", "packetScope.footer", fallback: "This information comes from the internet, not from your radio or the mesh. Adds a Network View to a message's actions, showing which mesh observers heard its packet and at what signal level. Looking a message up sends that packet's identifier (never its content) to the server below over your phone's internet connection. Coverage depends on the observer network the server watches. Town names come from Apple, which is sent the published locations of repeaters and observers, never yours.")
       /// Packet Scope (opt-in CoreScope observer lookup)
-      public static let header = L10n.tr("Settings", "packetScope.header", fallback: "Packet Scope")
+      public static let header = L10n.tr("Settings", "packetScope.header", fallback: "Network View")
       /// Show observer counts on messages
       public static let observerCounts = L10n.tr("Settings", "packetScope.observerCounts", fallback: "Show observer counts on messages")
       /// Also shows, on each message you send, how many observers heard it, by looking your sent messages up automatically while a chat is open.
@@ -11103,6 +11157,12 @@ public enum L10n {
         public static let description = L10n.tr("WhatsNew", "whatsNew.moreChanges.description", fallback: "Tap \"See all new changes\" below to view the full list of bug fixes and other features.")
         /// What's New v1.6 - More changes, title
         public static let title = L10n.tr("WhatsNew", "whatsNew.moreChanges.title", fallback: "More changes")
+      }
+      public enum NetworkView {
+        /// What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet.
+        public static let description = L10n.tr("WhatsNew", "whatsNew.networkView.description", fallback: "Network View shows how many areas a message reached and how far it went. This comes from the internet, where observers report the messages they hear, not from your radio. Hold a message and tap Network View to turn it on.")
+        /// What's New v1.9 (fork) - Network View, title
+        public static let title = L10n.tr("WhatsNew", "whatsNew.networkView.title", fallback: "See where your message got to")
       }
       public enum NodeTelemetry {
         /// What's New v1.7 - Node telemetry, description

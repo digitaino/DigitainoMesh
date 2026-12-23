@@ -167,8 +167,10 @@ struct MessageMetadataItem: Identifiable, Equatable, Sendable {
       let number = snr.formatted(.number.precision(.fractionLength(1)))
       rows.append(MessageMetadataItem(
         id: "snr",
-        label: L10n.Chats.Chats.Message.Detail.Label.snr,
-        value: "\(number) \(unit) · \(quality.localizedLabel)",
+        label: MessageSignalSource(message: message, arrival: activeArrival) == .sender
+          ? L10n.Chats.Chats.Message.Detail.Label.signalFromSender
+          : L10n.Chats.Chats.Message.Detail.Label.signalLastHop,
+        value: "\(L10n.Chats.Chats.Message.Detail.Label.snr) \(number) \(unit) · \(quality.localizedLabel)",
         valueTone: .signal(quality)
       ))
     }

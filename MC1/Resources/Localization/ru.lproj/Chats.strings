@@ -1617,3 +1617,12 @@
 /* Location: MessagePathSheet.swift - Section header for path */
 /* Location: MessagePathMapView.swift - Path map button and sheet navigation title */
 "chats.path.map" = "Карта пути";
+
+/* DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID */
+"chats.message.action.networkViewSource" = "Данные из интернета, не с рации";
+"chats.message.detail.label.signalLastHop" = "Последний переход к вам";
+"chats.message.detail.label.signalFromSender" = "Сигнал отправителя";
+"chats.message.detail.signalNote.lastHop" = "Рация измеряет только то, что слышит сама, поэтому это значение показывает, насколько хорошо ваша услышала %@, то есть последний переход. Сигнал на предыдущих переходах неизвестен.";
+"chats.message.detail.signalNote.lastHopUnknown" = "Рация измеряет только то, что слышит сама, поэтому это значение относится только к последнему переходу к вам. Сигнал на предыдущих переходах неизвестен.";
+"chats.message.detail.signalNote.echo" = "Это значение показывает, насколько хорошо ваша рация услышала, как %@ повторил ваше сообщение. Насколько хорошо этот ретранслятор слышал вас, оно не показывает.";
+"chats.path.hop.heardFrom" = "Услышано от %@";

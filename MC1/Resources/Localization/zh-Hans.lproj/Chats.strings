@@ -1628,3 +1628,12 @@
 /* Location: MessagePathSheet.swift - Section header for path */
 /* Location: MessagePathMapView.swift - Path map button and sheet navigation title */
 "chats.path.map" = "路径地图";
+
+/* DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID */
+"chats.message.action.networkViewSource" = "来自互联网的报告，而非你的电台";
+"chats.message.detail.label.signalLastHop" = "到你的最后一跳";
+"chats.message.detail.label.signalFromSender" = "发送者的信号";
+"chats.message.detail.signalNote.lastHop" = "电台只能测量自己听到的信号，所以这表示你的电台收听最后一跳 %@ 的效果。之前各跳的信号无从得知。";
+"chats.message.detail.signalNote.lastHopUnknown" = "电台只能测量自己听到的信号，所以这只是到你的最后一跳的信号。之前各跳的信号无从得知。";
+"chats.message.detail.signalNote.echo" = "这表示你的电台收听 %@ 转发你消息的效果，并不表示该中继收听你的效果。";
+"chats.path.hop.heardFrom" = "听自 %@";

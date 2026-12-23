@@ -1596,3 +1596,12 @@
 
 /* Subtitle when a message-only variable is used in a Quick Message */
 "chats.quickReply.unavailable.repliesOnly" = "Disponível apenas ao responder a uma mensagem";
+
+/* DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID */
+"chats.message.action.networkViewSource" = "Relatos da internet, não do seu rádio";
+"chats.message.detail.label.signalLastHop" = "Último salto até si";
+"chats.message.detail.label.signalFromSender" = "Sinal do remetente";
+"chats.message.detail.signalNote.lastHop" = "Um rádio mede apenas o que ele próprio ouve, por isso isto indica quão bem o seu ouviu %@, o último salto. O sinal dos saltos anteriores não é conhecido.";
+"chats.message.detail.signalNote.lastHopUnknown" = "Um rádio mede apenas o que ele próprio ouve, por isso isto é apenas o último salto até si. O sinal dos saltos anteriores não é conhecido.";
+"chats.message.detail.signalNote.echo" = "Isto indica quão bem o seu rádio ouviu %@ repetir a sua mensagem. Não mostra quão bem esse repetidor o ouviu a si.";
+"chats.path.hop.heardFrom" = "Ouvido de %@";

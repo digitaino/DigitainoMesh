@@ -2745,12 +2745,12 @@
 "signalBars.footer" = "Measures how well nearby repeaters and this radio hear each other, and shows the best link in the toolbar. On stock firmware the app does the measuring, which transmits a discovery request and occasional probes.";
 
 /* Packet Scope (opt-in CoreScope observer lookup) */
-"packetScope.header" = "Packet Scope";
+"packetScope.header" = "Netwerkweergave";
 "packetScope.toggle" = "Berichtdekking opzoeken";
 "packetScope.server" = "Server";
 "packetScope.observerCounts" = "Aantal waarnemers bij berichten tonen";
 "packetScope.observerCountsFooter" = "Toont ook bij elk bericht dat je verstuurt hoeveel waarnemers het hoorden, door je verzonden berichten automatisch op te zoeken zolang een chat open is.";
-"packetScope.footer" = "Voegt een netwerkweergave toe aan de acties van een bericht, met welke mesh-waarnemers het pakket hoorden en met welk signaalniveau. Bij het opzoeken wordt de pakket-ID (nooit de inhoud) via de internetverbinding van je telefoon naar de onderstaande server gestuurd. De dekking hangt af van het waarnemersnetwerk van de server. Plaatsnamen komen van Apple, dat de gepubliceerde locaties van repeaters en waarnemers krijgt, nooit die van jou.";
+"packetScope.footer" = "Deze informatie komt van internet, niet van je radio of de mesh. Voegt een netwerkweergave toe aan de acties van een bericht, met welke mesh-waarnemers het pakket hoorden en met welk signaalniveau. Bij het opzoeken wordt de pakket-ID (nooit de inhoud) via de internetverbinding van je telefoon naar de onderstaande server gestuurd. De dekking hangt af van het waarnemersnetwerk van de server. Plaatsnamen komen van Apple, dat de gepubliceerde locaties van repeaters en waarnemers krijgt, nooit die van jou.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

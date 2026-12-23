@@ -9,7 +9,8 @@ enum MessageRouteScreen: Identifiable {
   case path
   /// Every echo of a sent message at once. Opened from Repeat Details; it has no row of its own.
   case repeats
-  /// The observer network's view of this packet, the opt-in CoreScope lookup. The fetch happens
+  /// The observer network's view of this packet, the opt-in CoreScope lookup, or its introduction
+  /// while that is off. The fetch happens
   /// on the presented screen, never from rendering its row: opening it is the user-initiated
   /// moment the privacy contract keys on.
   case networkView
@@ -27,6 +28,7 @@ struct ActionsRouteSection: View {
     static let verticalPadding: CGFloat = 12
     static let leadingSpacing: CGFloat = 12
     static let iconWidth: CGFloat = 20
+    static let stackSpacing: CGFloat = 2
     static let captionSpacing: CGFloat = 6
   }
 
@@ -66,7 +68,12 @@ struct ActionsRouteSection: View {
           .font(.body.weight(.medium))
           .frame(width: Metrics.iconWidth)
           .accessibilityHidden(true)
-        Text(L10n.Chats.Chats.Message.Action.networkView)
+        VStack(alignment: .leading, spacing: Metrics.stackSpacing) {
+          Text(L10n.Chats.Chats.Message.Action.networkView)
+          Text(L10n.Chats.Chats.Message.Action.networkViewSource)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
         Spacer(minLength: Metrics.leadingSpacing)
         Image(systemName: "chevron.right")
           .font(.caption.weight(.semibold))

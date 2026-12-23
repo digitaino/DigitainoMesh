@@ -855,10 +855,10 @@
 "packetScope.refresh" = "Odśwież";
 "packetScope.loading" = "Sprawdzanie obserwatorów…";
 "packetScope.notObserved" = "Żaden obserwator nie usłyszał tego pakietu";
-"packetScope.notObservedFooter" = "Pakiet nie dotarł do sieci obserwatorów — mimo to mógł zostać dostarczony w sieci mesh. Obserwatory obejmują tylko własny region.";
-"packetScope.coverageFooter" = "Zasięg odzwierciedla tylko skonfigurowaną sieć obserwatorów. Wiadomość może zostać dostarczona bez bycia zaobserwowaną.";
+"packetScope.notObservedFooter" = "Żaden obserwator zgłaszający do %@ nie usłyszał tej wiadomości. Mimo to mogła dotrzeć: obserwatorzy obejmują tylko własną okolicę.";
+"packetScope.coverageFooter" = "Te informacje pochodzą z internetu, od obserwatorów zgłaszających do %@, a nie z radia ani sieci mesh. Wiadomość mogła też dotrzeć do miejsc bez obserwatora.";
 "packetScope.error.disabled" = "Packet Scope jest wyłączony w Ustawieniach.";
-"packetScope.error.invalidBaseUrl" = "Adres serwera Packet Scope nie jest prawidłowym adresem HTTPS.";
+"packetScope.error.invalidBaseUrl" = "Adres serwera nie jest prawidłowym adresem HTTPS. Zmień go w Ustawienia > Czaty.";
 "packetScope.error.invalidResponse" = "Serwer obserwatorów wysłał odpowiedź, której aplikacja nie mogła odczytać.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -913,3 +913,17 @@
 "packetScope.heardAt" = "Usłyszane przez";
 "packetScope.relayedBy" = "Przekazane przez";
 "packetScope.allAreas" = "Wszystkie obszary";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "Z internetu, nie z sieci mesh: obserwatorzy zgłaszający do %@";
+"packetScope.defaultServerArea" = "To własny serwer aplikacji, który obejmuje okolice Austin w Teksasie. Jeśli jesteś gdzie indziej, wpisz serwer CoreScope dla swojego regionu w Ustawienia > Czaty.";
+"packetScope.intro.headline" = "Zobacz, dokąd dotarła wiadomość";
+"packetScope.intro.internetTitle" = "Z internetu, nie z sieci mesh";
+"packetScope.intro.internetBody" = "Radio nie wie, dokąd wiadomość dotarła po wysłaniu. Widok sieci sprawdza to przez połączenie internetowe telefonu.";
+"packetScope.intro.observersTitle" = "Zgłaszane przez obserwatorów";
+"packetScope.intro.observersBody" = "Obserwatorzy to radia podłączone do internetu, które zgłaszają usłyszane wiadomości do serwera CoreScope. Jeśli w okolicy nie ma obserwatorów, Widok sieci nie może stwierdzić, czy wiadomość tam dotarła.";
+"packetScope.intro.customServer" = "Ten serwer wybrano w Ustawienia > Czaty.";
+"packetScope.intro.privacyTitle" = "Co wysyła telefon";
+"packetScope.intro.privacyBody" = "Na ten serwer trafia identyfikator pakietu wiadomości, nigdy jej treść. Apple otrzymuje opublikowane położenia przekaźników i obserwatorów, aby znaleźć nazwy miejscowości, nigdy Twoje.";
+"packetScope.intro.turnOn" = "Włącz";
+"packetScope.intro.turnOffNote" = "Możesz to wyłączyć w Ustawienia > Czaty.";

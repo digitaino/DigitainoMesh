@@ -853,10 +853,10 @@
 "packetScope.refresh" = "刷新";
 "packetScope.loading" = "正在检查观察站…";
 "packetScope.notObserved" = "没有观察站听到此数据包";
-"packetScope.notObservedFooter" = "该数据包未到达观察站网络——但仍可能已在网状网中送达。观察站仅覆盖其所在区域。";
-"packetScope.coverageFooter" = "覆盖情况仅反映所配置的观察站网络。消息可能已送达但未被观察到。";
+"packetScope.notObservedFooter" = "向 %@ 报告的观察站都没有听到这条消息。它仍可能已送达：观察站只覆盖自己所在的地区。";
+"packetScope.coverageFooter" = "这些信息通过互联网来自向 %@ 报告的观察站，而非你的电台或网状网。消息也可能到达了没有观察站的地方。";
 "packetScope.error.disabled" = "Packet Scope 已在设置中关闭。";
-"packetScope.error.invalidBaseUrl" = "Packet Scope 服务器地址不是有效的 HTTPS URL。";
+"packetScope.error.invalidBaseUrl" = "服务器地址不是有效的 HTTPS URL。请在“设置”>“聊天”中修改。";
 "packetScope.error.invalidResponse" = "观察站服务器返回了应用无法读取的响应。";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -911,3 +911,17 @@
 "packetScope.heardAt" = "收到者";
 "packetScope.relayedBy" = "中继者";
 "packetScope.allAreas" = "所有地区";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "来自互联网，而非网状网：向 %@ 报告的观察站";
+"packetScope.defaultServerArea" = "这是本应用自带的服务器，覆盖得克萨斯州奥斯汀地区。如果你在其他地方，请在“设置”>“聊天”中填写你所在地区的 CoreScope 服务器。";
+"packetScope.intro.headline" = "看看你的消息到了哪里";
+"packetScope.intro.internetTitle" = "来自互联网，而非网状网";
+"packetScope.intro.internetBody" = "电台无法知道消息发出后去了哪里。“网络视图”会通过手机的互联网连接查询。";
+"packetScope.intro.observersTitle" = "由观察站报告";
+"packetScope.intro.observersBody" = "观察站是接入互联网的电台，会把听到的消息报告给 CoreScope 服务器。如果某个地区没有观察站，“网络视图”就无法判断消息是否到达那里。";
+"packetScope.intro.customServer" = "这是你在“设置”>“聊天”中选择的服务器。";
+"packetScope.intro.privacyTitle" = "手机会发送什么";
+"packetScope.intro.privacyBody" = "只会把消息的数据包标识符发送到此服务器，绝不发送文本。为查询地名，Apple 会收到中继和观察站公布的位置，绝不会收到你的位置。";
+"packetScope.intro.turnOn" = "打开";
+"packetScope.intro.turnOffNote" = "你可以在“设置”>“聊天”中关闭。";

@@ -850,10 +850,10 @@
 "packetScope.refresh" = "Actualizar";
 "packetScope.loading" = "Comprobando observadores…";
 "packetScope.notObserved" = "Ningún observador oyó este paquete";
-"packetScope.notObservedFooter" = "El paquete no llegó a la red de observadores; aun así puede haberse entregado en la malla. Los observadores solo cubren su propia región.";
-"packetScope.coverageFooter" = "La cobertura refleja solo la red de observadores configurada. Un mensaje puede entregarse sin ser observado.";
+"packetScope.notObservedFooter" = "Ningún observador que informa a %@ oyó este mensaje. Aun así puede haber llegado: los observadores solo cubren su propia zona.";
+"packetScope.coverageFooter" = "Esto llega por internet de los observadores que informan a %@, no de tu radio ni de la malla. El mensaje también puede haber llegado a lugares sin observador.";
 "packetScope.error.disabled" = "Packet Scope está desactivado en Ajustes.";
-"packetScope.error.invalidBaseUrl" = "La dirección del servidor de Packet Scope no es una URL HTTPS válida.";
+"packetScope.error.invalidBaseUrl" = "La dirección del servidor no es una URL HTTPS válida. Cámbiala en Ajustes > Chats.";
 "packetScope.error.invalidResponse" = "El servidor de observadores envió una respuesta que la app no pudo leer.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -908,3 +908,17 @@
 "packetScope.heardAt" = "Oído por";
 "packetScope.relayedBy" = "Retransmitido por";
 "packetScope.allAreas" = "Todas las zonas";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "De internet, no de la malla: observadores que informan a %@";
+"packetScope.defaultServerArea" = "Este es el servidor propio de la app y cubre la zona de Austin, Texas. Si estás en otro lugar, escribe un servidor CoreScope de tu zona en Ajustes > Chats.";
+"packetScope.intro.headline" = "Mira hasta dónde llegó tu mensaje";
+"packetScope.intro.internetTitle" = "De internet, no de la malla";
+"packetScope.intro.internetBody" = "Tu radio no puede saber adónde fue un mensaje después de enviarse. Vista de red lo consulta con la conexión a internet del teléfono.";
+"packetScope.intro.observersTitle" = "Lo informan los observadores";
+"packetScope.intro.observersBody" = "Los observadores son radios conectadas a internet que informan de los mensajes que oyen a un servidor CoreScope. Si no hay observadores en una zona, Vista de red no puede saber si un mensaje llegó allí.";
+"packetScope.intro.customServer" = "Elegiste este servidor en Ajustes > Chats.";
+"packetScope.intro.privacyTitle" = "Lo que envía tu teléfono";
+"packetScope.intro.privacyBody" = "El identificador del paquete del mensaje, nunca su texto, va a este servidor. Apple recibe las ubicaciones publicadas de repetidores y observadores para buscar los nombres de lugares, nunca la tuya.";
+"packetScope.intro.turnOn" = "Activar";
+"packetScope.intro.turnOffNote" = "Puedes desactivarla en Ajustes > Chats.";

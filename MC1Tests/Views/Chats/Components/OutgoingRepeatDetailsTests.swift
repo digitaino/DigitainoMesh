@@ -61,10 +61,9 @@ struct OutgoingRepeatDetailsTests {
     let firstHopName = resolveRepeaters ? "Ridge" : L10n.Chats.Chats.Path.Hop.unknown
     let secondHopName = resolveRepeaters ? "Valley" : L10n.Chats.Chats.Path.Hop.unknown
     let labels = accessibilityNodes(in: host.window).compactMap(\.accessibilityLabel)
-    let earliestTitle = pillTitle(hops: 1, snr: 6.5)
-    #expect(labels.contains([earliestTitle, L10n.Chats.Chats.Path.Arrival.first].joined(separator: ", ")))
-    #expect(labels.contains { $0.contains(pillTitle(hops: 1, snr: 4.2)) })
-    #expect(labels.contains { $0.contains(pillTitle(hops: 2, snr: 1.9)) })
+    #expect(labels.contains([pillTitle(hops: 1), L10n.Chats.Chats.Path.Arrival.first].joined(separator: ", ")))
+    #expect(labels.contains(L10n.Chats.Chats.Path.Arrival.offsetAccessibility(pillTitle(hops: 1), "3s")))
+    #expect(labels.contains(L10n.Chats.Chats.Path.Arrival.offsetAccessibility(pillTitle(hops: 2), "8s")))
     #expect(labels.contains(endpointLabel(L10n.Chats.Chats.Path.Hop.sender, Self.localRadioName)))
     #expect(labels.contains(hopRowLabel(index: 1, name: firstHopName)))
     #expect(!labels.contains { $0.contains(L10n.Chats.Chats.Path.Hop.number(2)) })
@@ -74,9 +73,13 @@ struct OutgoingRepeatDetailsTests {
     })
     let receiverValue = try #require(receiver.accessibilityValue)
     #expect(receiverValue.contains(L10n.Chats.Chats.Path.Hop.rssi(-92)))
+    // The reading names its hop, by ID when no repeater matches it.
+    let firstSource = resolveRepeaters ? "Ridge" : "A3"
+    #expect(receiverValue.contains(L10n.Chats.Chats.Path.Hop.heardFrom(firstSource)))
+    #expect(labels.contains(L10n.Chats.Chats.Message.Detail.SignalNote.echo(firstSource)))
 
     let twoHopPill = try #require(accessibilityNodes(in: host.window).first {
-      $0.accessibilityLabel?.contains(pillTitle(hops: 2, snr: 1.9)) == true
+      $0.accessibilityLabel?.hasPrefix("\(pillTitle(hops: 2)), ") == true
     })
     try #require(twoHopPill.accessibilityActivate())
 
@@ -88,6 +91,8 @@ struct OutgoingRepeatDetailsTests {
     let selected = accessibilityNodes(in: host.window).compactMap(\.accessibilityLabel)
     #expect(selected.contains(hopRowLabel(index: 1, name: firstHopName)))
     #expect(selected.contains(hopRowLabel(index: 2, name: secondHopName)))
+    let secondSource = resolveRepeaters ? "Valley" : "B4"
+    #expect(selected.contains(L10n.Chats.Chats.Message.Detail.SignalNote.echo(secondSource)))
   }
 
   @Test
@@ -308,14 +313,8 @@ struct OutgoingRepeatDetailsTests {
     return (appState, message, viewModel)
   }
 
-  private func pillTitle(hops: Int, snr: Double) -> String {
-    let hopText = hops == 1
-      ? L10n.Chats.Chats.Repeats.Hop.singular
-      : L10n.Chats.Chats.Repeats.Hop.plural(hops)
-    let snrText = snr.formatted(.number.precision(.fractionLength(1)))
-      + " "
-      + L10n.RemoteNodes.RemoteNodes.Status.snrBadgeUnit
-    return "\(hopText) · \(snrText)"
+  private func pillTitle(hops: Int) -> String {
+    hops == 1 ? L10n.Chats.Chats.Repeats.Hop.singular : L10n.Chats.Chats.Repeats.Hop.plural(hops)
   }
 
   private func hopRowLabel(index: Int, name: String) -> String {

@@ -1576,3 +1576,13 @@
 
 /* Subtitle when a message-only variable is used in a Quick Message */
 "chats.quickReply.unavailable.repliesOnly" = "메시지에 답장할 때만 사용할 수 있습니다";
+
+/* DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID */
+"chats.message.action.networkView" = "네트워크 보기";
+"chats.message.action.networkViewSource" = "무전기가 아닌 인터넷 보고";
+"chats.message.detail.label.signalLastHop" = "나에게 온 마지막 홉";
+"chats.message.detail.label.signalFromSender" = "발신자의 신호";
+"chats.message.detail.signalNote.lastHop" = "무전기는 직접 들은 신호만 측정하므로, 이 값은 마지막 홉인 %@의 신호를 내 무전기가 얼마나 잘 들었는지를 나타냅니다. 이전 홉의 신호는 알 수 없습니다.";
+"chats.message.detail.signalNote.lastHopUnknown" = "무전기는 직접 들은 신호만 측정하므로, 이 값은 나에게 온 마지막 홉의 신호일 뿐입니다. 이전 홉의 신호는 알 수 없습니다.";
+"chats.message.detail.signalNote.echo" = "%@의 재전송을 내 무전기가 얼마나 잘 들었는지를 나타냅니다. 그 중계기가 내 신호를 얼마나 잘 들었는지는 알 수 없습니다.";
+"chats.path.hop.heardFrom" = "수신 신호: %@";

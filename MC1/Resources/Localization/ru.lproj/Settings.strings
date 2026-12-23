@@ -2745,12 +2745,12 @@
 "signalBars.footer" = "Measures how well nearby repeaters and this radio hear each other, and shows the best link in the toolbar. On stock firmware the app does the measuring, which transmits a discovery request and occasional probes.";
 
 /* Packet Scope (opt-in CoreScope observer lookup) */
-"packetScope.header" = "Packet Scope";
+"packetScope.header" = "Сетевой вид";
 "packetScope.toggle" = "Проверять покрытие сообщений";
 "packetScope.server" = "Сервер";
 "packetScope.observerCounts" = "Показывать число наблюдателей у сообщений";
 "packetScope.observerCountsFooter" = "Также показывает у каждого отправленного вами сообщения, сколько наблюдателей его услышали, автоматически проверяя ваши отправленные сообщения, пока открыт чат.";
-"packetScope.footer" = "Добавляет в действия сообщения сетевой вид: какие наблюдатели mesh-сети услышали его пакет и с каким уровнем сигнала. При проверке идентификатор пакета (но не его содержимое) отправляется на указанный ниже сервер через интернет-соединение телефона. Покрытие зависит от сети наблюдателей сервера. Названия мест даёт Apple: ей отправляются опубликованные координаты ретрансляторов и наблюдателей, но не ваши.";
+"packetScope.footer" = "Эти данные приходят из интернета, а не с вашей рации и не из mesh-сети. Добавляет в действия сообщения сетевой вид: какие наблюдатели mesh-сети услышали его пакет и с каким уровнем сигнала. При проверке идентификатор пакета (но не его содержимое) отправляется на указанный ниже сервер через интернет-соединение телефона. Покрытие зависит от сети наблюдателей сервера. Названия мест даёт Apple: ей отправляются опубликованные координаты ретрансляторов и наблюдателей, но не ваши.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

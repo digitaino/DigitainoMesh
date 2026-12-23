@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Line of Sight coverage";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Pick a point and Line of Sight shades where a radio there should reach. You can type antenna heights and find a repeater by name.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "See where your message got to";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "Network View shows how many areas a message reached and how far it went. This comes from the internet, where observers report the messages they hear, not from your radio. Hold a message and tap Network View to turn it on.";

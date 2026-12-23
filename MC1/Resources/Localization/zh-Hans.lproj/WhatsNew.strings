@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "视距覆盖范围";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "选择一个点，“视距分析”会标出那里的电台应能到达的范围。你可以直接输入天线高度，并按名称查找中继器。";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "看看你的消息到了哪里";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "“网络视图”会显示消息到达了多少个地区以及传了多远。这些信息来自互联网，由观察站报告其听到的消息，而非来自你的电台。长按一条消息并轻点“网络视图”即可打开。";

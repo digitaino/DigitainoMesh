@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Couverture en ligne de vue";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Choisissez un point et l’outil Ligne de vue colore la zone qu’une radio devrait atteindre depuis cet endroit. Vous pouvez saisir la hauteur des antennes et chercher un répéteur par son nom.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Voyez jusqu’où votre message est allé";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "La Vue réseau montre combien de zones un message a atteintes et jusqu’où il est allé. Ces informations viennent d’internet, où des observateurs signalent les messages qu’ils entendent, pas de votre radio. Appuyez longuement sur un message et touchez Vue réseau pour l’activer.";

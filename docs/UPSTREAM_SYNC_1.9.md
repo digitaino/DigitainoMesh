@@ -394,8 +394,17 @@ reactions unchanged; no message group smaller, no channel name or pin changed.
   with the screen locked, a weather alert tap with the app closed, a reaction seen from a stock
   app, Bluetooth ↔ Wi-Fi.
 - Map screens under MapLibre 7.1, the search pill and the message sheet by eye; an iPad pass.
-- `fastlane beta`.
+- "What to Test", the tester groups and Apple's beta review, in App Store Connect.
+
+**Changed from upstream's message sheet (2026-12-22):** the SNR is the last hop's, so it is no longer
+beside the hop count in the sheet's row or on the arrival capsules. The details call it "Last hop to
+you", name the repeater, and say that earlier hops are unknown; for a sent message, that the echo's
+signal doesn't show how well the repeater heard you (`MessageSignalSource`). Only a message heard
+with no repeater in between keeps it in the row. Expect conflicts here on the next sync.
 
 **Merged into `main` and pushed 2026-12-22**, on the owner's word, with the changes made after the
 install: one details row per message, Path & Details at full height, and the rebuilt Network View
 (docs/PACKET_SCOPE.md).
+
+**Uploaded to TestFlight 2026-12-23** as 1.9.0 (1), with `xcodebuild archive` and `-exportArchive`.
+`fastlane beta` is upstream's: it signs and uploads `io.pocketmesh.app`, not this app.

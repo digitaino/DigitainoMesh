@@ -152,6 +152,18 @@ struct MessageActionAvailabilityTests {
     #expect(message.isDirectRouted == true)
   }
 
+  // MARK: - canViewPacketScope
+
+  /// The row is how people find the feature, so being off must not hide it. Nothing is looked up
+  /// until it is turned on (`PacketScopeServiceTests`).
+  @Test
+  func `Network View needs a packet identity and nothing else`() {
+    var message = makeMessage(channelIndex: 0)
+    #expect(!MessageActionAvailability(message: message).canViewPacketScope)
+    message = message.copy { $0.packetContentHash = "0123456789abcdef" }
+    #expect(MessageActionAvailability(message: message).canViewPacketScope)
+  }
+
   // MARK: - canSendDM
 
   @Test

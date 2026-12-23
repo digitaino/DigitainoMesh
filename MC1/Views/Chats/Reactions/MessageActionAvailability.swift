@@ -10,21 +10,16 @@ struct MessageActionAvailability {
   let canSendDM: Bool
   let canShowRepeatDetails: Bool
   let canViewPath: Bool
-  /// Network View: the opt-in CoreScope lookup needs both halves — the feature
-  /// switched on, and a wire identity for this message (incoming correlation, or
-  /// an echo for outgoing; a message with neither has nothing to look up).
+  /// Network View: needs a wire identity for this message (incoming correlation, or an echo for
+  /// outgoing). Not gated on the feature being on: while it is off the row opens an introduction
+  /// that offers it, and looks nothing up.
   let canViewPacketScope: Bool
   let canDelete: Bool
   let canReact: Bool
   /// True when the actions sheet shows the path disclosure.
   let showsPathDetail: Bool
 
-  init(
-    message: MessageDTO,
-    packetScopeEnabled: Bool = UserDefaults.standard.bool(
-      forKey: AppStorageKey.packetScopeEnabled.rawValue
-    )
-  ) {
+  init(message: MessageDTO) {
     canReply = !message.isOutgoing
     canCopy = true
     canSendAgain = message.isOutgoing
@@ -37,7 +32,7 @@ struct MessageActionAvailability {
     canViewPath = !message.isOutgoing
       && message.isFloodRouted
       && !(message.pathNodes?.isEmpty ?? true)
-    canViewPacketScope = packetScopeEnabled && message.packetContentHash != nil
+    canViewPacketScope = message.packetContentHash != nil
     canDelete = true
     // An outgoing channel row resolves its sender from the connected node when the sheet sends.
     canReact = !message.isChannelMessage || message.isOutgoing

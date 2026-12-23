@@ -852,10 +852,10 @@
 "packetScope.refresh" = "Aggiorna";
 "packetScope.loading" = "Verifica degli osservatori…";
 "packetScope.notObserved" = "Nessun osservatore ha ricevuto questo pacchetto";
-"packetScope.notObservedFooter" = "Il pacchetto non ha raggiunto la rete di osservatori — potrebbe comunque essere stato consegnato nella mesh. Gli osservatori coprono solo la propria regione.";
-"packetScope.coverageFooter" = "La copertura riflette solo la rete di osservatori configurata. Un messaggio può essere consegnato senza essere osservato.";
+"packetScope.notObservedFooter" = "Nessun osservatore che invia dati a %@ ha sentito questo messaggio. Può essere arrivato lo stesso: gli osservatori coprono solo la propria zona.";
+"packetScope.coverageFooter" = "Queste informazioni arrivano via internet dagli osservatori che inviano dati a %@, non dalla tua radio o dalla mesh. Il messaggio può aver raggiunto anche luoghi senza osservatori.";
 "packetScope.error.disabled" = "Packet Scope è disattivato nelle Impostazioni.";
-"packetScope.error.invalidBaseUrl" = "L'indirizzo del server Packet Scope non è un URL HTTPS valido.";
+"packetScope.error.invalidBaseUrl" = "L’indirizzo del server non è un URL HTTPS valido. Modificalo in Impostazioni > Chat.";
 "packetScope.error.invalidResponse" = "Il server degli osservatori ha inviato una risposta che l’app non è riuscita a leggere.";
 
 /* Location: PacketScopeDetailView.swift - propagation summary and per-observer detail */
@@ -910,3 +910,17 @@
 "packetScope.heardAt" = "Sentito da";
 "packetScope.relayedBy" = "Ritrasmesso da";
 "packetScope.allAreas" = "Tutte le zone";
+
+/* DigitainoMesh: where Network View's information comes from, and turning it on. %@ is the server's address */
+"packetScope.source" = "Da internet, non dalla mesh: osservatori che inviano dati a %@";
+"packetScope.defaultServerArea" = "Questo è il server dell’app e copre la zona di Austin, in Texas. Se sei altrove, inserisci un server CoreScope della tua zona in Impostazioni > Chat.";
+"packetScope.intro.headline" = "Scopri fin dove è arrivato il messaggio";
+"packetScope.intro.internetTitle" = "Da internet, non dalla mesh";
+"packetScope.intro.internetBody" = "La tua radio non può sapere dove è andato un messaggio dopo l’invio. Vista di rete lo chiede tramite la connessione internet del telefono.";
+"packetScope.intro.observersTitle" = "Segnalato dagli osservatori";
+"packetScope.intro.observersBody" = "Gli osservatori sono radio collegate a internet che segnalano i messaggi che sentono a un server CoreScope. Senza osservatori in una zona, Vista di rete non può dire se un messaggio è arrivato lì.";
+"packetScope.intro.customServer" = "Hai scelto questo server in Impostazioni > Chat.";
+"packetScope.intro.privacyTitle" = "Che cosa invia il telefono";
+"packetScope.intro.privacyBody" = "L’identificatore del pacchetto del messaggio, mai il testo, va a questo server. Apple riceve le posizioni pubblicate di ripetitori e osservatori per trovare i nomi delle località, mai la tua.";
+"packetScope.intro.turnOn" = "Attiva";
+"packetScope.intro.turnOffNote" = "Puoi disattivarla in Impostazioni > Chat.";

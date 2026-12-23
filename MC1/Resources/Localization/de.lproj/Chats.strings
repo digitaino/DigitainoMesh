@@ -1630,3 +1630,12 @@
 /* Location: MessagePathSheet.swift - Section header for path */
 /* Location: MessagePathMapView.swift - Path map button and sheet navigation title */
 "chats.path.map" = "Pfadkarte";
+
+/* DigitainoMesh: whose signal a reading is, and that Network View is internet data. %@ is a repeater's name or ID */
+"chats.message.action.networkViewSource" = "Berichte aus dem Internet, nicht vom Funkgerät";
+"chats.message.detail.label.signalLastHop" = "Letzter Sprung zu dir";
+"chats.message.detail.label.signalFromSender" = "Signal vom Absender";
+"chats.message.detail.signalNote.lastHop" = "Ein Funkgerät misst nur, was es selbst hört. Der Wert zeigt also, wie gut deins %@ gehört hat, den letzten Sprung. Das Signal früherer Sprünge ist nicht bekannt.";
+"chats.message.detail.signalNote.lastHopUnknown" = "Ein Funkgerät misst nur, was es selbst hört. Der Wert gilt also nur für den letzten Sprung zu dir. Das Signal früherer Sprünge ist nicht bekannt.";
+"chats.message.detail.signalNote.echo" = "So gut hat dein Funkgerät gehört, wie %@ deine Nachricht wiederholt hat. Wie gut dieser Repeater dich gehört hat, zeigt der Wert nicht.";
+"chats.path.hop.heardFrom" = "Gehört von %@";

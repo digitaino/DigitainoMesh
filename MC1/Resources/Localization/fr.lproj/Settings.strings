@@ -2745,12 +2745,12 @@
 "signalBars.footer" = "Measures how well nearby repeaters and this radio hear each other, and shows the best link in the toolbar. On stock firmware the app does the measuring, which transmits a discovery request and occasional probes.";
 
 /* Packet Scope (opt-in CoreScope observer lookup) */
-"packetScope.header" = "Packet Scope";
+"packetScope.header" = "Vue réseau";
 "packetScope.toggle" = "Consulter la couverture des messages";
 "packetScope.server" = "Serveur";
 "packetScope.observerCounts" = "Afficher le nombre d'observateurs sur les messages";
 "packetScope.observerCountsFooter" = "Affiche également, sur chaque message que vous envoyez, combien d'observateurs l'ont entendu, en consultant automatiquement vos messages envoyés tant qu'une conversation est ouverte.";
-"packetScope.footer" = "Ajoute une vue réseau aux actions d'un message, montrant quels observateurs du maillage ont entendu son paquet et à quel niveau de signal. La consultation envoie l'identifiant du paquet (jamais son contenu) au serveur ci-dessous via la connexion internet du téléphone. La couverture dépend du réseau d'observateurs surveillé par le serveur. Les noms de villes viennent d’Apple, qui reçoit les positions publiées des répéteurs et des observateurs, jamais la vôtre.";
+"packetScope.footer" = "Ces informations viennent d’internet, pas de votre radio ni du maillage. Ajoute une vue réseau aux actions d'un message, montrant quels observateurs du maillage ont entendu son paquet et à quel niveau de signal. La consultation envoie l'identifiant du paquet (jamais son contenu) au serveur ci-dessous via la connexion internet du téléphone. La couverture dépend du réseau d'observateurs surveillé par le serveur. Les noms de villes viennent d’Apple, qui reçoit les positions publiées des répéteurs et des observateurs, jamais la vôtre.";
 
 // MARK: - Signal Mapper Data (Settings > Signal Mapper > Data)
 

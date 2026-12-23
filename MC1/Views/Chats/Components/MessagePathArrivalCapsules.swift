@@ -133,6 +133,8 @@ struct MessagePathArrivalCapsules: View {
     } else {
       nil
     }
+    // Beside a hop count the reading looks like the whole route's. The hop list names its hop.
+    if let hopText, arrival.hopCount != 0 { return hopText }
     guard let snr = arrival.snr else {
       if let hopText { return hopText }
       return showsHopCount

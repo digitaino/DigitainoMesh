@@ -179,3 +179,8 @@
 "whatsNew.losCoverage.title" = "Dekking in Zichtlijn";
 /* What's New v1.9 (fork) - Line of Sight coverage map, description */
 "whatsNew.losCoverage.description" = "Kies een punt en Zichtlijn kleurt in hoe ver een radio daar zou moeten reiken. Je kunt antennehoogtes intypen en een repeater op naam zoeken.";
+
+/* What's New v1.9 (fork) - Network View, title */
+"whatsNew.networkView.title" = "Zie hoe ver je bericht kwam";
+/* What's New v1.9 (fork) - Network View, description. The feature is off until turned on from the message sheet. */
+"whatsNew.networkView.description" = "Netwerkweergave toont hoeveel gebieden een bericht bereikte en hoe ver het kwam. Dit komt van internet, waar waarnemers melden welke berichten ze horen, niet van je radio. Houd een bericht ingedrukt en tik op Netwerkweergave om het aan te zetten.";

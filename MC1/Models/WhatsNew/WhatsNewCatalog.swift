@@ -10,6 +10,17 @@ enum WhatsNewCatalog {
     WhatsNewRelease(
       version: WhatsNewVersion(major: 1, minor: 9),
       items: [
+        // Off until turned on, so the text says how, and that it is internet data, not the mesh.
+        WhatsNewItem(
+          symbol: "dot.radiowaves.up.forward",
+          title: L10n.WhatsNew.WhatsNew.NetworkView.title,
+          description: L10n.WhatsNew.WhatsNew.NetworkView.description
+        ),
+        WhatsNewItem(
+          symbol: "hand.tap",
+          title: L10n.WhatsNew.WhatsNew.MessageActions.title,
+          description: L10n.WhatsNew.WhatsNew.MessageActions.description
+        ),
         WhatsNewItem(
           symbol: "eye",
           title: L10n.WhatsNew.WhatsNew.LosCoverage.title,
