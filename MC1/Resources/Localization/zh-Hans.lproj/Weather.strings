@@ -100,12 +100,6 @@
 /* Location: WeatherConditionsSection.swift - My location page before permission, above the one tap that asks for it */
 "weather.place.useMyLocationPrompt" = "查看你所在位置的天气。";
 
-/* Location: WeatherCopy.swift - Radio row, how old the alert list is. %@ is a time like "8:02 PM" */
-"weather.radioRow.alertsAsOf" = "预警截至 %@";
-
-/* Location: WeatherCopy.swift - Radio row when no alert list has ever arrived */
-"weather.radioRow.noAlertList" = "暂无预警列表";
-
 /* Location: WeatherFormatting.swift - A forecast point named after a site in a town. %1$@ is the town, %2$@ the site like "Luis Munoz Marin International Airport" */
 
 // MARK: - Alerts card
@@ -201,9 +195,6 @@
 "weather.coverage.unknown" = "不确定是否覆盖 %@";
 
 // MARK: - Alerts list
-
-/* Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name */
-"weather.alertsList.title" = "%@ 区域内的预警";
 
 /* Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived */
 "weather.alertsList.notReceived" = "已列出，未收到";
@@ -335,21 +326,6 @@
 
 /* Location: WeatherConditionsSection.swift - The same, distance unknown. %1$@ is the station's town */
 "weather.now.nearbyReadingUnknown" = "最近的观测：%1$@";
-
-/* Location: WeatherCopy.swift - Link to the stations screen, %1$lld is how many stations came in the radio's batch (two or more), %2$@ the radio's name */
-"weather.now.stationsInArea" = "%2$@ 区域内有 %1$lld 个站点";
-
-/* Location: WeatherCopy.swift - Link to the stations screen with one station in the radio's batch, %@ is the radio's name */
-"weather.now.stationsInAreaOne" = "%@ 区域内有 1 个站点";
-
-/* Location: WeatherCopy.swift - Link to the stations screen when answers to single-station requests are held as well. %1$lld is every station the screen shows, %2$lld how many came in the radio's batch, %3$@ the radio's name */
-"weather.now.stationsWithArea" = "%1$lld 个气象站，其中 %2$lld 个在 %3$@ 区域内";
-
-/* Location: WeatherCopy.swift - Link to the stations screen when none came in a batch, %lld is how many (two or more) */
-"weather.now.stations" = "%lld 个气象站";
-
-/* Location: WeatherCopy.swift - Link to the stations screen with one station, none in a batch */
-"weather.now.stationsOne" = "1 个气象站";
 
 // MARK: - Sky
 
@@ -841,29 +817,6 @@
 
 // MARK: - About
 
-/* Location: WeatherRadioView.swift - Section header above the five lines that say how asking works */
-"weather.about.howItWorks" = "工作方式";
-
-/* Location: WeatherRadioView.swift - How it works, first line */
-"weather.about.line1" = "你的请求通过 #meshwx 发出，发给气象电台。";
-
-/* Location: WeatherRadioView.swift - How it works, second line */
-"weather.about.line2" = "它的回答在 #meshwx 上广播。";
-
-/* Location: WeatherRadioView.swift - How it works, third line */
-"weather.about.line3" = "每一台收听的手机都会保留它，包括别人请求的回答。";
-
-/* Location: WeatherRadioView.swift - How it works, fourth line */
-"weather.about.line4" = "请求会占用大家共用的空中时间。";
-
-/* Location: WeatherRadioView.swift - How it works, fifth line: what a request carries about the asker (phase 2) */
-"weather.about.line5" = "请求还会附带你电台公钥的开头部分；对于“我的位置”，还会附带所询问的坐标。";
-/* Location: WeatherRadioView.swift - Section of weather radios */
-"weather.about.radios" = "气象电台";
-
-/* Location: WeatherRadioView.swift - Footer under the weather radios */
-"weather.about.radiosFooter" = "请求会发送到当前使用的气象电台。";
-
 /* Location: WeatherRadioView.swift - Row that lets the app choose the weather radio */
 "weather.about.automatic" = "自动选择";
 
@@ -876,31 +829,14 @@
 /* Location: WeatherRadioView.swift - A weather radio never heard */
 "weather.about.notHeard" = "尚未听到";
 
-/* Location: WeatherRadioView.swift - The weather radio's Weather Service feed is healthy */
-"weather.about.feedOK" = "气象局数据源正常";
-
-/* Location: WeatherRadioView.swift - The weather radio's own Weather Service office has sent nothing for over 4 hours, usual on a quiet night. %@ is a duration like "5 h" */
-"weather.about.feedQuiet" = "已 %@ 未收到其气象局办公室的内容";
-
 /* Location: WeatherRadioView.swift - The weather radio has never received anything from the Weather Service */
 "weather.about.feedNone" = "未收到气象局数据";
-
-/* Location: WeatherRadioView.swift - A weather radio heard without an advert */
-"weather.about.noAdvert" = "尚未发送广播通告";
-
-/* Location: WeatherRadioView.swift - The weather radio requests go to */
-"weather.about.inUse" = "使用中";
 
 /* Location: WeatherRadioView.swift - Detail on a weather radio row when two radios share its name or its four hex digits (phase 2). %@ is the name, or the digits */
 "weather.about.conflict" = "两台电台都使用 %@";
 
 /* Location: WeatherRadioView.swift - Footer under the weather radios while two radios share a name or an id (phase 2). %@ is the name, or the four hex digits */
 "weather.about.conflictFooter" = "两台电台都使用 %@。在你选择其中一台之前，应用不会使用任何一台，也不会通知它们的预警。";
-/* Location: WeatherRadioView.swift - Channel slot label */
-"weather.about.channelSlot" = "频道槽位";
-
-/* Location: WeatherRadioView.swift - Channel slot value, %lld is the slot number */
-"weather.about.slot" = "槽位 %lld";
 
 /* Location: WeatherRadioView.swift - Channel slot value when #meshwx is not on your radio */
 "weather.about.noSlot" = "不在你的电台上";
@@ -914,31 +850,19 @@
 /* Location: WeatherRadioView.swift - Channel slot value while your radio is not connected or still syncing */
 "weather.about.radioOffline" = "你的电台未连接";
 
-/* Location: WeatherRadioView.swift - Button that forgets the source radio's weather */
-"weather.about.clear" = "清除已收到的天气";
-
-/* Location: WeatherRadioView.swift - Footer under the clear button, %@ is the radio's name */
-"weather.about.clearFooter" = "从此手机中删除从 %@ 收到的所有内容。";
-
 /* Location: WeatherRadioView.swift - Alert title before clearing, %@ is the radio's name */
-"weather.about.alert.title" = "清除从 %@ 收到的天气？";
+"weather.about.alert.title" = "删除从 %@ 收到的天气？";
 
 /* Location: WeatherRadioView.swift - Alert message before clearing, %@ is the radio's name */
 "weather.about.alert.message" = "其预警、观测、预报和报告将从此手机中删除。%@ 再次广播时，它们会重新出现。";
 
 /* Location: WeatherRadioView.swift - Alert button that clears */
-"weather.about.alert.clear" = "清除";
+"weather.about.alert.clear" = "删除";
 
 // MARK: - What the weather radio covers
 
 /* Location: WeatherRadioView.swift - Section header for what the weather radio says it covers */
 "weather.covers.header" = "覆盖范围";
-
-/* Location: WeatherRadioView.swift - Row label for the area the radio covers */
-"weather.covers.area" = "区域";
-
-/* Location: WeatherRadioView.swift - The circle the radio stated. %1$@ is a radius like "120 km", %2$@ the place at its centre */
-"weather.covers.circle" = "%2$@ 周围 %1$@ 以内";
 
 /* Location: WeatherRadioView.swift - The radio stated no area filter at all */
 "weather.covers.everywhere" = "其气象局数据源提供的全部内容";
@@ -946,32 +870,17 @@
 /* Location: WeatherRadioView.swift - Row label for the forecast zones the radio covers */
 "weather.covers.zones" = "预报区";
 
-/* Location: WeatherRadioView.swift - How many zones the radio listed, %lld is two or more */
-"weather.covers.zoneCount" = "%lld 个预报区";
-
-/* Location: WeatherRadioView.swift - The radio listed one zone */
-"weather.covers.zoneCountOne" = "1 个预报区";
-
 /* Location: WeatherRadioView.swift - The radio had to cut a list to fit, so what is missing from it may still be covered. %@ is the list it did send */
 "weather.covers.andMore" = "%@，以及未列出的其他部分";
 
 /* Location: WeatherRadioView.swift - Row label for the Weather Service offices the radio carries */
 "weather.covers.offices" = "气象局办公室";
 
-/* Location: WeatherRadioView.swift - Row label for how many stations one hourly report can carry */
-"weather.covers.stations" = "每份报告的站点数";
-
 /* Location: WeatherRadioView.swift - The cap on one hourly report, %lld is the number */
 "weather.covers.stationCap" = "最多 %lld 个";
 
-/* Location: WeatherRadioView.swift - Footer saying when the radio said this. %1$@ is the radio's name, %2$@ a time */
-"weather.covers.stated" = "%1$@ 如此说明；收到于 %2$@";
-
 /* Location: WeatherRadioView.swift - Shown when the radio has not said what it covers, %@ is its name at the start of a sentence */
 "weather.covers.none" = "%@ 尚未说明其覆盖范围。";
-
-/* Location: WeatherRadioView.swift - Footer under the ask, saying what the statement is for */
-"weather.covers.noneFooter" = "没有这项说明，本机无法区分「在覆盖区外的地点」和「未被告知的地点」，因此两者都不作断言。";
 
 /* Location: WeatherRadioView.swift - Request button asking the radio what it covers */
 "weather.request.askCoverage" = "询问覆盖范围";
@@ -980,9 +889,6 @@
 "weather.update.item.coverage" = "覆盖范围";
 
 // MARK: - Your requests
-
-/* Location: WeatherRadioView.swift - Header of this phone's own requests; the newest three are listed */
-"weather.requests.newest" = "你的请求";
 
 /* Location: WeatherRadioView.swift - Footer under the requests this phone sent */
 "weather.requests.footer" = "本机请求过的内容。每个回答都是广播发出的，所以所有收听的人也都收到了。";
@@ -1055,12 +961,6 @@
 "weather.heard.text" = "气象局文本";
 
 // MARK: - Cached from the channel
-
-/* Location: WeatherRadioView.swift - Row opening what this phone kept from the channel, %lld is how many things */
-"weather.cache.row" = "来自频道的缓存（%lld）";
-
-/* Location: WeatherCachedView.swift - Screen title */
-"weather.cache.title" = "来自频道的缓存";
 
 /* Location: WeatherCachedView.swift - Header saying where all of it came from */
 "weather.cache.intro" = "这里的一切都是在 #meshwx 上听到的。本机无法知道其中任何一项是谁请求的。";
@@ -1279,9 +1179,6 @@
 
 /* Location: WeatherRadioView.swift - Row opening the whole request log, %lld is how many it holds */
 "weather.requests.all" = "全部请求（%lld）";
-
-/* Location: WeatherRadioView.swift - Title of that screen */
-"weather.requests.allTitle" = "全部请求";
 
 // MARK: - Channel traffic
 
@@ -1804,3 +1701,174 @@
 
 /* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
 "weather.map.panel" = "面板大小";
+
+/* Location: WeatherRadioView.swift - Title of the weather radio's own page */
+"weather.radio.title" = "气象电台";
+
+/* Location: WeatherRadioView.swift - Header: what the radio sends without being asked */
+"weather.radio.byItself" = "自动送达";
+
+/* Location: WeatherRadioView.swift - How often warnings come */
+"weather.radio.asTheyHappen" = "一有就发";
+
+/* Location: WeatherRadioView.swift - How many alerts are in force */
+"weather.radio.active" = "%lld 条生效";
+
+/* Location: WeatherRadioView.swift - No alert is held */
+"weather.radio.noneReceived" = "未收到";
+
+/* Location: WeatherRadioView.swift - Row: the bot's full list of alerts */
+"weather.radio.list" = "完整预警列表";
+
+/* Location: WeatherRadioView.swift - How often the list comes */
+"weather.radio.everyThreeHours" = "每 3 小时";
+
+/* Location: WeatherRadioView.swift - How often station readings come. %lld is how many stations this phone holds */
+"weather.radio.everyHour" = "每小时 · 已有 %lld 个";
+
+/* Location: WeatherRadioView.swift - Header: what is sent only as an answer */
+"weather.radio.onAsk" = "仅在有人请求时";
+
+/* Location: WeatherRadioView.swift - Row under it */
+"weather.radio.forecast" = "预报";
+
+/* Location: WeatherRadioView.swift - Nothing of that kind has arrived */
+"weather.radio.notYet" = "尚无";
+
+/* Location: WeatherRadioView.swift - Footer: who hears the answer, and what a request gives away */
+"weather.radio.onAskNote" = "所有收听 #meshwx 的人都会收到回答。你发送的内容包含你电台密钥的一部分；询问“我的位置”时还包含你的坐标。";
+
+/* Location: WeatherRadioView.swift - Header: what to look at when the radio is not heard */
+"weather.radio.check" = "检查事项";
+
+/* Location: WeatherRadioView.swift - First thing, already true */
+"weather.radio.checkConnected" = "你的电台已连接";
+
+/* Location: WeatherRadioView.swift - Second thing */
+"weather.radio.checkSignal" = "换一个信号更好的地方试试";
+
+/* Location: WeatherRadioView.swift - Third thing. %@ is the radio's name */
+"weather.radio.checkOff" = "%@ 可能已关闭";
+
+/* Location: WeatherRadioView.swift - Under it with no other radio known */
+"weather.radio.checkWait" = "本机无法开启它。它恢复后会自动出现。";
+
+/* Location: WeatherRadioView.swift - Under it when another radio is listed below */
+"weather.radio.checkOther" = "你可以在下方选择另一个。";
+
+/* Location: WeatherRadioView.swift - Header over the radios to choose from */
+"weather.radio.nearby" = "气象电台";
+
+/* Location: WeatherRadioView.swift - Footer under them */
+"weather.radio.nearbyNote" = "应用会选择能听到且覆盖你所在地点的电台。";
+
+/* Location: WeatherRadioView.swift - In a radio's row. %@ is a town */
+"weather.radio.covers" = "覆盖 %@";
+
+/* Location: WeatherRadioView.swift - In a radio's row. %@ is a town */
+"weather.radio.coversNot" = "不覆盖 %@";
+
+/* Location: WeatherRadioView.swift - What it covers. %1$@ is a distance, %2$@ the town at the centre */
+"weather.radio.area" = "覆盖 %2$@ 周围 %1$@";
+
+/* Location: WeatherRadioView.swift - Accessibility label of the small map of that circle */
+"weather.radio.areaMap" = "覆盖范围地图";
+
+/* Location: WeatherRadioView.swift - Row to the technical page, and its title */
+"weather.radio.advanced" = "高级";
+
+/* Location: WeatherRadioAdvancedView.swift - Header on the technical page */
+"weather.radio.channel" = "频道";
+
+/* Location: WeatherRadioAdvancedView.swift - The channel's place on the user's radio */
+"weather.radio.slot" = "你电台上的槽位 %lld";
+
+/* Location: WeatherRadioAdvancedView.swift - Row to the channel's traffic */
+"weather.radio.heardAll" = "频道上听到的全部内容";
+
+/* Location: WeatherRadioAdvancedView.swift - Header on the technical page */
+"weather.radio.onPhone" = "在本机上";
+
+/* Location: WeatherRadioAdvancedView.swift - Row and title: this phone's requests */
+"weather.radio.asked" = "你请求过的内容";
+
+/* Location: WeatherRadioAdvancedView.swift - Row and title: everything held from the channel */
+"weather.radio.saved" = "保存在此的天气";
+
+/* Location: WeatherRadioAdvancedView.swift - Header over the radio's own technical facts. %@ is its name */
+"weather.radio.details" = "%@ 详情";
+
+/* Location: WeatherRadioAdvancedView.swift - The radio's four-character id */
+"weather.radio.id" = "ID";
+
+/* Location: WeatherRadioAdvancedView.swift - How many stations an hourly report can hold */
+"weather.radio.perReport" = "每份小时报告的站点数";
+
+/* Location: WeatherRadioAdvancedView.swift - Footer. %1$@ is the radio's name, %2$@ a time */
+"weather.radio.stated" = "来自 %1$@ 自身，收到时间：%2$@。";
+
+/* Location: WeatherRadioAdvancedView.swift - Red button: remove everything received */
+"weather.radio.delete" = "删除已保存的天气";
+
+/* Location: WeatherRadioAdvancedView.swift - Footer under it. %@ is the radio's name */
+"weather.radio.deleteNote" = "删除从 %1$@ 收到的全部内容。%1$@ 再次发送后会重新出现。";
+
+/* Location: WeatherRadioCopy.swift - The page's headline, and the last row on Now. %@ is the radio's name */
+"weather.radio.working" = "%@ 工作正常";
+
+/* Location: WeatherRadioCopy.swift - The same, when the radio has not been heard for 90 minutes */
+"weather.radio.notHearing" = "听不到 %@";
+
+/* Location: WeatherRadioCopy.swift - The same, when messages were missed or the alert list is old */
+"weather.radio.mayMiss" = "可能缺少部分预警";
+
+/* Location: WeatherRadioCopy.swift - The same, when the radio is on but has no Weather Service data */
+"weather.radio.noFeed" = "%@ 没有收到天气数据";
+
+/* Location: WeatherRadioCopy.swift - The same, when no weather radio is known */
+"weather.radio.none" = "尚未听到气象电台";
+
+/* Location: WeatherRadioCopy.swift - The same, when the firmware or the channel stops weather arriving */
+"weather.radio.blocked" = "天气无法送达本机";
+
+/* Location: WeatherRadioCopy.swift - Under the headline. %@ is an age like "2 min ago" */
+"weather.radio.workingDetail" = "%@听到，并且正在接收气象局的数据。";
+
+/* Location: WeatherRadioCopy.swift - Under the headline when its Weather Service office has sent nothing for hours. %1$@ is an age, %2$@ a length of time */
+"weather.radio.workingQuiet" = "%1$@听到。其气象局办公室已有 %2$@ 没有新内容，这在平静的日子很正常。";
+
+/* Location: WeatherRadioCopy.swift - Under the headline. %1$@ is an age, %2$@ a time */
+"weather.radio.notHearingDetail" = "上次听到：%1$@（%2$@）。新的预警可能无法送达本机。";
+
+/* Location: WeatherRadioCopy.swift - The same when it was never heard live */
+"weather.radio.neverHeard" = "尚未听到。新的预警可能无法送达本机。";
+
+/* Location: WeatherRadioCopy.swift - Under "Your radio isn't connected" */
+"weather.radio.offlineDetail" = "连接之前，新的预警无法送达。已收到的内容仍在这里。";
+
+/* Location: WeatherRadioCopy.swift - Under "No weather radio heard yet" */
+"weather.radio.noneDetail" = "有气象电台进入范围后，会以类似 WX-AUS 的名称出现在节点中。";
+
+/* Location: WeatherRadioCopy.swift - Under "Some alerts may be missing". %@ is the radio's name */
+"weather.radio.missedDetail" = "本机漏收了 %@ 的消息。请求预警列表可以补上。";
+
+/* Location: WeatherRadioCopy.swift - The same, when the list is old. %@ is a time */
+"weather.radio.listOldDetail" = "最近一份完整预警列表的时间是 %@。每 3 小时会有一份新的。";
+
+/* Location: WeatherRadioCopy.swift - The same, when none has arrived */
+"weather.radio.noListDetail" = "完整的预警列表尚未到达。它每 3 小时发送一次。";
+
+/* Location: WeatherRadioCopy.swift - Under "isn't getting weather data" */
+"weather.radio.noFeedDetail" = "它已开启，但没有收到气象局的任何内容。新的预警可能不会到达。";
+
+/* Location: WeatherRadioCopy.swift - Under it, on My location */
+"weather.radio.insideYou" = "你在其覆盖范围内。";
+
+/* Location: WeatherRadioCopy.swift - Under it, for a saved place. %@ is a town */
+"weather.radio.inside" = "%@ 在其覆盖范围内。";
+
+/* Location: WeatherRadioCopy.swift - Under it. %@ is a town */
+"weather.radio.outside" = "%@ 不在其覆盖范围内，那里的预警可能不会到达。";
+
+/* Location: WeatherRadioCopy.swift - Under it. %@ is a town */
+"weather.radio.unsure" = "尚不确定是否包含 %@。";

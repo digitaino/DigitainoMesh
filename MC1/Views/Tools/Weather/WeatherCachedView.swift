@@ -28,7 +28,7 @@ struct WeatherCachedView: View {
           .font(.subheadline)
           .foregroundStyle(.secondary)
         if !screen.snapshot.heard.isEmpty {
-          Picker(L10n.Weather.Weather.Cache.title, selection: $isNewestFirst) {
+          Picker(L10n.Weather.Weather.Radio.saved, selection: $isNewestFirst) {
             Text(L10n.Weather.Weather.Cache.byKind).tag(false)
             Text(L10n.Weather.Weather.Cache.newestFirst).tag(true)
           }
@@ -57,7 +57,7 @@ struct WeatherCachedView: View {
     .listStyle(.insetGrouped)
     .weatherReadableWidth()
     .themedCanvas(theme)
-    .navigationTitle(L10n.Weather.Weather.Cache.title)
+    .navigationTitle(L10n.Weather.Weather.Radio.saved)
     .navigationBarTitleDisplayMode(.inline)
     .weatherPendingBar(model: screen.model, requestsOnScreen: [])
     .weatherToolChrome()

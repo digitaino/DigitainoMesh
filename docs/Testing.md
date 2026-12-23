@@ -212,7 +212,7 @@ their own `MC1UITests` scheme, so the `MC1` scheme's Test action is still the un
 | `WeatherDrillInsStayOnPage` | From a non-first page: the station (via the honesty line), the forecast discussion, the radio page. Asserts the station screen names that page's place and that every drill-in returns to the same page. |
 | `WeatherUpdateLive` | **One** request. Taps Update on My location, waits up to 60 s for the caption to settle ("… answered at …", "No answer at …", "Everything is current"), screenshots before and after. |
 | `WeatherPlacesRoundTrip` | Adds "Llano, TX" by search, confirms the page appeared, removes it by swiping the row, confirms the page is gone. Skips if Llano is already saved. |
-| `WeatherNotificationsScreen` | Radio row → Alert notifications, screenshot, back out. Changes nothing. |
+| `WeatherNotificationsScreen` | The menu under the place's name → Alert notifications, screenshot, back out. Changes nothing. |
 
 ### The two commands
 

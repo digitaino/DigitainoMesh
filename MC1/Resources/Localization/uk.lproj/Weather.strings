@@ -100,12 +100,6 @@
 /* Location: WeatherConditionsSection.swift - My location page before permission, above the one tap that asks for it */
 "weather.place.useMyLocationPrompt" = "Подивіться погоду там, де ви є.";
 
-/* Location: WeatherCopy.swift - Radio row, how old the alert list is. %@ is a time like "8:02 PM" */
-"weather.radioRow.alertsAsOf" = "попередження станом на %@";
-
-/* Location: WeatherCopy.swift - Radio row when no alert list has ever arrived */
-"weather.radioRow.noAlertList" = "списку попереджень ще немає";
-
 /* Location: WeatherFormatting.swift - A forecast point named after a site in a town. %1$@ is the town, %2$@ the site like "Luis Munoz Marin International Airport" */
 
 // MARK: - Alerts card
@@ -201,9 +195,6 @@
 "weather.coverage.unknown" = "Невідомо, чи охоплює %@";
 
 // MARK: - Alerts list
-
-/* Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name */
-"weather.alertsList.title" = "Попередження в зоні %@";
 
 /* Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived */
 "weather.alertsList.notReceived" = "У списку, не отримано";
@@ -335,21 +326,6 @@
 
 /* Location: WeatherConditionsSection.swift - The same, distance unknown. %1$@ is the station's town */
 "weather.now.nearbyReadingUnknown" = "Найближче зведення: %1$@";
-
-/* Location: WeatherCopy.swift - Link to the stations screen, %1$lld is how many stations came in the radio's batch (two or more), %2$@ the radio's name */
-"weather.now.stationsInArea" = "Станцій у зоні %2$@: %1$lld";
-
-/* Location: WeatherCopy.swift - Link to the stations screen with one station in the radio's batch, %@ is the radio's name */
-"weather.now.stationsInAreaOne" = "1 станція в зоні %@";
-
-/* Location: WeatherCopy.swift - Link to the stations screen when answers to single-station requests are held as well. %1$lld is every station the screen shows, %2$lld how many came in the radio's batch, %3$@ the radio's name */
-"weather.now.stationsWithArea" = "Метеостанцій: %1$lld, у зоні %3$@: %2$lld";
-
-/* Location: WeatherCopy.swift - Link to the stations screen when none came in a batch, %lld is how many (two or more) */
-"weather.now.stations" = "Метеостанцій: %lld";
-
-/* Location: WeatherCopy.swift - Link to the stations screen with one station, none in a batch */
-"weather.now.stationsOne" = "1 метеостанція";
 
 // MARK: - Sky
 
@@ -841,29 +817,6 @@
 
 // MARK: - About
 
-/* Location: WeatherRadioView.swift - Section header above the five lines that say how asking works */
-"weather.about.howItWorks" = "Як це працює";
-
-/* Location: WeatherRadioView.swift - How it works, first line */
-"weather.about.line1" = "Ваш запит іде в #meshwx, адресований метеоботу.";
-
-/* Location: WeatherRadioView.swift - How it works, second line */
-"weather.about.line2" = "Його відповідь транслюється в #meshwx.";
-
-/* Location: WeatherRadioView.swift - How it works, third line */
-"weather.about.line3" = "Кожен телефон, який слухає, зберігає її, зокрема й відповіді на чужі запити.";
-
-/* Location: WeatherRadioView.swift - How it works, fourth line */
-"weather.about.line4" = "Запит витрачає ефірний час, спільний для всіх.";
-
-/* Location: WeatherRadioView.swift - How it works, fifth line: what a request carries about the asker (phase 2) */
-"weather.about.line5" = "Запит також містить початок відкритого ключа вашого радіо, а для «Моє місцеположення» — координати, про які він питає.";
-/* Location: WeatherRadioView.swift - Section of weather radios */
-"weather.about.radios" = "Метеоботи";
-
-/* Location: WeatherRadioView.swift - Footer under the weather radios */
-"weather.about.radiosFooter" = "Запити надходять до метеобота, який використовується.";
-
 /* Location: WeatherRadioView.swift - Row that lets the app choose the weather radio */
 "weather.about.automatic" = "Вибирати автоматично";
 
@@ -876,31 +829,14 @@
 /* Location: WeatherRadioView.swift - A weather radio never heard */
 "weather.about.notHeard" = "ще не чути";
 
-/* Location: WeatherRadioView.swift - The weather radio's Weather Service feed is healthy */
-"weather.about.feedOK" = "Потік метеослужби в нормі";
-
-/* Location: WeatherRadioView.swift - The weather radio's own Weather Service office has sent nothing for over 4 hours, usual on a quiet night. %@ is a duration like "5 h" */
-"weather.about.feedQuiet" = "нічого від його бюро метеослужби вже %@";
-
 /* Location: WeatherRadioView.swift - The weather radio has never received anything from the Weather Service */
 "weather.about.feedNone" = "дані метеослужби не отримано";
-
-/* Location: WeatherRadioView.swift - A weather radio heard without an advert */
-"weather.about.noAdvert" = "ще не оголосив себе";
-
-/* Location: WeatherRadioView.swift - The weather radio requests go to */
-"weather.about.inUse" = "використовується";
 
 /* Location: WeatherRadioView.swift - Detail on a weather radio row when two radios share its name or its four hex digits (phase 2). %@ is the name, or the digits */
 "weather.about.conflict" = "%@ використовують два радіо";
 
 /* Location: WeatherRadioView.swift - Footer under the weather radios while two radios share a name or an id (phase 2). %@ is the name, or the four hex digits */
 "weather.about.conflictFooter" = "%@ використовують два радіо. Застосунок не використовуватиме жодне й не сповіщатиме про їхні попередження, доки ви не виберете одне.";
-/* Location: WeatherRadioView.swift - Channel slot label */
-"weather.about.channelSlot" = "Слот каналу";
-
-/* Location: WeatherRadioView.swift - Channel slot value, %lld is the slot number */
-"weather.about.slot" = "Слот %lld";
 
 /* Location: WeatherRadioView.swift - Channel slot value when #meshwx is not on your radio */
 "weather.about.noSlot" = "Немає на вашій рації";
@@ -914,31 +850,19 @@
 /* Location: WeatherRadioView.swift - Channel slot value while your radio is not connected or still syncing */
 "weather.about.radioOffline" = "Ваша рація не підключена";
 
-/* Location: WeatherRadioView.swift - Button that forgets the source radio's weather */
-"weather.about.clear" = "Очистити отриману погоду";
-
-/* Location: WeatherRadioView.swift - Footer under the clear button, %@ is the radio's name */
-"weather.about.clearFooter" = "Видаляє з цього телефона все, що отримано від %@.";
-
 /* Location: WeatherRadioView.swift - Alert title before clearing, %@ is the radio's name */
-"weather.about.alert.title" = "Очистити погоду, отриману від %@?";
+"weather.about.alert.title" = "Видалити погоду, отриману від %@?";
 
 /* Location: WeatherRadioView.swift - Alert message before clearing, %@ is the radio's name */
 "weather.about.alert.message" = "Його попередження, дані, прогнози та зведення буде видалено з цього телефона. Вони повернуться, коли %@ знову їх передасть.";
 
 /* Location: WeatherRadioView.swift - Alert button that clears */
-"weather.about.alert.clear" = "Очистити";
+"weather.about.alert.clear" = "Видалити";
 
 // MARK: - What the weather radio covers
 
 /* Location: WeatherRadioView.swift - Section header for what the weather radio says it covers */
 "weather.covers.header" = "Що він охоплює";
-
-/* Location: WeatherRadioView.swift - Row label for the area the radio covers */
-"weather.covers.area" = "Зона";
-
-/* Location: WeatherRadioView.swift - The circle the radio stated. %1$@ is a radius like "120 km", %2$@ the place at its centre */
-"weather.covers.circle" = "У межах %1$@ від %2$@";
 
 /* Location: WeatherRadioView.swift - The radio stated no area filter at all */
 "weather.covers.everywhere" = "Усе, що надходить з його каналу метеослужби";
@@ -946,32 +870,17 @@
 /* Location: WeatherRadioView.swift - Row label for the forecast zones the radio covers */
 "weather.covers.zones" = "Зони прогнозу";
 
-/* Location: WeatherRadioView.swift - How many zones the radio listed, %lld is two or more */
-"weather.covers.zoneCount" = "Зон: %lld";
-
-/* Location: WeatherRadioView.swift - The radio listed one zone */
-"weather.covers.zoneCountOne" = "1 зона";
-
 /* Location: WeatherRadioView.swift - The radio had to cut a list to fit, so what is missing from it may still be covered. %@ is the list it did send */
 "weather.covers.andMore" = "%@ та інші, яких він не перелічив";
 
 /* Location: WeatherRadioView.swift - Row label for the Weather Service offices the radio carries */
 "weather.covers.offices" = "Офіси метеослужби";
 
-/* Location: WeatherRadioView.swift - Row label for how many stations one hourly report can carry */
-"weather.covers.stations" = "Станцій у зведенні";
-
 /* Location: WeatherRadioView.swift - The cap on one hourly report, %lld is the number */
 "weather.covers.stationCap" = "до %lld";
 
-/* Location: WeatherRadioView.swift - Footer saying when the radio said this. %1$@ is the radio's name, %2$@ a time */
-"weather.covers.stated" = "%1$@ повідомив це; отримано %2$@";
-
 /* Location: WeatherRadioView.swift - Shown when the radio has not said what it covers, %@ is its name at the start of a sentence */
 "weather.covers.none" = "%@ ще не повідомив, що він охоплює.";
-
-/* Location: WeatherRadioView.swift - Footer under the ask, saying what the statement is for */
-"weather.covers.noneFooter" = "Без цього телефон не відрізнить місце поза зоною від місця, про яке йому нічого не сказали, тому не стверджує ні того, ні іншого.";
 
 /* Location: WeatherRadioView.swift - Request button asking the radio what it covers */
 "weather.request.askCoverage" = "Запитати, що він охоплює";
@@ -980,9 +889,6 @@
 "weather.update.item.coverage" = "що він охоплює";
 
 // MARK: - Your requests
-
-/* Location: WeatherRadioView.swift - Header of this phone's own requests; the newest three are listed */
-"weather.requests.newest" = "Ваші запити";
 
 /* Location: WeatherRadioView.swift - Footer under the requests this phone sent */
 "weather.requests.footer" = "Про що просив цей телефон. Кожну відповідь транслювали, тож її отримали всі, хто слухав.";
@@ -1055,12 +961,6 @@
 "weather.heard.text" = "Текст метеослужби";
 
 // MARK: - Cached from the channel
-
-/* Location: WeatherRadioView.swift - Row opening what this phone kept from the channel, %lld is how many things */
-"weather.cache.row" = "Збережено з каналу (%lld)";
-
-/* Location: WeatherCachedView.swift - Screen title */
-"weather.cache.title" = "Збережено з каналу";
 
 /* Location: WeatherCachedView.swift - Header saying where all of it came from */
 "weather.cache.intro" = "Усе тут почуто в #meshwx. Цей телефон не знає, хто це запитував.";
@@ -1279,9 +1179,6 @@
 
 /* Location: WeatherRadioView.swift - Row opening the whole request log, %lld is how many it holds */
 "weather.requests.all" = "Усі запити (%lld)";
-
-/* Location: WeatherRadioView.swift - Title of that screen */
-"weather.requests.allTitle" = "Усі запити";
 
 // MARK: - Channel traffic
 
@@ -1804,3 +1701,174 @@
 
 /* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
 "weather.map.panel" = "Розмір панелі";
+
+/* Location: WeatherRadioView.swift - Title of the weather radio's own page */
+"weather.radio.title" = "Метеобот";
+
+/* Location: WeatherRadioView.swift - Header: what the radio sends without being asked */
+"weather.radio.byItself" = "Надходить само";
+
+/* Location: WeatherRadioView.swift - How often warnings come */
+"weather.radio.asTheyHappen" = "Щойно виходять";
+
+/* Location: WeatherRadioView.swift - How many alerts are in force */
+"weather.radio.active" = "діє: %lld";
+
+/* Location: WeatherRadioView.swift - No alert is held */
+"weather.radio.noneReceived" = "Не отримано";
+
+/* Location: WeatherRadioView.swift - Row: the bot's full list of alerts */
+"weather.radio.list" = "Повний список попереджень";
+
+/* Location: WeatherRadioView.swift - How often the list comes */
+"weather.radio.everyThreeHours" = "Кожні 3 години";
+
+/* Location: WeatherRadioView.swift - How often station readings come. %lld is how many stations this phone holds */
+"weather.radio.everyHour" = "Щогодини · отримано: %lld";
+
+/* Location: WeatherRadioView.swift - Header: what is sent only as an answer */
+"weather.radio.onAsk" = "Лише на запит";
+
+/* Location: WeatherRadioView.swift - Row under it */
+"weather.radio.forecast" = "Прогноз";
+
+/* Location: WeatherRadioView.swift - Nothing of that kind has arrived */
+"weather.radio.notYet" = "Поки ні";
+
+/* Location: WeatherRadioView.swift - Footer: who hears the answer, and what a request gives away */
+"weather.radio.onAskNote" = "Відповідь отримують усі, хто слухає #meshwx. У запиті передається частина ключа вашої рації, а для «Моє місцеположення» — і ваші координати.";
+
+/* Location: WeatherRadioView.swift - Header: what to look at when the radio is not heard */
+"weather.radio.check" = "Що перевірити";
+
+/* Location: WeatherRadioView.swift - First thing, already true */
+"weather.radio.checkConnected" = "Вашу рацію підключено";
+
+/* Location: WeatherRadioView.swift - Second thing */
+"weather.radio.checkSignal" = "Спробуйте місце з кращим сигналом";
+
+/* Location: WeatherRadioView.swift - Third thing. %@ is the radio's name */
+"weather.radio.checkOff" = "%@ може бути вимкнений";
+
+/* Location: WeatherRadioView.swift - Under it with no other radio known */
+"weather.radio.checkWait" = "З цього телефона його не ввімкнути. Він з'явиться знову сам.";
+
+/* Location: WeatherRadioView.swift - Under it when another radio is listed below */
+"weather.radio.checkOther" = "Нижче можна вибрати іншого.";
+
+/* Location: WeatherRadioView.swift - Header over the radios to choose from */
+"weather.radio.nearby" = "Метеоботи";
+
+/* Location: WeatherRadioView.swift - Footer under them */
+"weather.radio.nearbyNote" = "Застосунок вибирає того, кого чути й хто охоплює ваше місце.";
+
+/* Location: WeatherRadioView.swift - In a radio's row. %@ is a town */
+"weather.radio.covers" = "охоплює: %@";
+
+/* Location: WeatherRadioView.swift - In a radio's row. %@ is a town */
+"weather.radio.coversNot" = "не охоплює: %@";
+
+/* Location: WeatherRadioView.swift - What it covers. %1$@ is a distance, %2$@ the town at the centre */
+"weather.radio.area" = "Охоплює %1$@ навколо: %2$@";
+
+/* Location: WeatherRadioView.swift - Accessibility label of the small map of that circle */
+"weather.radio.areaMap" = "Карта охоплення";
+
+/* Location: WeatherRadioView.swift - Row to the technical page, and its title */
+"weather.radio.advanced" = "Додатково";
+
+/* Location: WeatherRadioAdvancedView.swift - Header on the technical page */
+"weather.radio.channel" = "Канал";
+
+/* Location: WeatherRadioAdvancedView.swift - The channel's place on the user's radio */
+"weather.radio.slot" = "Слот %lld на вашій рації";
+
+/* Location: WeatherRadioAdvancedView.swift - Row to the channel's traffic */
+"weather.radio.heardAll" = "Усе, що чути в каналі";
+
+/* Location: WeatherRadioAdvancedView.swift - Header on the technical page */
+"weather.radio.onPhone" = "На цьому телефоні";
+
+/* Location: WeatherRadioAdvancedView.swift - Row and title: this phone's requests */
+"weather.radio.asked" = "Про що ви просили";
+
+/* Location: WeatherRadioAdvancedView.swift - Row and title: everything held from the channel */
+"weather.radio.saved" = "Погода, збережена тут";
+
+/* Location: WeatherRadioAdvancedView.swift - Header over the radio's own technical facts. %@ is its name */
+"weather.radio.details" = "Докладніше: %@";
+
+/* Location: WeatherRadioAdvancedView.swift - The radio's four-character id */
+"weather.radio.id" = "ID";
+
+/* Location: WeatherRadioAdvancedView.swift - How many stations an hourly report can hold */
+"weather.radio.perReport" = "Станцій у щогодинному зведенні";
+
+/* Location: WeatherRadioAdvancedView.swift - Footer. %1$@ is the radio's name, %2$@ a time */
+"weather.radio.stated" = "Від самого %1$@, отримано: %2$@.";
+
+/* Location: WeatherRadioAdvancedView.swift - Red button: remove everything received */
+"weather.radio.delete" = "Видалити збережену погоду";
+
+/* Location: WeatherRadioAdvancedView.swift - Footer under it. %@ is the radio's name */
+"weather.radio.deleteNote" = "Видаляє все, отримане від %1$@. Воно повернеться, коли %1$@ передасть це знову.";
+
+/* Location: WeatherRadioCopy.swift - The page's headline, and the last row on Now. %@ is the radio's name */
+"weather.radio.working" = "%@ працює";
+
+/* Location: WeatherRadioCopy.swift - The same, when the radio has not been heard for 90 minutes */
+"weather.radio.notHearing" = "%@ не чути";
+
+/* Location: WeatherRadioCopy.swift - The same, when messages were missed or the alert list is old */
+"weather.radio.mayMiss" = "Частина попереджень могла не дійти";
+
+/* Location: WeatherRadioCopy.swift - The same, when the radio is on but has no Weather Service data */
+"weather.radio.noFeed" = "%@ не отримує даних про погоду";
+
+/* Location: WeatherRadioCopy.swift - The same, when no weather radio is known */
+"weather.radio.none" = "Метеоботів поки не чути";
+
+/* Location: WeatherRadioCopy.swift - The same, when the firmware or the channel stops weather arriving */
+"weather.radio.blocked" = "Погода не може дійти до цього телефона";
+
+/* Location: WeatherRadioCopy.swift - Under the headline. %@ is an age like "2 min ago" */
+"weather.radio.workingDetail" = "Чути %@, дані метеослужби надходять.";
+
+/* Location: WeatherRadioCopy.swift - Under the headline when its Weather Service office has sent nothing for hours. %1$@ is an age, %2$@ a length of time */
+"weather.radio.workingQuiet" = "Чути %1$@. Його офіс метеослужби нічого нового не надсилав %2$@: у спокійний день це звично.";
+
+/* Location: WeatherRadioCopy.swift - Under the headline. %1$@ is an age, %2$@ a time */
+"weather.radio.notHearingDetail" = "Востаннє чути %1$@ (%2$@). Нові попередження можуть не дійти.";
+
+/* Location: WeatherRadioCopy.swift - The same when it was never heard live */
+"weather.radio.neverHeard" = "Поки не чути. Нові попередження можуть не дійти.";
+
+/* Location: WeatherRadioCopy.swift - Under "Your radio isn't connected" */
+"weather.radio.offlineDetail" = "Поки її не підключено, нові попередження не надійдуть. Усе отримане раніше лишилося тут.";
+
+/* Location: WeatherRadioCopy.swift - Under "No weather radio heard yet" */
+"weather.radio.noneDetail" = "Вони з'являються серед вузлів з назвами на кшталт WX-AUS, коли опиняються в зоні прийому.";
+
+/* Location: WeatherRadioCopy.swift - Under "Some alerts may be missing". %@ is the radio's name */
+"weather.radio.missedDetail" = "Цей телефон пропустив повідомлення від %@. Запит списку попереджень заповнить прогалину.";
+
+/* Location: WeatherRadioCopy.swift - The same, when the list is old. %@ is a time */
+"weather.radio.listOldDetail" = "Останній повний список попереджень: %@. Новий надходить кожні 3 години.";
+
+/* Location: WeatherRadioCopy.swift - The same, when none has arrived */
+"weather.radio.noListDetail" = "Повний список попереджень ще не надійшов. Він надходить кожні 3 години.";
+
+/* Location: WeatherRadioCopy.swift - Under "isn't getting weather data" */
+"weather.radio.noFeedDetail" = "Він увімкнений, але від метеослужби нічого не отримав. Нові попередження можуть не надійти.";
+
+/* Location: WeatherRadioCopy.swift - Under it, on My location */
+"weather.radio.insideYou" = "Ви в його зоні.";
+
+/* Location: WeatherRadioCopy.swift - Under it, for a saved place. %@ is a town */
+"weather.radio.inside" = "%@ — у його зоні.";
+
+/* Location: WeatherRadioCopy.swift - Under it. %@ is a town */
+"weather.radio.outside" = "%@ — поза його зоною, попередження звідти можуть не надійти.";
+
+/* Location: WeatherRadioCopy.swift - Under it. %@ is a town */
+"weather.radio.unsure" = "Неясно, чи входить туди %@.";

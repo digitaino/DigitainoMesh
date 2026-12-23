@@ -9359,14 +9359,6 @@ public enum L10n {
         public static func automaticDetail(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.about.automaticDetail", String(describing: p1), fallback: "Using %@")
         }
-        /// Location: WeatherRadioView.swift - Channel slot label
-        public static let channelSlot = L10n.tr("Weather", "weather.about.channelSlot", fallback: "Channel slot")
-        /// Location: WeatherRadioView.swift - Button that forgets the source radio's weather
-        public static let clear = L10n.tr("Weather", "weather.about.clear", fallback: "Clear received weather")
-        /// Location: WeatherRadioView.swift - Footer under the clear button, %@ is the radio's name
-        public static func clearFooter(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.about.clearFooter", String(describing: p1), fallback: "Removes everything received from %@ from this phone.")
-        }
         /// Location: WeatherRadioView.swift - Detail on a weather radio row when two radios share its name or its four hex digits (phase 2). %@ is the name, or the digits
         public static func conflict(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.about.conflict", String(describing: p1), fallback: "two radios use %@")
@@ -9377,34 +9369,12 @@ public enum L10n {
         }
         /// Location: WeatherRadioView.swift - The weather radio has never received anything from the Weather Service
         public static let feedNone = L10n.tr("Weather", "weather.about.feedNone", fallback: "no Weather Service data received")
-        /// Location: WeatherRadioView.swift - The weather radio's Weather Service feed is healthy
-        public static let feedOK = L10n.tr("Weather", "weather.about.feedOK", fallback: "Weather Service feed OK")
-        /// Location: WeatherRadioView.swift - The weather radio's own Weather Service office has sent nothing for over 4 hours, usual on a quiet night. %@ is a duration like "5 h"
-        public static func feedQuiet(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.about.feedQuiet", String(describing: p1), fallback: "nothing from its Weather Service office for %@")
-        }
         /// Location: WeatherRadioView.swift - When a weather radio was heard, %@ is a time ago
         public static func heard(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.about.heard", String(describing: p1), fallback: "heard %@")
         }
-        /// Location: WeatherRadioView.swift - Section header above the five lines that say how asking works
-        public static let howItWorks = L10n.tr("Weather", "weather.about.howItWorks", fallback: "How it works")
-        /// Location: WeatherRadioView.swift - The weather radio requests go to
-        public static let inUse = L10n.tr("Weather", "weather.about.inUse", fallback: "in use")
         /// Location: WeatherRadioView.swift - Last weather datagram label
         public static let lastMessage = L10n.tr("Weather", "weather.about.lastMessage", fallback: "Last weather message")
-        /// Location: WeatherRadioView.swift - How it works, first line
-        public static let line1 = L10n.tr("Weather", "weather.about.line1", fallback: "Your request goes out on #meshwx, addressed to the weather radio.")
-        /// Location: WeatherRadioView.swift - How it works, second line
-        public static let line2 = L10n.tr("Weather", "weather.about.line2", fallback: "Its answer is broadcast on #meshwx.")
-        /// Location: WeatherRadioView.swift - How it works, third line
-        public static let line3 = L10n.tr("Weather", "weather.about.line3", fallback: "Every phone listening keeps it, including the answers to other people's requests.")
-        /// Location: WeatherRadioView.swift - How it works, fourth line
-        public static let line4 = L10n.tr("Weather", "weather.about.line4", fallback: "Asking costs airtime everyone on the channel shares.")
-        /// Location: WeatherRadioView.swift - How it works, fifth line: what a request carries about the asker (phase 2)
-        public static let line5 = L10n.tr("Weather", "weather.about.line5", fallback: "A request also carries the start of your radio's public key, and for My location, the coordinates it asks about.")
-        /// Location: WeatherRadioView.swift - A weather radio heard without an advert
-        public static let noAdvert = L10n.tr("Weather", "weather.about.noAdvert", fallback: "hasn't announced itself yet")
         /// Location: WeatherRadioView.swift - No weather message received
         public static let noMessage = L10n.tr("Weather", "weather.about.noMessage", fallback: "None received")
         /// Location: WeatherRadioView.swift - Channel slot value when #meshwx is not on your radio
@@ -9413,24 +9383,16 @@ public enum L10n {
         public static let notHeard = L10n.tr("Weather", "weather.about.notHeard", fallback: "not heard yet")
         /// Location: WeatherRadioView.swift - Channel slot value while your radio is not connected or still syncing
         public static let radioOffline = L10n.tr("Weather", "weather.about.radioOffline", fallback: "Your radio isn't connected")
-        /// Location: WeatherRadioView.swift - Section of weather radios
-        public static let radios = L10n.tr("Weather", "weather.about.radios", fallback: "Weather radios")
-        /// Location: WeatherRadioView.swift - Footer under the weather radios
-        public static let radiosFooter = L10n.tr("Weather", "weather.about.radiosFooter", fallback: "Requests go to the weather radio in use.")
-        /// Location: WeatherRadioView.swift - Channel slot value, %lld is the slot number
-        public static func slot(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.about.slot", p1, fallback: "Slot %lld")
-        }
         public enum Alert {
           /// Location: WeatherRadioView.swift - Alert button that clears
-          public static let clear = L10n.tr("Weather", "weather.about.alert.clear", fallback: "Clear")
+          public static let clear = L10n.tr("Weather", "weather.about.alert.clear", fallback: "Delete")
           /// Location: WeatherRadioView.swift - Alert message before clearing, %@ is the radio's name
           public static func message(_ p1: Any) -> String {
             return L10n.tr("Weather", "weather.about.alert.message", String(describing: p1), fallback: "Its alerts, readings, forecasts and reports are removed from this phone. They come back as %@ broadcasts them.")
           }
           /// Location: WeatherRadioView.swift - Alert title before clearing, %@ is the radio's name
           public static func title(_ p1: Any) -> String {
-            return L10n.tr("Weather", "weather.about.alert.title", String(describing: p1), fallback: "Clear weather received from %@?")
+            return L10n.tr("Weather", "weather.about.alert.title", String(describing: p1), fallback: "Delete weather saved from %@?")
           }
         }
       }
@@ -9579,10 +9541,6 @@ public enum L10n {
         }
         /// Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived
         public static let notReceived = L10n.tr("Weather", "weather.alertsList.notReceived", fallback: "Listed, not received")
-        /// Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name
-        public static func title(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.alertsList.title", String(describing: p1), fallback: "Alerts in %@'s area")
-        }
       }
       public enum AppWarning {
         /// Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers a place with its bell on. %@ is the place
@@ -9715,12 +9673,6 @@ public enum L10n {
         public static let narratives = L10n.tr("Weather", "weather.cache.narratives", fallback: "Warning narratives")
         /// Location: WeatherCachedView.swift - Segment showing what is held in the order it arrived
         public static let newestFirst = L10n.tr("Weather", "weather.cache.newestFirst", fallback: "Newest first")
-        /// Location: WeatherRadioView.swift - Row opening what this phone kept from the channel, %lld is how many things
-        public static func row(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.cache.row", p1, fallback: "Cached from the channel (%lld)")
-        }
-        /// Location: WeatherCachedView.swift - Screen title
-        public static let title = L10n.tr("Weather", "weather.cache.title", fallback: "Cached from the channel")
         /// Location: WeatherCachedView.swift - Group of warnings for places other than the one on screen
         public static let warningsElsewhere = L10n.tr("Weather", "weather.cache.warningsElsewhere", fallback: "Warnings for places elsewhere")
       }
@@ -9795,12 +9747,6 @@ public enum L10n {
         public static func andMore(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.covers.andMore", String(describing: p1), fallback: "%@, and more it didn't list")
         }
-        /// Location: WeatherRadioView.swift - Row label for the area the radio covers
-        public static let area = L10n.tr("Weather", "weather.covers.area", fallback: "Area")
-        /// Location: WeatherRadioView.swift - The circle the radio stated. %1$@ is a radius like "120 km", %2$@ the place at its centre
-        public static func circle(_ p1: Any, _ p2: Any) -> String {
-          return L10n.tr("Weather", "weather.covers.circle", String(describing: p1), String(describing: p2), fallback: "Within %1$@ of %2$@")
-        }
         /// Location: WeatherRadioView.swift - The radio stated no area filter at all
         public static let everywhere = L10n.tr("Weather", "weather.covers.everywhere", fallback: "Everything its Weather Service feed carries")
         /// Location: WeatherRadioView.swift - Section header for what the weather radio says it covers
@@ -9809,26 +9755,12 @@ public enum L10n {
         public static func `none`(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.covers.none", String(describing: p1), fallback: "%@ hasn't said what it covers yet.")
         }
-        /// Location: WeatherRadioView.swift - Footer under the ask, saying what the statement is for
-        public static let noneFooter = L10n.tr("Weather", "weather.covers.noneFooter", fallback: "Without it this phone can't tell a place outside its area from one it hasn't been told about, so it claims neither.")
         /// Location: WeatherRadioView.swift - Row label for the Weather Service offices the radio carries
         public static let offices = L10n.tr("Weather", "weather.covers.offices", fallback: "Weather Service offices")
-        /// Location: WeatherRadioView.swift - Footer saying when the radio said this. %1$@ is the radio's name, %2$@ a time
-        public static func stated(_ p1: Any, _ p2: Any) -> String {
-          return L10n.tr("Weather", "weather.covers.stated", String(describing: p1), String(describing: p2), fallback: "%1$@ said this; received %2$@")
-        }
         /// Location: WeatherRadioView.swift - The cap on one hourly report, %lld is the number
         public static func stationCap(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.covers.stationCap", p1, fallback: "up to %lld")
         }
-        /// Location: WeatherRadioView.swift - Row label for how many stations one hourly report can carry
-        public static let stations = L10n.tr("Weather", "weather.covers.stations", fallback: "Stations per report")
-        /// Location: WeatherRadioView.swift - How many zones the radio listed, %lld is two or more
-        public static func zoneCount(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.covers.zoneCount", p1, fallback: "%lld zones")
-        }
-        /// Location: WeatherRadioView.swift - The radio listed one zone
-        public static let zoneCountOne = L10n.tr("Weather", "weather.covers.zoneCountOne", fallback: "1 zone")
         /// Location: WeatherRadioView.swift - Row label for the forecast zones the radio covers
         public static let zones = L10n.tr("Weather", "weather.covers.zones", fallback: "Forecast zones")
       }
@@ -10203,24 +10135,6 @@ public enum L10n {
         public static func report(_ p1: Any, _ p2: Any) -> String {
           return L10n.tr("Weather", "weather.now.report", String(describing: p1), String(describing: p2), fallback: "in %1$@'s %2$@ report")
         }
-        /// Location: WeatherCopy.swift - Link to the stations screen when none came in a batch, %lld is how many (two or more)
-        public static func stations(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.now.stations", p1, fallback: "%lld weather stations")
-        }
-        /// Location: WeatherCopy.swift - Link to the stations screen, %1$lld is how many stations came in the radio's batch (two or more), %2$@ the radio's name
-        public static func stationsInArea(_ p1: Int, _ p2: Any) -> String {
-          return L10n.tr("Weather", "weather.now.stationsInArea", p1, String(describing: p2), fallback: "%1$lld stations in %2$@'s area")
-        }
-        /// Location: WeatherCopy.swift - Link to the stations screen with one station in the radio's batch, %@ is the radio's name
-        public static func stationsInAreaOne(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.now.stationsInAreaOne", String(describing: p1), fallback: "1 station in %@'s area")
-        }
-        /// Location: WeatherCopy.swift - Link to the stations screen with one station, none in a batch
-        public static let stationsOne = L10n.tr("Weather", "weather.now.stationsOne", fallback: "1 weather station")
-        /// Location: WeatherCopy.swift - Link to the stations screen when answers to single-station requests are held as well. %1$lld is every station the screen shows, %2$lld how many came in the radio's batch, %3$@ the radio's name
-        public static func stationsWithArea(_ p1: Int, _ p2: Int, _ p3: Any) -> String {
-          return L10n.tr("Weather", "weather.now.stationsWithArea", p1, p2, String(describing: p3), fallback: "%1$lld weather stations, %2$lld in %3$@'s area")
-        }
         /// Location: WeatherConditionsSection.swift - Accessibility label for the current conditions card, which has no visible title
         public static let summary = L10n.tr("Weather", "weather.now.summary", fallback: "Current conditions")
       }
@@ -10428,13 +10342,163 @@ public enum L10n {
           public static let wide = L10n.tr("Weather", "weather.radar.width.wide", fallback: "Wide")
         }
       }
-      public enum RadioRow {
-        /// Location: WeatherCopy.swift - Radio row, how old the alert list is. %@ is a time like "8:02 PM"
-        public static func alertsAsOf(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.radioRow.alertsAsOf", String(describing: p1), fallback: "alerts as of %@")
+      public enum Radio {
+        /// Location: WeatherRadioView.swift - How many alerts are in force
+        public static func active(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.radio.active", p1, fallback: "%lld active")
         }
-        /// Location: WeatherCopy.swift - Radio row when no alert list has ever arrived
-        public static let noAlertList = L10n.tr("Weather", "weather.radioRow.noAlertList", fallback: "no alert list yet")
+        /// Location: WeatherRadioView.swift - Row to the technical page, and its title
+        public static let advanced = L10n.tr("Weather", "weather.radio.advanced", fallback: "Advanced")
+        /// Location: WeatherRadioView.swift - What it covers. %1$@ is a distance, %2$@ the town at the centre
+        public static func area(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.area", String(describing: p1), String(describing: p2), fallback: "Covers %1$@ around %2$@")
+        }
+        /// Location: WeatherRadioView.swift - Accessibility label of the small map of that circle
+        public static let areaMap = L10n.tr("Weather", "weather.radio.areaMap", fallback: "Map of the area it covers")
+        /// Location: WeatherRadioAdvancedView.swift - Row and title: this phone's requests
+        public static let asked = L10n.tr("Weather", "weather.radio.asked", fallback: "What you asked for")
+        /// Location: WeatherRadioView.swift - How often warnings come
+        public static let asTheyHappen = L10n.tr("Weather", "weather.radio.asTheyHappen", fallback: "As they happen")
+        /// Location: WeatherRadioCopy.swift - The same, when the firmware or the channel stops weather arriving
+        public static let blocked = L10n.tr("Weather", "weather.radio.blocked", fallback: "Weather can't reach this phone")
+        /// Location: WeatherRadioView.swift - Header: what the radio sends without being asked
+        public static let byItself = L10n.tr("Weather", "weather.radio.byItself", fallback: "Comes by itself")
+        /// Location: WeatherRadioAdvancedView.swift - Header on the technical page
+        public static let channel = L10n.tr("Weather", "weather.radio.channel", fallback: "Channel")
+        /// Location: WeatherRadioView.swift - Header: what to look at when the radio is not heard
+        public static let check = L10n.tr("Weather", "weather.radio.check", fallback: "What to check")
+        /// Location: WeatherRadioView.swift - First thing, already true
+        public static let checkConnected = L10n.tr("Weather", "weather.radio.checkConnected", fallback: "Your radio is connected")
+        /// Location: WeatherRadioView.swift - Third thing. %@ is the radio's name
+        public static func checkOff(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.checkOff", String(describing: p1), fallback: "%@ may be off")
+        }
+        /// Location: WeatherRadioView.swift - Under it when another radio is listed below
+        public static let checkOther = L10n.tr("Weather", "weather.radio.checkOther", fallback: "You can choose another one below.")
+        /// Location: WeatherRadioView.swift - Second thing
+        public static let checkSignal = L10n.tr("Weather", "weather.radio.checkSignal", fallback: "Try a spot with a better signal")
+        /// Location: WeatherRadioView.swift - Under it with no other radio known
+        public static let checkWait = L10n.tr("Weather", "weather.radio.checkWait", fallback: "Nothing on this phone can turn it on. It shows up again by itself.")
+        /// Location: WeatherRadioView.swift - In a radio's row. %@ is a town
+        public static func covers(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.covers", String(describing: p1), fallback: "covers %@")
+        }
+        /// Location: WeatherRadioView.swift - In a radio's row. %@ is a town
+        public static func coversNot(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.coversNot", String(describing: p1), fallback: "doesn't cover %@")
+        }
+        /// Location: WeatherRadioAdvancedView.swift - Red button: remove everything received
+        public static let delete = L10n.tr("Weather", "weather.radio.delete", fallback: "Delete saved weather")
+        /// Location: WeatherRadioAdvancedView.swift - Footer under it. %@ is the radio's name
+        public static func deleteNote(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.deleteNote", String(describing: p1), fallback: "Removes everything received from %1$@. It comes back as %1$@ sends it.")
+        }
+        /// Location: WeatherRadioAdvancedView.swift - Header over the radio's own technical facts. %@ is its name
+        public static func details(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.details", String(describing: p1), fallback: "%@ details")
+        }
+        /// Location: WeatherRadioView.swift - How often station readings come. %lld is how many stations this phone holds
+        public static func everyHour(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.radio.everyHour", p1, fallback: "Every hour · %lld held")
+        }
+        /// Location: WeatherRadioView.swift - How often the list comes
+        public static let everyThreeHours = L10n.tr("Weather", "weather.radio.everyThreeHours", fallback: "Every 3 hours")
+        /// Location: WeatherRadioView.swift - Row under it
+        public static let forecast = L10n.tr("Weather", "weather.radio.forecast", fallback: "Forecast")
+        /// Location: WeatherRadioAdvancedView.swift - Row to the channel's traffic
+        public static let heardAll = L10n.tr("Weather", "weather.radio.heardAll", fallback: "Everything heard on the channel")
+        /// Location: WeatherRadioAdvancedView.swift - The radio's four-character id
+        public static let id = L10n.tr("Weather", "weather.radio.id", fallback: "ID")
+        /// Location: WeatherRadioCopy.swift - Under it, for a saved place. %@ is a town
+        public static func inside(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.inside", String(describing: p1), fallback: "%@ is inside its area.")
+        }
+        /// Location: WeatherRadioCopy.swift - Under it, on My location
+        public static let insideYou = L10n.tr("Weather", "weather.radio.insideYou", fallback: "You are inside its area.")
+        /// Location: WeatherRadioView.swift - Row: the bot's full list of alerts
+        public static let list = L10n.tr("Weather", "weather.radio.list", fallback: "Full alert list")
+        /// Location: WeatherRadioCopy.swift - The same, when the list is old. %@ is a time
+        public static func listOldDetail(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.listOldDetail", String(describing: p1), fallback: "The last full alert list is from %@. A new one comes every 3 hours.")
+        }
+        /// Location: WeatherRadioCopy.swift - The same, when messages were missed or the alert list is old
+        public static let mayMiss = L10n.tr("Weather", "weather.radio.mayMiss", fallback: "Some alerts may be missing")
+        /// Location: WeatherRadioCopy.swift - Under "Some alerts may be missing". %@ is the radio's name
+        public static func missedDetail(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.missedDetail", String(describing: p1), fallback: "This phone missed messages from %@. Asking for the alert list fills the gap.")
+        }
+        /// Location: WeatherRadioView.swift - Header over the radios to choose from
+        public static let nearby = L10n.tr("Weather", "weather.radio.nearby", fallback: "Weather radios")
+        /// Location: WeatherRadioView.swift - Footer under them
+        public static let nearbyNote = L10n.tr("Weather", "weather.radio.nearbyNote", fallback: "The app picks the one it hears that covers your place.")
+        /// Location: WeatherRadioCopy.swift - The same when it was never heard live
+        public static let neverHeard = L10n.tr("Weather", "weather.radio.neverHeard", fallback: "It hasn't been heard yet. New warnings may not reach this phone.")
+        /// Location: WeatherRadioCopy.swift - The same, when the radio is on but has no Weather Service data
+        public static func noFeed(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.noFeed", String(describing: p1), fallback: "%@ isn't getting weather data")
+        }
+        /// Location: WeatherRadioCopy.swift - Under "isn't getting weather data"
+        public static let noFeedDetail = L10n.tr("Weather", "weather.radio.noFeedDetail", fallback: "It's on, but nothing from the Weather Service has reached it. New warnings may not arrive.")
+        /// Location: WeatherRadioCopy.swift - The same, when none has arrived
+        public static let noListDetail = L10n.tr("Weather", "weather.radio.noListDetail", fallback: "The full alert list hasn't arrived yet. It comes every 3 hours.")
+        /// Location: WeatherRadioCopy.swift - The same, when no weather radio is known
+        public static let `none` = L10n.tr("Weather", "weather.radio.none", fallback: "No weather radio heard yet")
+        /// Location: WeatherRadioCopy.swift - Under "No weather radio heard yet"
+        public static let noneDetail = L10n.tr("Weather", "weather.radio.noneDetail", fallback: "They show up in Nodes with names like WX-AUS once one is in range.")
+        /// Location: WeatherRadioView.swift - No alert is held
+        public static let noneReceived = L10n.tr("Weather", "weather.radio.noneReceived", fallback: "None received")
+        /// Location: WeatherRadioCopy.swift - The same, when the radio has not been heard for 90 minutes
+        public static func notHearing(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.notHearing", String(describing: p1), fallback: "Not hearing %@")
+        }
+        /// Location: WeatherRadioCopy.swift - Under the headline. %1$@ is an age, %2$@ a time
+        public static func notHearingDetail(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.notHearingDetail", String(describing: p1), String(describing: p2), fallback: "Last heard %1$@ (%2$@). New warnings may not reach this phone.")
+        }
+        /// Location: WeatherRadioView.swift - Nothing of that kind has arrived
+        public static let notYet = L10n.tr("Weather", "weather.radio.notYet", fallback: "Not yet")
+        /// Location: WeatherRadioCopy.swift - Under "Your radio isn't connected"
+        public static let offlineDetail = L10n.tr("Weather", "weather.radio.offlineDetail", fallback: "New warnings can't reach this phone until it is. What already arrived is still here.")
+        /// Location: WeatherRadioView.swift - Header: what is sent only as an answer
+        public static let onAsk = L10n.tr("Weather", "weather.radio.onAsk", fallback: "Only when someone asks")
+        /// Location: WeatherRadioView.swift - Footer: who hears the answer, and what a request gives away
+        public static let onAskNote = L10n.tr("Weather", "weather.radio.onAskNote", fallback: "Everyone listening on #meshwx gets the answer. What you send includes part of your radio's key, and your coordinates when you ask about My location.")
+        /// Location: WeatherRadioAdvancedView.swift - Header on the technical page
+        public static let onPhone = L10n.tr("Weather", "weather.radio.onPhone", fallback: "On this phone")
+        /// Location: WeatherRadioCopy.swift - Under it. %@ is a town
+        public static func outside(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.outside", String(describing: p1), fallback: "%@ is outside its area, so alerts there may not arrive.")
+        }
+        /// Location: WeatherRadioAdvancedView.swift - How many stations an hourly report can hold
+        public static let perReport = L10n.tr("Weather", "weather.radio.perReport", fallback: "Stations in each hourly report")
+        /// Location: WeatherRadioAdvancedView.swift - Row and title: everything held from the channel
+        public static let saved = L10n.tr("Weather", "weather.radio.saved", fallback: "Weather saved here")
+        /// Location: WeatherRadioAdvancedView.swift - The channel's place on the user's radio
+        public static func slot(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.radio.slot", p1, fallback: "Slot %lld on your radio")
+        }
+        /// Location: WeatherRadioAdvancedView.swift - Footer. %1$@ is the radio's name, %2$@ a time
+        public static func stated(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.stated", String(describing: p1), String(describing: p2), fallback: "From %1$@ itself, received %2$@.")
+        }
+        /// Location: WeatherRadioView.swift - Title of the weather radio's own page
+        public static let title = L10n.tr("Weather", "weather.radio.title", fallback: "Weather radio")
+        /// Location: WeatherRadioCopy.swift - Under it. %@ is a town
+        public static func unsure(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.unsure", String(describing: p1), fallback: "It isn't certain that %@ is inside.")
+        }
+        /// Location: WeatherRadioCopy.swift - The page's headline, and the last row on Now. %@ is the radio's name
+        public static func working(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.working", String(describing: p1), fallback: "%@ is working")
+        }
+        /// Location: WeatherRadioCopy.swift - Under the headline. %@ is an age like "2 min ago"
+        public static func workingDetail(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.workingDetail", String(describing: p1), fallback: "Heard %@, and it's getting data from the Weather Service.")
+        }
+        /// Location: WeatherRadioCopy.swift - Under the headline when its Weather Service office has sent nothing for hours. %1$@ is an age, %2$@ a length of time
+        public static func workingQuiet(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.radio.workingQuiet", String(describing: p1), String(describing: p2), fallback: "Heard %1$@. Its Weather Service office has sent nothing new for %2$@, which is usual on a quiet day.")
+        }
       }
       public enum Reports {
         /// Location: WeatherReportsView.swift - Button asking the radio to send the chunks of a report that never arrived, %lld is two or more
@@ -10691,14 +10755,10 @@ public enum L10n {
         public static func all(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.requests.all", p1, fallback: "All requests (%lld)")
         }
-        /// Location: WeatherRadioView.swift - Title of that screen
-        public static let allTitle = L10n.tr("Weather", "weather.requests.allTitle", fallback: "All requests")
         /// Location: WeatherRadioView.swift - How a request ended: the answer arrived
         public static let answered = L10n.tr("Weather", "weather.requests.answered", fallback: "answered")
         /// Location: WeatherRadioView.swift - Footer under the requests this phone sent
         public static let footer = L10n.tr("Weather", "weather.requests.footer", fallback: "What this phone asked for. Every answer was broadcast, so everyone listening got it too.")
-        /// Location: WeatherRadioView.swift - Header of this phone's own requests; the newest three are listed
-        public static let newest = L10n.tr("Weather", "weather.requests.newest", fallback: "Your requests")
         /// Location: WeatherRadioView.swift - How a request ended: nothing came back
         public static let noAnswer = L10n.tr("Weather", "weather.requests.noAnswer", fallback: "no answer")
         /// Location: WeatherRadioView.swift - Shown when this phone has asked for nothing

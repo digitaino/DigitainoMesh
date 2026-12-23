@@ -250,6 +250,23 @@ struct WeatherToolModelTests {
     #expect(model.applyPendingPlaceAction(isLocationAuthorized: false) == true)
   }
 
+  /// The card in Tools named Austin and the page it opened asked for a place: only the card fell back
+  /// to where the phone last was.
+  @Test
+  func `with no fix a visit starts where the phone last was`() throws {
+    let suite = "WeatherOpeningSample-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = WeatherLastPositionStore(defaults: defaults)
+    #expect(WeatherToolModel.openingSample(fix: nil, store: store) == nil)
+
+    let last = WeatherLastPosition(latitude: 30.27, longitude: -97.74, horizontalAccuracy: 5, timestamp: .distantPast)
+    store.position = last
+    #expect(WeatherToolModel.openingSample(fix: nil, store: store) == last.sample)
+    let fix = WeatherLocationSample(latitude: 31.55, longitude: -97.15, horizontalAccuracy: 5, timestamp: .now)
+    #expect(WeatherToolModel.openingSample(fix: fix, store: store) == fix)
+  }
+
   @MainActor
   final class OpenTool {
     var isOpen = true

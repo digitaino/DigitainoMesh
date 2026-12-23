@@ -255,7 +255,8 @@ struct WeatherReportsListView: View {
   var body: some View {
     List {
       Section {
-        ForEach(WeatherReportProduct.allCases, id: \.self) { product in
+        // Space weather is about the sun and the radio, and is under Advanced on the radio's page (§24).
+        ForEach(WeatherReportProduct.allCases.filter { $0 != .spaceWeather }, id: \.self) { product in
           NavigationLink {
             WeatherReportProductView(screen: screen, product: product)
           } label: {

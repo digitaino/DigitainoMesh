@@ -282,42 +282,85 @@ struct WeatherPlacePageTests {
     return state
   }
 
-  @Test
-  func `a fresh list heard recently is not orange`() {
-    let row = WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: 20), now: now)
-    #expect(row.listIsOld == false)
-    #expect(row.missedMessages == false)
-    #expect(row.needsAttention == false)
-    #expect(row.heardAt == now.addingTimeInterval(-120))
+  private func status(
+    _ state: WeatherBotState?, source: WeatherScreenSnapshot.Source?? = nil,
+    banner: WeatherScreenSnapshot.Banner? = nil, isRadioConnected: Bool = true
+  ) -> WeatherRadioStatus {
+    WeatherRadioRow.make(
+      banner: banner, source: source ?? self.source(), state: state, isRadioConnected: isRadioConnected, now: now
+    ).status
   }
 
-  /// The two things the row is orange for, and the case the page would otherwise say nothing
-  /// about at all: no list has ever arrived.
+  private func heard(minutesAgo: Double?) -> WeatherScreenSnapshot.Source {
+    let date = minutesAgo.map { now.addingTimeInterval(-$0 * 60) }
+    return WeatherScreenSnapshot.Source(botID: P.botID, bot: nil, lastHeardAt: date, lastLiveHeardAt: date)
+  }
+
   @Test
-  func `an old list, a missed message and no list at all are all orange`() {
-    #expect(WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: 200), now: now).needsAttention)
-    #expect(WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: nil), now: now).listIsOld)
-    #expect(WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: nil), now: now).needsAttention)
-    #expect(WeatherRadioRow.make(source: source(), state: nil, now: now).needsAttention)
+  func `a radio heard lately with a fresh list is working`() {
+    let row = WeatherRadioRow.make(
+      banner: nil, source: source(), state: state(listMinutesAgo: 20), isRadioConnected: true, now: now
+    )
+    #expect(row.status == .working(heardAt: now.addingTimeInterval(-120), feedQuietMinutes: nil))
+    #expect(row.heardAt == now.addingTimeInterval(-120))
+    #expect(row.listBuiltAt != nil)
+  }
+
+  /// "Working" is a promise that alerts are arriving. Nothing that leaves one out may carry it.
+  @Test
+  func `an old list, a missed message and no list at all are not working`() {
+    #expect(status(state(listMinutesAgo: nil)) == .mayMiss(.noList))
+    #expect(status(nil) == .mayMiss(.noList))
+    if case .mayMiss(.listOld) = status(state(listMinutesAgo: 200)) {} else { Issue.record("an old list is said") }
 
     var gap = state(listMinutesAgo: 20)
     gap.needsDigest = true
-    let row = WeatherRadioRow.make(source: source(), state: gap, now: now)
-    #expect(row.missedMessages)
-    #expect(row.listIsOld == false)
-    #expect(row.needsAttention)
-
+    #expect(status(gap) == .mayMiss(.missedMessages))
     var missing = state(listMinutesAgo: 20)
     missing.missingFromDigest = [MeshWXWarningIdentity(event: 14, office: 35, etn: 3)]
-    #expect(WeatherRadioRow.make(source: source(), state: missing, now: now).needsAttention)
+    #expect(status(missing) == .mayMiss(.missedMessages))
   }
 
   /// The cadence is three hours; the row waits the quarter-hour of grace the status line waits.
   @Test
   func `the list goes old on the same cadence the alert status uses`() {
     let justInside = WeatherAlertStatus.listFreshFor / 60 - 1
-    #expect(WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: justInside), now: now).listIsOld == false)
-    #expect(WeatherRadioRow.make(source: source(), state: state(listMinutesAgo: justInside + 2), now: now).listIsOld)
+    #expect(status(state(listMinutesAgo: justInside)).isWorking)
+    #expect(status(state(listMinutesAgo: justInside + 2)).isWorking == false)
+  }
+
+  @Test
+  func `silence past an hourly report is not hearing it, whatever is held`() {
+    let held = state(listMinutesAgo: 20)
+    #expect(status(held, source: heard(minutesAgo: 89)).isWorking)
+    #expect(status(held, source: heard(minutesAgo: 91)) == .notHeard(since: now.addingTimeInterval(-91 * 60)))
+    #expect(status(held, source: heard(minutesAgo: nil)) == .notHeard(since: nil))
+  }
+
+  @Test
+  func `the Weather Service feed is said when it is quiet and when it never came`() {
+    var never = state(listMinutesAgo: 20)
+    never.digest?.digest.feedHealth = 255
+    #expect(status(never) == .noFeed)
+    var quiet = state(listMinutesAgo: 20)
+    quiet.digest?.digest.feedHealth = 75
+    if case let .working(_, minutes?) = status(quiet) {
+      #expect(minutes > 240)
+    } else {
+      Issue.record("a quiet office is not an alarm")
+    }
+  }
+
+  /// The user's own radio comes before anything about the other one, and a cause that blocks everything
+  /// comes before both.
+  @Test
+  func `what blocks weather is named first`() {
+    let held = state(listMinutesAgo: 20)
+    #expect(status(held, isRadioConnected: false) == .offline(lastHeard: now.addingTimeInterval(-120)))
+    #expect(status(nil, source: .some(nil), banner: .noBotHeard, isRadioConnected: false) == .offline(lastHeard: nil))
+    #expect(status(nil, source: .some(nil), banner: .noBotHeard) == .noRadio)
+    #expect(status(held, banner: .channelMissing) == .blocked(.channelMissing))
+    #expect(status(held, banner: .firmwareTooOld(version: "1.14")) == .blocked(.firmwareTooOld(version: "1.14")))
   }
 
   // MARK: - A Places row (answer 9)

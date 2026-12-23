@@ -130,7 +130,7 @@ struct WeatherScreenContext: Sendable {
   var conditions: WeatherConditions = .noPlace
   /// The alert covering the place that the banner names, if any.
   var banner: WeatherWarningBanner?
-  /// The radio row at the foot of the page, and whether it is orange.
+  /// The radio row at the foot of the page: whether the weather radio is working.
   var radioRow = WeatherRadioRow()
   /// When NWS issued each held warning (spec §3, revision 5), where the wire carried it. Read
   /// from the stored copy rather than recomputed from the wire's expiry-relative field: a digest
@@ -336,7 +336,9 @@ enum WeatherScreenBuilder {
       primary: snapshot.primaryStation, nearbyStation: context.nearbyStation)
     context.banner = WeatherWarningBanner.make(snapshot.alerts)
     context.radioRow = WeatherRadioRow.make(
-      source: snapshot.source, state: context.sourceState, now: now)
+      banner: snapshot.banner, source: snapshot.source, state: context.sourceState,
+      isRadioConnected: snapshot.requestBlock != .radioOffline, now: now
+    )
 
     return WeatherBuildResult(
       page: WeatherPageBuild(snapshot: snapshot, context: context),

@@ -243,27 +243,68 @@ struct WeatherCopyTests {
       == "WX-AUS not heard since 8:02 PM — it may not answer")
   }
 
-  // MARK: - The radio row (§10)
+  @Test
+  func `no station nearby names the nearest one's town`() {
+    #expect(WeatherCopy.noStationNearby(placeName: "Dallas", nearestTown: "Temple", kilometres: 190)
+      == "No weather station near Dallas. Nearest: Temple, \(WeatherFormatting.kilometres(190)).")
+  }
 
-  func radioRow(
-    _ row: WeatherRadioRow, source: String = "WX-AUS"
-  ) -> String {
-    F.plain(WeatherCopy.radioRow(row, source: source, now: Self.now, calendar: F.calendar, locale: F.locale))
+  // MARK: - Whether the radio is working (§24)
+
+  private func radio(_ status: WeatherRadioStatus, source: String = "WX-AUS") -> [String] {
+    [
+      WeatherRadioCopy.headline(status, source: source),
+      F.plain(WeatherRadioCopy.detail(status, source: source, now: Self.now, calendar: F.calendar, locale: F.locale))
+    ]
   }
 
   @Test
-  func `the radio row names the radio, when it was heard, and how old the list is`() {
-    #expect(radioRow(WeatherRadioRow(
-      heardAt: Self.now.addingTimeInterval(-120), listBuiltAt: Self.eightOhTwo,
-      missedMessages: false, listIsOld: false))
-      == "WX-AUS · heard 2 min ago · alerts as of 8:02 PM")
+  func `the radio's page answers whether it works, and says what is wrong when it does not`() {
+    let heard = Self.now.addingTimeInterval(-120)
+    #expect(radio(.working(heardAt: heard, feedQuietMinutes: nil))
+      == ["WX-AUS is working", "Heard 2 min ago, and it's getting data from the Weather Service."])
+    #expect(radio(.working(heardAt: heard, feedQuietMinutes: 300))[1]
+      == "Heard 2 min ago. Its Weather Service office has sent nothing new for 5 h, which is usual on a quiet day.")
+    #expect(radio(.notHeard(since: Self.eightOhTwo))
+      == ["Not hearing WX-AUS", "Last heard 3 h ago (8:02 PM). New warnings may not reach this phone."])
+    #expect(radio(.mayMiss(.listOld(asOf: Self.eightOhTwo)))
+      == ["Some alerts may be missing", "The last full alert list is from 8:02 PM. A new one comes every 3 hours."])
+    #expect(radio(.offline(lastHeard: heard))[0] == "Your radio isn't connected")
+    // Unannounced, its name is a phrase, and still starts the sentence.
+    #expect(radio(.working(heardAt: heard, feedQuietMinutes: nil), source: "the weather radio")[0]
+      == "The weather radio is working")
   }
 
-  /// The row never leaves the alert list out: with none held it says so, because the page above
-  /// it now says nothing about alerts at all.
   @Test
-  func `no list and nothing heard are both said, not left out`() {
-    #expect(radioRow(WeatherRadioRow()) == "WX-AUS · not heard yet · no alert list yet")
+  func `the last row on Now gives a time only for having been heard`() {
+    let heard = Self.now.addingTimeInterval(-120)
+    func time(_ status: WeatherRadioStatus) -> Date? { WeatherRadioCopy.rowTime(WeatherRadioRow(status: status, heardAt: heard)) }
+    #expect(time(.working(heardAt: heard, feedQuietMinutes: nil)) == heard)
+    #expect(time(.notHeard(since: heard)) == heard)
+    #expect(time(.mayMiss(.missedMessages)) == nil)
+    #expect(time(.offline(lastHeard: heard)) == nil)
+  }
+
+  @Test
+  func `only a working radio is green`() {
+    let others: [WeatherRadioStatus] = [
+      .blocked(.channelMissing), .offline(lastHeard: nil), .noRadio, .notHeard(since: nil), .noFeed,
+      .mayMiss(.missedMessages), .mayMiss(.noList)
+    ]
+    #expect(WeatherRadioCopy.tint(.working(heardAt: Self.now, feedQuietMinutes: nil)) == .green)
+    #expect(others.allSatisfy { WeatherRadioCopy.tint($0) != .green && WeatherRadioCopy.symbol($0) != "checkmark.circle.fill" })
+  }
+
+  @Test
+  func `the circle a radio states is as wide as it says`() throws {
+    let circle = WeatherCoverageCircle(centre: MeshWXCoordinate(latitude: 30.27, longitude: -97.74), kilometres: 120)
+    #expect(circle.ring.allSatisfy {
+      abs(MeshWXGeo.distanceKilometres(
+        fromLat: 30.27, lon: -97.74, toLat: $0.latitude, lon: $0.longitude
+      ) - 120) < 2
+    })
+    let bounds = try #require(circle.drawing.bounds)
+    #expect(bounds.minLatitude < 29.2 && bounds.maxLatitude > 31.34)
   }
 
   // MARK: - The temperature block (§8)
@@ -474,19 +515,6 @@ struct WeatherCopyTests {
     #expect(F.plain(WeatherCopy.stationReport(
       botName: "WX-AUS", reportedAt: reported, now: Self.now, calendar: F.calendar, locale: F.locale))
       == "in WX-AUS's 11:18 PM report")
-  }
-
-  @Test
-  func `no station nearby names the nearest one's town, and the link names the area`() {
-    #expect(WeatherCopy.noStationNearby(placeName: "Dallas", nearestTown: "Temple", kilometres: 190)
-      == "No weather station near Dallas. Nearest: Temple, \(WeatherFormatting.kilometres(190)).")
-    #expect(WeatherCopy.stationLink(inArea: 14, total: 14, source: "WX-AUS") == "14 stations in WX-AUS's area")
-    #expect(WeatherCopy.stationLink(inArea: 1, total: 1, source: "WX-AUS") == "1 station in WX-AUS's area")
-    // The link promised 14 rows and opened 19: it names every station the screen will show.
-    #expect(WeatherCopy.stationLink(inArea: 14, total: 19, source: "WX-AUS") == "19 weather stations, 14 in WX-AUS's area")
-    #expect(WeatherCopy.stationLink(inArea: 1, total: 3, source: "WX-AUS") == "3 weather stations, 1 in WX-AUS's area")
-    #expect(WeatherCopy.stationLink(inArea: 0, total: 3, source: "WX-AUS") == "3 weather stations")
-    #expect(WeatherCopy.stationLink(inArea: 0, total: 1, source: "WX-AUS") == "1 weather station")
   }
 
   // MARK: - Where the data came from (§12.1)

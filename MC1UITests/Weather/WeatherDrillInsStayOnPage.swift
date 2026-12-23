@@ -95,7 +95,7 @@ final class WeatherDrillInsStayOnPage: XCTestCase {
       return XCTFail("the radio row is not on \"\(place)\"")
     }
     XCTAssertTrue(
-      driver.existsAfterScrolling(WeatherID.radioNotifications),
+      driver.existsAfterScrolling(WeatherID.radioAdvanced),
       "the radio row opened something that is not the radio page")
     XCTAssertNotEqual(
       driver.navigationTitle, place,

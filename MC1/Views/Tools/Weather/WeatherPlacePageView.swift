@@ -442,8 +442,8 @@ struct WeatherAlertsLineSection: View {
 
 // MARK: - The radio row (§10)
 
-/// The last row on every page, and the way to the radio page. It turns orange when the alert list
-/// is old or missing, or when this phone missed messages.
+/// The last row on every page (docs/MESHWX_UI.md §24): whether the weather radio is working, when it was
+/// last heard, and the way to its page.
 struct WeatherRadioRowSection: View {
   @Environment(\.appTheme) private var theme
 
@@ -452,26 +452,30 @@ struct WeatherRadioRowSection: View {
 
   var body: some View {
     let row = screen.context.radioRow
-    let tint = row.needsAttention ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary)
     Section {
       Button(action: onOpen) {
         HStack(spacing: 10) {
-          Image(systemName: "antenna.radiowaves.left.and.right")
-            .foregroundStyle(tint)
-            .accessibilityHidden(true)
-          Text(WeatherCopy.radioRow(
-            row, source: screen.sourceName, now: screen.now, calendar: .autoupdatingCurrent,
-            locale: .autoupdatingCurrent
-          ))
-          .foregroundStyle(tint)
-          .fixedSize(horizontal: false, vertical: true)
-          Spacer(minLength: 8)
+          WeatherValueRow(alignment: .firstTextBaseline, spacing: 8) {
+            Label {
+              Text(WeatherRadioCopy.headline(row.status, source: screen.sourceName))
+                .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+              Image(systemName: WeatherRadioCopy.symbol(row.status))
+                .foregroundStyle(WeatherRadioCopy.tint(row.status))
+            }
+          } trailing: {
+            if let heardAt = WeatherRadioCopy.rowTime(row) {
+              Text(WeatherFormatting.ago(heardAt, now: screen.now))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          Spacer(minLength: 0)
           Image(systemName: "chevron.right")
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.tertiary)
             .accessibilityHidden(true)
         }
-        .font(.subheadline)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)

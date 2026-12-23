@@ -338,7 +338,7 @@ disagree, this one is right.
 | Distances | Miles where the region's roads are in miles | — |
 
 **Still to come.** Stage 2, one map with alerts and radar as layers and the bell beside them, is built
-(§23), framed on the chosen states and not on the lower 48. Stage 3:
+(§23), framed on the chosen states and not on the lower 48. Stage 3, built (§24):
 a Weather Radio page in plain words with the channel, cache, requests, coverage and space weather
 under Advanced. The look of Now and the weather card in Tools are built (§21).
 
@@ -693,6 +693,9 @@ which it cannot know; it says what is not pushed, and what to do about it.
 
 ## 10. The radio row, and banners
 
+> The row now says whether the weather radio is working (§24), and orange means what the page it opens
+> says is wrong. The banners below are unchanged.
+
 The **last row on every page**, and the way to the radio page (§3.2 Q10):
 
 ```
@@ -892,7 +895,7 @@ Four drill-ins from a place page, and what the radio page holds (§3.2 Q3, Q8).
 
   Picking anything sends nothing. Picking a place the list already holds shows its page and leaves
   it exactly where it is in the order (§3.1 U-4).
-- **The radio page** (**pushed** from the radio row; `WeatherRadioView`): one screen for the radio
+- **The radio page** (replaced by §24; what follows is where its parts came from) (**pushed** from the radio row; `WeatherRadioView`): one screen for the radio
   and the channel, titled with the radio's own name, holding everything the place page gave up
   (Q8). In order (§3.1 U-16): *How it works* · *What it covers* · *Your requests* · *Weather
   stations* · *Alerts in its area* · *Alert notifications* · *Cached from the channel* · the
@@ -1742,3 +1745,47 @@ map, choosing a state or tapping an area.
 
 Old and incomplete things are said in one color, `Color.weatherCaution`. The system orange is too faint
 to read on white, so light mode has a darker one.
+
+## 24. The weather radio, in plain words
+
+The radio page was nine sections, and none of them said whether the thing was working. "36 zones", "up to
+12", "Slot 5" and "Cached from the channel (23)" were on it, and the answer to *why is this old?* was not.
+Rafael had asked for the whole tool to stop reading like the radio's insides; the page was drawn, and
+approved as drawn. **This replaces the radio row of §10, the radio page of §12 and U-16, U-39 and U-53.**
+
+**One answer** (`WeatherRadioStatus`), said by the last row on Now and by the top of the page, so the two
+cannot disagree. Green is a promise that alerts are arriving, so it takes all of: heard live within 90
+minutes, a Weather Service feed, an alert list held and current, and nothing missed. Everything short of
+that has its own words:
+
+| Status | Says | When |
+|---|---|---|
+| `working` | "WX-AUS is working" | All of the above. A Weather Service office silent for over four hours is said in the line under it, and is not an alarm (§7.4) |
+| `notHeard` | "Not hearing WX-AUS" | Nothing live for 90 minutes: stations are hourly, so at least one report was missed. Adds *What to check* |
+| `mayMiss` | "Some alerts may be missing" | A gap, a list older than 3 h 15 min, or none at all. Carries the ask for the list |
+| `noFeed` | "WX-AUS isn't getting weather data" | It has never had a product to pass on |
+| `offline` | "Your radio isn't connected" | The user's own radio, before anything about the other one |
+| `noRadio`, `blocked` | "No weather radio heard yet", "Weather can't reach this phone" | None known; or the firmware, the channel, or two radios under one name |
+
+**What comes, and how old it is.** Two lists, because this is the thing nobody could guess: *Comes by
+itself* (alerts as they happen, the full list every 3 hours, stations every hour) and *Only when someone
+asks* (forecast, the forecaster's points, radar, the alert map). Each row has its own time, orange past the
+same age the rest of the tool uses. Under the second: who hears the answer, and what a request gives away
+about the person asking. That was five lines of *How it works* at the foot of the page.
+
+**What it covers** is the radio's stated circle on a map, and whether the place is in it. "Outside" is said
+only on the evidence §6 asks for; short of that it says it is not certain.
+
+**Weather radios** appears only with two or more, each saying when it was heard and whether it covers the
+place. It moves up to second while the one in use is no good.
+
+**Advanced** (`WeatherRadioAdvancedView`) has the rest: the channel and its slot, everything heard on it,
+what this phone asked for, what it is holding, the radio's id, zones, offices and station cap, space weather
+(from the text reports: it is about the sun and the radio, not the weather here), and *Delete saved weather*.
+
+**What left**: alerts are on Map, and *Alert notifications* is in the menu under the place's name and under
+the list on Map.
+
+**The card and the page start from one position** (`WeatherToolModel.openingSample`). With no fix yet the
+card in Tools fell back to where the phone last was and the page did not, so the card said "Austin" and
+opened on "Choose a place".

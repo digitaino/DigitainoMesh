@@ -474,6 +474,7 @@ final class WeatherToolModel {
       if let latest = latestSample, placeSample.map({ Self.isMeaningfulChange(from: $0, to: latest) }) ?? true {
         placeSample = latest
       }
+      if placeSample == nil { placeSample = Self.openingSample(fix: nil) }
       if location.isAuthorized {
         appState.requestPhoneFixIfStale()
         if placeSample == nil { startLocating(for: Self.locatingWindow) }
@@ -1149,6 +1150,14 @@ final class WeatherToolModel {
     } else {
       placeState = .unavailable
     }
+  }
+
+  /// Where a visit starts: the phone's fix, or where it last was until there is one. The card in
+  /// Tools and the page it opens both ask this, so the card cannot name a town and open on nothing.
+  nonisolated static func openingSample(
+    fix: WeatherLocationSample?, store: WeatherLastPositionStore = WeatherLastPositionStore()
+  ) -> WeatherLocationSample? {
+    fix ?? store.position?.sample
   }
 
   nonisolated static func sample(_ location: CLLocation?) -> WeatherLocationSample? {

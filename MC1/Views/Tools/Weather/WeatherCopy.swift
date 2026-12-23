@@ -733,49 +733,6 @@ enum WeatherCopy {
     return L10n.Weather.Weather.Empty.ask(source)
   }
 
-  /// "14 stations in WX-AUS's area", or "3 weather stations" when none came in the bot's batch.
-  /// The link names every row the screen it opens will show: with single-station answers held on
-  /// top of the batch, "19 weather stations, 14 in WX-AUS's area" — the area count alone promised
-  /// 14 rows and opened 19.
-  static func stationLink(inArea: Int, total: Int, source: String) -> String {
-    guard inArea > 0 else {
-      return total == 1 ? L10n.Weather.Weather.Now.stationsOne : L10n.Weather.Weather.Now.stations(total)
-    }
-    guard total > inArea else {
-      return inArea == 1
-        ? L10n.Weather.Weather.Now.stationsInAreaOne(source)
-        : L10n.Weather.Weather.Now.stationsInArea(inArea, source)
-    }
-    return L10n.Weather.Weather.Now.stationsWithArea(total, inArea, source)
-  }
-
-  // MARK: - The radio row (§10)
-
-  /// "WX-AUS · heard 2 min ago · alerts as of 8:02 PM", the row at the foot of every place page.
-  /// It is the only thing on the page that mentions the alert list, and it never leaves the list
-  /// out: with none held it says so rather than saying nothing.
-  static func radioRow(
-    _ row: WeatherRadioRow,
-    source: String,
-    now: Date,
-    calendar: Calendar,
-    locale: Locale
-  ) -> String {
-    var parts = [source]
-    if let heardAt = row.heardAt {
-      parts.append(L10n.Weather.Weather.About.heard(WeatherFormatting.ago(heardAt, now: now)))
-    } else {
-      parts.append(L10n.Weather.Weather.About.notHeard)
-    }
-    if let builtAt = row.listBuiltAt {
-      parts.append(L10n.Weather.Weather.RadioRow.alertsAsOf(
-        WeatherFormatting.clockTime(builtAt, now: now, calendar: calendar, locale: locale)))
-    } else {
-      parts.append(L10n.Weather.Weather.RadioRow.noAlertList)
-    }
-    return parts.joined(separator: " · ")
-  }
-
   // MARK: - Places rows (§12)
 
   /// "86° Cloudy", and "—" when the place's own page would show no temperature either

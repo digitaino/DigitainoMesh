@@ -74,9 +74,9 @@ final class WeatherToolsCardModel {
 
   private func look(_ appState: AppState) async {
     appState.requestPhoneFixIfStale()
-    guard let sample = WeatherToolModel.sample(appState.locationService.currentLocation)
-      ?? WeatherLastPositionStore().position?.sample
-    else {
+    guard let sample = WeatherToolModel.openingSample(
+      fix: WeatherToolModel.sample(appState.locationService.currentLocation)
+    ) else {
       content = nil
       WeatherModelStore.shared.openingBuild = nil
       return

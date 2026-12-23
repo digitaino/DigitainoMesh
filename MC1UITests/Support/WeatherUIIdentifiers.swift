@@ -68,10 +68,12 @@ enum WeatherID {
   static let mapRefresh = "weather.map.refresh"
   static let mapBell = "weather.map.bell"
 
-  // The radio page (WeatherRadioView.swift, WeatherAlertNotificationsView.swift)
+  // The radio page and Advanced (WeatherRadioView.swift, WeatherRadioAdvancedView.swift)
+  static let radioStatus = "weather.radio.status"
+  static let radioAdvanced = "weather.radio.advanced"
+  static let radioTraffic = "weather.radio.traffic"
   static let radioAlerts = "weather.radio.alerts"
   static let radioStations = "weather.radio.stations"
-  static let radioNotifications = "weather.radio.notifications"
   static let radioCached = "weather.radio.cached"
   static let notificationsPromise = "weather.notifications.promise"
 }

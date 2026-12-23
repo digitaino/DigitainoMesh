@@ -438,7 +438,7 @@ The Weather tool shows severe weather alerts, current conditions and the forecas
 
 - MeshCore companion firmware 1.15 or newer on the radio. Older firmware never delivers these packets; the tool tells you when that is the case.
 - The `#meshwx` channel on the radio. Once your radio's channel list has loaded, the tool offers to add it; nothing is written until you tap **Add channel**, and only into a slot the radio confirms is empty.
-- A bot in range. Bots advertise like any node. With more than one, the weather radio's page (the last row of **Now**) lists them and offers **Choose automatically**.
+- A bot in range. Bots advertise like any node. With more than one, the **Weather radio** page (the last row of **Now**) lists them and offers **Choose automatically**.
 
 **Where it is**
 
@@ -459,7 +459,8 @@ The switch at the bottom chooses what you see. The round arrow at the top right 
    - **This week**: the highs and lows of the days ahead as one band, colored by temperature. Tap it for each day in words, and for the point the forecast is for;
    - **From the forecaster**: the key points a Weather Service forecaster wrote, word for word, for the whole area their office covers. Tap one for the days it names as dates, a map of the area with any active alert about the same weather drawn on it, and what else the discussion says. They don't refresh by themselves: from six hours old the card says so and offers **Get the latest**;
    - **Radar**: one row, and a map when a recent picture has rain or snow on it. While a warning covers the place, the map comes before the forecast;
-   - **Weather Service text reports**: the whole forecast discussion, the hazardous weather outlook, storm reports and rainfall totals for your state (which you can change), and space weather. Long replies are shortened for radio, and a part that never arrives is marked.
+   - **Weather Service text reports**: the whole forecast discussion, the hazardous weather outlook, storm reports and rainfall totals for your state (which you can change). Long replies are shortened for radio, and a part that never arrives is marked;
+   - the last row says whether the **weather radio** is working, in green, or what is wrong, in orange. Tap it for the page below.
 2. **Map** is one map with one list under it. Pull the panel up for more of the list, or down for more of the map:
    - the list has every alert in the states you chose, those covering the place first. Tap one, or its shape on the map, and the map zooms to it while the panel shows how long is left, whether it covers your place, its details, and **Ask for full text**. **✕** goes back to the list;
    - an alert that says **Details not received** is known only as an area on the map. **Get the details** asks for the rest;
@@ -467,13 +468,23 @@ The switch at the bottom chooses what you see. The round arrow at the top right 
    - **Alerts** and **Radar** turn each layer on and off. Radar also says what the picture shows at your place, how old it is, and opens the loop and wider views;
    - **Tell me about warnings here** is the bell for the place you are looking at.
 
+**Is the weather radio working?**
+
+The last row of **Now** opens the **Weather radio** page. The top says whether the bot is working, or what is wrong: it hasn't been heard for a while, your phone missed messages, its alert list is old, or your own radio isn't connected. Under that:
+
+- **Comes by itself**: alerts as they happen, the full alert list every 3 hours, and weather stations every hour. Each shows when the last one came, in orange when it is old;
+- **Only when someone asks**: the forecast, the forecaster's notes, radar and the alert map;
+- **What it covers**: a map of its area, and whether your place is inside;
+- **Weather radios**, when there is more than one to choose from;
+- **Advanced**: the channel and everything heard on it, what this phone asked for and has saved, the bot's technical details, space weather, and **Delete saved weather**.
+
 **Warnings on every screen**
 
 While a warning covers where you are, or a place with its bell on, a red or orange strip stays at the top of every screen in the app. Tap it to open the warning, or **✕** to hide it; it comes back if the warning gets worse. To be told while the app is in the background, turn on the bell beside a place in **Places**, or under the list on **Map**. Warnings arrive only while your radio is connected and in range, so this is not a substitute for a NOAA weather radio or your phone's emergency alerts.
 
 **How asking works**
 
-Asking is public: a request goes out on `#meshwx`, and the answer comes back on `#meshwx` for every phone listening. The tool says so under the first ask button, labels answers somebody else asked for as theirs, and doesn't ask for anything the channel delivered in the last five minutes. It never asks on its own: one request per tap, five seconds apart, and one retry only if the bot has gone silent, after which it says the bot may be out of range. The bot's own broadcasts (warnings as they change, the alert list every three hours, station readings every hour) are kept whether or not the tool is open, and the last picture is shown with its age even with no radio connected. **Clear received weather**, on the weather radio's page, removes everything received from a bot.
+Asking is public: a request goes out on `#meshwx`, and the answer comes back on `#meshwx` for every phone listening. The tool says so under the first ask button, labels answers somebody else asked for as theirs, and doesn't ask for anything the channel delivered in the last five minutes. It never asks on its own: one request per tap, five seconds apart, and one retry only if the bot has gone silent, after which it says the bot may be out of range. The bot's own broadcasts (warnings as they change, the alert list every three hours, station readings every hour) are kept whether or not the tool is open, and the last picture is shown with its age even with no radio connected. **Delete saved weather**, on the weather radio's page under **Advanced**, removes everything received from a bot.
 
 ## 8. iPad Experience
 
