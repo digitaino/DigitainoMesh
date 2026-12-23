@@ -160,3 +160,12 @@ struct MapOverlay: Identifiable, Equatable {
     }
   }
 }
+
+extension MapOverlay {
+  /// A ring that ends where it starts, which is what a shaded area has to be.
+  static func closedRing(_ ring: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+    guard let first = ring.first, let last = ring.last else { return ring }
+    guard first.latitude != last.latitude || first.longitude != last.longitude else { return ring }
+    return ring + [first]
+  }
+}

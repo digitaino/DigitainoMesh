@@ -75,7 +75,7 @@ extension MC1MapView.Coordinator {
   // MARK: - Apply
 
   private func apply(_ overlay: MapOverlay, style: MLNStyle) {
-    let features = overlay.features.compactMap(shapeFeature(for:))
+    let features = overlay.features.compactMap(Self.shapeFeature(for:))
 
     if let source = overlaySources[overlay.id] {
       source.shape = MLNShapeCollectionFeature(shapes: features)
@@ -181,7 +181,7 @@ extension MC1MapView.Coordinator {
 
   // MARK: - Features
 
-  private func shapeFeature(for feature: MapOverlay.Feature) -> (MLNShape & MLNFeature)? {
+  static func shapeFeature(for feature: MapOverlay.Feature) -> (MLNShape & MLNFeature)? {
     let shape: MLNShape & MLNFeature
     switch feature.geometry {
     case let .polyline(coordinates):
@@ -194,7 +194,9 @@ extension MC1MapView.Coordinator {
       shape = point
     case let .polygon(coordinates):
       guard coordinates.count >= 3 else { return nil }
-      var coords = coordinates
+      // MapLibre cuts a fill at every tile it crosses, and cuts an open ring wrong: a wedge of a
+      // tornado warning went unshaded over the middle of Austin.
+      var coords = MapOverlay.closedRing(coordinates)
       shape = MLNPolygonFeature(coordinates: &coords, count: UInt(coords.count))
     }
     shape.attributes = [
