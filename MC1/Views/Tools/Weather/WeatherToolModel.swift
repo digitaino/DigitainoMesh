@@ -129,6 +129,18 @@ struct WeatherPageScreen {
 
   // MARK: - Radar (docs/MESHWX_UI.md §18)
 
+  /// The forecaster's key points for this place, or nil: not asked for, not his to say, or old
+  /// (docs/MESHWX_UI.md §19).
+  var keyPoints: WeatherKeyPoints? {
+    WeatherKeyPoints.make(
+      choice: WeatherReportSelection.choose(
+        texts: snapshot.texts, subject: .forecastDiscussion,
+        request: WeatherReportProduct.discussion.request(screen: self), isByArea: true
+      ),
+      now: now
+    )
+  }
+
   /// The radar section of this page, built with the rest of the snapshot.
   var radar: WeatherRadarCard { snapshot.radar }
 
@@ -185,6 +197,14 @@ final class WeatherToolModel {
   /// The page the pager is on. Kept for the visit, so a pushed screen, a rotation and the
   /// compact/regular shell swap all come back to the place the user was looking at.
   private(set) var selectedPageID = WeatherPage.myLocationID
+  /// What the map's panel is about, how far up it is and what the map draws (docs/MESHWX_UI.md §23).
+  /// Here and not in the view, so a warning tapped on Now or in a notification can open it.
+  var mapFocus: WeatherMapFocus = .list
+  var mapDetent: WeatherMapDetent = .half
+  var mapShowsAlerts = true
+  var mapShowsRadar = false
+  /// Which of the tool's two views is up. Kept with the page, for the same reason.
+  var section: WeatherToolSection = .now
   /// Whose Update run is on the air and what each page's last one asked for. One run at a time,
   /// and the spinner and the caption belong to the page that started it.
   private(set) var updateRuns = WeatherUpdateRuns()
@@ -265,7 +285,9 @@ final class WeatherToolModel {
   private(set) var traffic: [WeatherTrafficEntry] = []
   /// The choice made on this phone, or nil while nobody has made one. Nil is not the whole
   /// country: the default depends on the page's own place, which the store knows nothing about.
-  private(set) var chosenAreas: WeatherAreaSelection?
+  /// The states chosen for each page's map. A page nobody chose for shows its own state: Texas,
+  /// chosen on Austin's, is not what New York's map is about. My location's is kept on this phone.
+  private(set) var chosenAreas: [String: WeatherAreaSelection] = [:]
 
   init(
     savedPlacesStore: WeatherSavedPlacesStore = WeatherSavedPlacesStore(),
@@ -337,6 +359,13 @@ final class WeatherToolModel {
   /// One page as a screen: what every drill-in is handed. Nil until that page's first build lands.
   func screen(for pageID: String) -> WeatherPageScreen? {
     builds[pageID].map { WeatherPageScreen(model: self, opened: $0) }
+  }
+
+  /// Starts a visit on a page the card in Tools has already read (`WeatherModelStore.openingBuild`).
+  func open(on build: WeatherPageBuild) {
+    guard builds.isEmpty, build.pageID == selectedPageID else { return }
+    builds[build.pageID] = build
+    now = build.snapshot.now
   }
 
   /// The page the pager is on, as a screen.
@@ -461,7 +490,7 @@ final class WeatherToolModel {
   /// The notification was raised for one watched place, and it says so: the pager goes to that
   /// place's page first, so "Covers Austin" and the map's framing are computed for the place the
   /// warning was matched against rather than for whatever page happened to be open.
-  private func takeTappedAlert() {
+  func takeTappedAlert() {
     guard let target = WeatherAlertNotificationTap.shared.take() else { return }
     let wanted = WeatherPages.pageID(forWatchedPlaceID: target.placeID)
     let pageID = pages.contains { $0.id == wanted } ? wanted : selectedPageID
@@ -480,7 +509,7 @@ final class WeatherToolModel {
     adopt(savedPlacesStore.places)
     subscriptions = DefaultsWeatherAlertWatchStore().subscriptions
     requestLog = WeatherRequestLogStore().entries
-    chosenAreas = areaSelectionStore.selection
+    chosenAreas[WeatherPage.myLocationID] = areaSelectionStore.selection
     now = Date()
     // Warm the tables where the first-touch cost is invisible.
     Task.detached(priority: .utility) { _ = MeshWXTables.shared }
@@ -839,6 +868,8 @@ final class WeatherToolModel {
     let page = pages.first { $0.id == resolved } ?? .myLocation
     let wasOn = selectedPageID
     selectedPageID = resolved
+    // The panel was about the other place's alert.
+    if wasOn != resolved { mapFocus = .list }
     if let saved = page.savedPlace {
       guard wasOn != resolved || searchedPlace != saved.place else { return }
       searchedPlace = saved.place
@@ -1558,15 +1589,29 @@ final class WeatherToolModel {
   /// What the next map should cover, for the page asking: the choice this phone last made, else
   /// that page's own state, else the whole country.
   func areaSelection(forPageID pageID: String) -> WeatherAreaSelection {
-    chosenAreas ?? .default(placeState: builds[pageID]?.context.placeStateCode)
+    chosenAreas[pageID] ?? .default(placeState: builds[pageID]?.context.placeStateCode)
   }
 
   /// Saved as it changes — there is nothing to commit, and the picker has no Done
   /// (docs/MESHWX_UI.md §3.1 U-37). Device-local: which states somebody looks at is a fact about
   /// this phone, not about a radio.
-  func setAreaSelection(_ selection: WeatherAreaSelection) {
-    chosenAreas = selection
-    areaSelectionStore.selection = selection
+  func setAreaSelection(_ selection: WeatherAreaSelection, forPageID pageID: String = WeatherPage.myLocationID) {
+    chosenAreas[pageID] = selection
+    if pageID == WeatherPage.myLocationID { areaSelectionStore.selection = selection }
+  }
+
+  /// Brings up the map with its panel on one thing: how an alert is opened from anywhere in the tool.
+  func openMap(_ focus: WeatherMapFocus = .list) {
+    mapFocus = focus
+    mapDetent = .half
+    if case .alert = focus { mapShowsAlerts = true }
+    if focus == .radar { mapShowsRadar = true }
+    section = .map
+  }
+
+  /// "Ask for the 3 missing parts" for every part of the map that is short of some.
+  func areaPartsOffers(forPageID pageID: String) -> [WeatherRequest] {
+    areaPicture(forPageID: pageID).parts.compactMap { areaPartsOffer(forPageID: pageID, part: $0) }
   }
 
   /// "Ask for the 3 missing parts" for one part of the map, or nil while it is not offered
@@ -1584,22 +1629,6 @@ final class WeatherToolModel {
       $0.group == part.group && $0.builtMinutes == UInt32(part.builtAt.timeIntervalSince1970 / 60)
     }) else { return nil }
     return WeatherPartsOffer.make(assembly: assembly, kind: .areaSweep, now: now)
-  }
-
-  /// What the map says about one area: the event shading it and when the part that shaded it was
-  /// built. Nil for an area no part names.
-  ///
-  /// The picture is in part order — newest part first — and each part's entries are in severity
-  /// order, so the first entry naming the area is the newest and most severe word there is, which
-  /// is also the one the map drew.
-  func areaOnMap(forPageID pageID: String, ugc: String) -> WeatherAreaMapWord? {
-    let picture = areaPicture(forPageID: pageID)
-    let states = MeshWXTables.shared.states
-    for entry in picture.entries where entry.entry.ugcCodes(states: states).contains(ugc) {
-      guard picture.parts.indices.contains(entry.part) else { continue }
-      return WeatherAreaMapWord(event: entry.entry.event, asOf: picture.parts[entry.part].builtAt)
-    }
-    return nil
   }
 
   // MARK: - Channel traffic (§12)

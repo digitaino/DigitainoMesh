@@ -67,7 +67,7 @@ struct WeatherRadarCopyTests {
   @Test
   func `the nearest precipitation is named only when it is not falling here`() {
     #expect(Self.lines(here: MeshWXRadarLevel.none, nearest: Self.reach(.light, 45.2, .northWest))
-      == ["Dry at Austin, TX.", "Nearest precipitation 45 km NW."])
+      == ["Dry at Austin, TX.", "Nearest precipitation \(WeatherFormatting.kilometres(45.2)) NW."])
     #expect(Self.lines(here: .light, nearest: Self.reach(.light, 45.2, .northWest))
       == ["Light precipitation at Austin, TX."])
   }
@@ -78,12 +78,12 @@ struct WeatherRadarCopyTests {
   @Test
   func `a separate heavy core is named whether or not it is falling here`() {
     #expect(Self.lines(here: .light, heavy: Self.reach(.heavy, 80.4, .northWest))
-      == ["Light precipitation at Austin, TX.", "Heavy precipitation 80 km NW."])
+      == ["Light precipitation at Austin, TX.", "Heavy precipitation \(WeatherFormatting.kilometres(80.4)) NW."])
     #expect(Self.lines(
       here: MeshWXRadarLevel.none, nearest: Self.reach(.light, 45.2, .northWest),
       heavy: Self.reach(.heavy, 80.4, .west))
       == [
-        "Dry at Austin, TX.", "Nearest precipitation 45 km NW.", "Heavy precipitation 80 km W."
+        "Dry at Austin, TX.", "Nearest precipitation \(WeatherFormatting.kilometres(45.2)) NW.", "Heavy precipitation \(WeatherFormatting.kilometres(80.4)) W."
       ])
   }
 

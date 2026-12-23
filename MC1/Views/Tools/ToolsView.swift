@@ -1,3 +1,4 @@
+import MC1Services
 import SwiftUI
 
 /// Tools tab: a stack that mirrors `NavigationCoordinator.selectedTool`, so the open tool
@@ -23,18 +24,31 @@ struct ToolsView: View {
   /// re-selected, and re-seeding there would re-push a tool the user had popped.
   @State private var hasSeeded = false
 
+  /// What the weather card grows into its page from (docs/MESHWX_UI.md §21).
+  @Namespace private var weatherCard
+  @State private var weatherZoom = WeatherCardZoom()
+
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        ForEach(ToolSelection.allCases, id: \.self) { tool in
-          NavigationLink(value: tool) {
-            Label(tool.title, systemImage: tool.systemImage)
+        WeatherToolsCardSection(namespace: weatherCard, zoom: weatherZoom)
+        Section {
+          ForEach(ToolSelection.allCases.filter { $0 != .weather }, id: \.self) { tool in
+            NavigationLink(value: tool) {
+              Label(tool.title, systemImage: tool.systemImage)
+            }
           }
         }
         .themedRowBackground(theme)
       }
       .navigationDestination(for: ToolSelection.self) { tool in
-        ToolDestinationView(tool: tool)
+        if tool == .weather {
+          ToolDestinationView(tool: tool)
+            .background { WeatherCardZoomInstaller(zoom: weatherZoom) }
+            .navigationTransition(.zoom(sourceID: ToolSelection.weather, in: weatherCard))
+        } else {
+          ToolDestinationView(tool: tool)
+        }
       }
       .themedCanvas(theme)
       .navigationTitle(L10n.Tools.Tools.title)
@@ -52,6 +66,21 @@ struct ToolsView: View {
       // Follow a tool named from outside; ignore a clear (see `path`).
       guard let tool, Self.selection(for: path) != tool else { return }
       path = Self.initialPath(for: tool)
+    }
+    // A weather warning tapped while Weather has a screen of its own up — the area picker, a report
+    // — was pushed under that screen and never seen. Those screens are not in `path`, so nothing
+    // can pop them one by one: Weather is taken off and put back, and opens the warning as it
+    // appears. Its model outlives the gap (`WeatherModelStore.releaseDelay`).
+    .onChange(of: WeatherAlertNotificationTap.shared.pending) { _, tapped in
+      guard tapped != nil, Self.selection(for: path) == .weather, !WeatherModelStore.shared.isRootOnScreen
+      else { return }
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { path = [] }
+      Task {
+        try? await Task.sleep(for: .milliseconds(50))
+        withTransaction(transaction) { path = Self.initialPath(for: .weather) }
+      }
     }
   }
 

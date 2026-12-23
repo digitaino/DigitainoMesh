@@ -30,17 +30,27 @@ struct WeatherToolView: View {
   }
 }
 
+/// The tool's two views (docs/MESHWX_UI.md §3.3, §23): what it is like here, and one map with one list
+/// of what is in force.
+enum WeatherToolSection: CaseIterable {
+  case now, map
+
+  var title: String {
+    switch self {
+    case .now: L10n.Weather.Weather.Section.now
+    case .map: L10n.Weather.Weather.Section.map
+    }
+  }
+}
+
 /// The pager and the tool's chrome. Each page is its own scrolling list, top to bottom, with no
 /// cards that open pages: the only drill-ins are detail screens — a station, an alert, a text
 /// report, the radio page.
 ///
-/// **The chrome is the system's** (docs/MESHWX_UI.md §4). The place's name is the title, and the
-/// title is a menu: tapping it lists the places and opens Places, which is the answer to "how do
-/// I change the place" that a bare list glyph in a corner never was. The tool's controls live in
-/// a bottom toolbar of the system's own — **Places · the page dots · Update** — the way Apple
-/// Weather lays out its bottom edge, and the app's tab bar is off the screen while the tool is
-/// up, the way it is inside a conversation. A glass capsule of the tool's own floating above the
-/// app's glass tab bar was two bars stacked at the foot of every page.
+/// **The chrome** (docs/MESHWX_UI.md §21): the place's name with the pager's dots under it is the
+/// title, and a menu of the places; one refresh button is at the top right; Now and Map are
+/// at the bottom, where the app's tab bar was. The tab bar is off the screen while the tool is up,
+/// the way it is inside a conversation.
 private struct WeatherToolScreen: View {
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
@@ -49,6 +59,7 @@ private struct WeatherToolScreen: View {
 
   let model: WeatherToolModel
 
+  @State private var scroll = WeatherHeroScroll()
   @State private var isShowingPlaces = false
   @State private var isConfirmingChannel = false
   @State private var addsChannelAfterAlert = false
@@ -56,6 +67,8 @@ private struct WeatherToolScreen: View {
   /// the alert a tapped notification asked for (docs/MESHWX_UI.md §16), or the radio page. One
   /// destination, not three `isPresented` flags that could all be true at once.
   @State private var pushed: Push?
+  /// An alert that was asked for while Places was up, opened once the sheet has gone.
+  @State private var alertAfterPlaces: WeatherAlertTarget?
 
   /// A screen pushed over the pager, from the page it was opened on.
   ///
@@ -72,42 +85,52 @@ private struct WeatherToolScreen: View {
   /// page being left, and "Covers Austin" would then be about Round Rock.
   private enum Push: Hashable {
     case station(pageID: String, index: UInt16)
-    case alert(pageID: String, identity: MeshWXWarningIdentity)
     case radio(pageID: String)
-    /// The national map is about the whole country, not this page — but it is built from the
-    /// page's own screen like every other destination, and it is reached from the title menu
-    /// rather than from three taps down the radio page (docs/MESHWX_UI.md §3.1 U-32).
-    case areaMap(pageID: String)
-    /// The alerts, the stations and the notifications, reached from the title menu as well as
-    /// from the radio page (docs/MESHWX_UI.md §3.1 U-52): they were the radio page's, behind a
-    /// grey row at the foot of every place page that names a bot, which is not where anybody
-    /// looks for "what alerts are out".
-    case alerts(pageID: String)
+    /// The stations and the notifications, reached from the title menu as well as from the radio
+    /// page (docs/MESHWX_UI.md §3.1 U-52). The alerts and the map are views of their own.
     case stations(pageID: String)
     case notifications(pageID: String)
 
     var pageID: String {
       switch self {
-      case let .station(pageID, _), let .alert(pageID, _), let .radio(pageID),
-           let .areaMap(pageID), let .alerts(pageID), let .stations(pageID),
-           let .notifications(pageID): pageID
+      case let .station(pageID, _), let .radio(pageID),
+           let .stations(pageID), let .notifications(pageID): pageID
       }
     }
   }
 
   var body: some View {
-    pager
+    sectionContent
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .overlay(alignment: .bottom) { bottomEdge }
+      .background {
+        if model.section == .now {
+          WeatherHeroGround(screen: screen, pageID: model.selectedPageID, scroll: scroll)
+        }
+      }
+      .modifier(WeatherHeroBar(pageID: model.selectedPageID, scroll: scroll, isActive: model.section == .now))
+      .weatherToolChrome()
+      .navigationDestination(item: $pushed, destination: destination)
       .background {
         WeatherAppObserver(model: model)
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
-      // The title is where places are switched and added (docs/MESHWX_UI.md §4): the place on
+      // The title is where places are switched and added (docs/MESHWX_UI.md §4, §21): the place on
       // screen is picked in the list, and the last item opens Places for adding, removing and
-      // reordering. Nothing else of the tool's is in the navigation bar; the app's radio status
-      // pill has the trailing slot (§3.1 U-7).
-      .toolbarTitleMenu {
-        titleMenu
+      // reordering. The dots under it say there are more to swipe to.
+      .toolbar {
+        ToolbarItem(placement: .principal) {
+          WeatherTitle(title: title, pages: model.pages, selectedID: model.selectedPageID, onSelect: model.showPage) {
+            titleMenu
+          }
+        }
+        // The map puts its own refresh in the same place.
+        if model.section == .now {
+          ToolbarItem(placement: .topBarTrailing) {
+            WeatherRefreshButton(screen: screen, plan: model.plan(for: model.selectedPageID))
+          }
+        }
       }
       // Opened before location permission was ever granted: the list is where a place comes from,
       // and nothing is asked of the phone until the user taps My location or adds one (§5).
@@ -165,8 +188,46 @@ private struct WeatherToolScreen: View {
       .onChange(of: model.alertToOpen, initial: true) { _, target in
         guard let target else { return }
         model.alertToOpen = nil
-        pushed = .alert(pageID: target.pageID, identity: target.identity)
+        // A push under a sheet is a warning nobody sees: the tap opened it behind Places, which
+        // went on reading "48° Clear" (docs/MESHWX_UI.md §3.3). The sheet goes first.
+        if isShowingPlaces {
+          alertAfterPlaces = target
+          isShowingPlaces = false
+        } else {
+          open(target)
+        }
       }
+      // A warning tapped while the tool is already in front: nothing appears or comes to the
+      // foreground, so nothing else would pick it up. Only while it *is* in front: otherwise the
+      // app's router has the tab to change (`WeatherAlertNotificationRouting`), or `ToolsView` has
+      // a detail screen to take away, and this root picks the alert up as it appears.
+      .onChange(of: WeatherAlertNotificationTap.shared.pending) { _, tapped in
+        guard tapped != nil, appState.isShowingWeatherTool, WeatherModelStore.shared.isRootOnScreen else { return }
+        model.takeTappedAlert()
+      }
+  }
+
+  // MARK: - Now, Map, Alerts
+
+  @ViewBuilder
+  private var sectionContent: some View {
+    switch model.section {
+    case .now:
+      pager
+    case .map:
+      if let screen {
+        WeatherMapView(screen: screen) { pushed = .notifications(pageID: screen.pageID) }
+      } else {
+        waiting
+      }
+    }
+  }
+
+  private var waiting: some View {
+    ProgressView()
+      .controlSize(.large)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .themedCanvas(theme)
   }
 
   /// The page the pager is on, as its own screen. Nil only until its first build lands.
@@ -191,8 +252,7 @@ private struct WeatherToolScreen: View {
   }
 
   /// The title's menu: every page, the one on screen ticked, the way into Places, and then the
-  /// screens that are about the area rather than the place — what is out, where, from which
-  /// stations, and what the phone will tell you about without the tool open.
+  /// stations and what the phone will tell you about without the tool open.
   @ViewBuilder
   private var titleMenu: some View {
     Picker(L10n.Weather.Weather.Place.places, selection: selection) {
@@ -211,13 +271,8 @@ private struct WeatherToolScreen: View {
     Button(L10n.Weather.Weather.Place.manage, systemImage: "list.bullet") {
       isShowingPlaces = true
     }
+    .accessibilityIdentifier("weather.places.button")
     Section {
-      Button(L10n.Weather.Weather.TitleMenu.alerts, systemImage: "exclamationmark.triangle") {
-        pushed = .alerts(pageID: model.selectedPageID)
-      }
-      Button(L10n.Weather.Weather.AreaMap.title, systemImage: "map") {
-        pushed = .areaMap(pageID: model.selectedPageID)
-      }
       Button(L10n.Weather.Weather.Stations.title, systemImage: "thermometer.medium") {
         pushed = .stations(pageID: model.selectedPageID)
       }
@@ -233,15 +288,18 @@ private struct WeatherToolScreen: View {
         WeatherPlacePageView(
           model: model,
           page: page,
+          scroll: scroll,
           onOpenRadio: { pushed = .radio(pageID: page.id) },
+          onOpenAlerts: { model.openMap() },
+          onOpenAlert: { model.openMap(.alert($0)) },
+          onOpenRadar: { model.openMap(.radar) },
           onAddChannel: { isConfirmingChannel = true },
           onOpenSettings: openSettings,
           onUseMyLocation: useMyLocation)
           .tag(page.id)
       }
     }
-    // The dots are drawn in the bottom toolbar, outside the scroll, so they never sit on top of
-    // the last row of a page (docs/MESHWX_UI.md §3.1 U-7).
+    // The dots are drawn under the title.
     .tabViewStyle(.page(indexDisplayMode: .never))
     // The pager itself, named for the UI tests that swipe it (docs/Testing.md).
     .accessibilityIdentifier("weather.pager")
@@ -249,64 +307,69 @@ private struct WeatherToolScreen: View {
     // its content and leave half the column blank with the dots floating in the gap (landscape
     // iPhone, iPad).
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .themedCanvas(theme)
-    .weatherPendingBar(model: model, requestsOnScreen: requestsOnScreen)
-    // A pull the radio cannot answer says so here, for a few seconds, rather than doing nothing
-    // at all (docs/MESHWX_UI.md §3.1 U-6). An overlay, not an inset: the list must not jump for
-    // four seconds of notice.
-    .overlay(alignment: .bottom) {
+    .ignoresSafeArea(.container, edges: .bottom)
+  }
+
+  /// What floats over the end of the page: a few seconds of notice, a request whose button is not
+  /// on screen, and the switch.
+  private var bottomEdge: some View {
+    VStack(spacing: 4) {
+      // A pull or a tap the radio cannot answer says so here rather than doing nothing at all
+      // (docs/MESHWX_UI.md §3.1 U-6). Over the list, which must not jump for four seconds of notice.
       if let notice = model.blockedPullNotice {
         Text(notice)
           .font(.footnote)
-          .foregroundStyle(.orange)
           .multilineTextAlignment(.center)
           .padding(.horizontal, 14)
           .padding(.vertical, 8)
           .liquidGlass(in: .capsule)
           .padding(.horizontal, 24)
-          .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
           .accessibilityAddTraits(.updatesFrequently)
       }
+      if model.section == .now {
+        WeatherPendingBar(model: model, requestsOnScreen: requestsOnScreen)
+      }
+      WeatherSectionSwitch(selection: Binding(get: { model.section }, set: { model.section = $0 }))
+    }
+    .frame(maxWidth: .infinity)
+    // The page fades out under the switch, so its words are never read through the glass.
+    .background {
+      let canvas = model.section == .map
+        ? WeatherMapView.panelColor(theme) : theme.surfaces?.canvas ?? Color(.systemGroupedBackground)
+      LinearGradient(colors: [canvas.opacity(0), canvas.opacity(0.94)], startPoint: .top, endPoint: .center)
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
     }
     .animation(.default, value: model.blockedPullNotice)
     .sensoryFeedback(.warning, trigger: model.blockedPullCount)
-    .weatherToolChrome()
-    .modifier(WeatherBottomToolbar(model: model, screen: screen, onOpenPlaces: { isShowingPlaces = true }))
-    // One destination, driven by what was pushed: two `isPresented` destinations on one view can
-    // both be true, and then the stack has two ideas about what is on top of it.
-    .navigationDestination(item: $pushed) { push in
-      // The page the push came from, never the page the pager has since landed on.
-      if let screen = model.screen(for: push.pageID) {
-        switch push {
-        case let .station(_, index):
-          WeatherStationDetailView(screen: screen, index: index)
-        case let .alert(_, identity):
-          WeatherAlertDetailView(screen: screen, identity: identity)
-        case .radio:
-          WeatherRadioView(screen: screen)
-        case .areaMap:
-          WeatherAreaMapView(screen: screen)
-        case .alerts:
-          WeatherAlertsListView(screen: screen)
-        case .stations:
-          WeatherStationsView(screen: screen)
-        case .notifications:
-          WeatherAlertNotificationsView(model: model) {
-            pushed = nil
-            isShowingPlaces = true
-          }
+  }
+
+  /// One destination, driven by what was pushed: two `isPresented` destinations on one view can
+  /// both be true, and then the stack has two ideas about what is on top of it.
+  @ViewBuilder
+  private func destination(_ push: Push) -> some View {
+    // The page the push came from, never the page the pager has since landed on.
+    if let screen = model.screen(for: push.pageID) {
+      switch push {
+      case let .station(_, index):
+        WeatherStationDetailView(screen: screen, index: index)
+      case .radio:
+        WeatherRadioView(screen: screen)
+      case .stations:
+        WeatherStationsView(screen: screen)
+      case .notifications:
+        WeatherAlertNotificationsView(model: model) {
+          pushed = nil
+          isShowingPlaces = true
         }
-      } else {
-        // A tapped notification can open the tool straight onto its alert, before the page it
-        // was raised for has a build. Waiting is the honest screen; "this alert is no longer
-        // active" would not be.
-        ProgressView()
-          .controlSize(.large)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .themedCanvas(theme)
-          .weatherToolChrome()
       }
+    } else {
+      // A tapped notification can open the tool straight onto its alert, before the page it
+      // was raised for has a build. Waiting is the honest screen; "this alert is no longer
+      // active" would not be.
+      waiting
+        .weatherToolChrome()
     }
   }
 
@@ -318,6 +381,12 @@ private struct WeatherToolScreen: View {
   }
 
   // MARK: - Actions
+
+  /// A tapped warning, on the map with its details, over nothing: whatever was pushed goes first.
+  private func open(_ target: WeatherAlertTarget) {
+    pushed = nil
+    model.openMap(.alert(target.identity))
+  }
 
   private func useMyLocation() {
     if appState.locationService.isLocationDenied {
@@ -342,90 +411,72 @@ private struct WeatherToolScreen: View {
     if model.applyPendingPlaceAction(isLocationAuthorized: appState.locationService.isAuthorized) {
       useMyLocation()
     }
+    if let target = alertAfterPlaces {
+      alertAfterPlaces = nil
+      open(target)
+    }
   }
 }
 
-/// The tool's bottom toolbar (docs/MESHWX_UI.md §4): **Places · the page dots · Update**, in the
-/// same three positions on every page, in the system's own bar.
-///
-/// On iOS 26 the three are three glass elements — two buttons, and the dots floating bare over
-/// the page between them, which is Apple Weather's own bottom edge. A `ToolbarItemGroup` there
-/// would have put all three inside one long capsule, which is the bar this replaces. Before iOS
-/// 26 the group is the system's plain bottom bar. The branch is on the OS, fixed for the life
-/// of the process, so no toolbar item ever changes identity (`RadioStatusControl`).
-private struct WeatherBottomToolbar: ViewModifier {
-  let model: WeatherToolModel
-  let screen: WeatherPageScreen?
-  let onOpenPlaces: () -> Void
-
-  func body(content: Content) -> some View {
-    let plan = model.plan(for: model.selectedPageID)
-    if #available(iOS 26, *) {
-      content.toolbar {
-        ToolbarItem(placement: .bottomBar) { places }
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) { dots }
-          .sharedBackgroundVisibility(.hidden)
-        ToolbarSpacer(.flexible, placement: .bottomBar)
-        ToolbarItem(placement: .bottomBar) {
-          WeatherUpdateControl(screen: screen, plan: plan)
-        }
-      }
-    } else {
-      content.toolbar {
-        ToolbarItemGroup(placement: .bottomBar) {
-          places
-          Spacer()
-          dots
-          Spacer()
-          WeatherUpdateControl(screen: screen, plan: plan)
-        }
-      }
-    }
-  }
-
-  /// A word, not a glyph: the list icon in a corner was the control the owner could not find.
-  private var places: some View {
-    Button(action: onOpenPlaces) {
-      Text(L10n.Weather.Weather.Place.places)
-    }
-    .accessibilityLabel(L10n.Weather.Weather.Place.places)
-    .accessibilityIdentifier("weather.places.button")
-  }
-
-  private var dots: some View {
-    WeatherPageDots(pages: model.pages, selectedID: model.selectedPageID, onSelect: model.showPage)
-  }
-}
-
-/// The pager's dots, drawn rather than borrowed from `TabView`'s index view so they can live in
-/// the toolbar. One dot per page, the page on screen filled — and My location is the arrow, as it
-/// is in Apple Weather, so the first dot says what the first page is.
-private struct WeatherPageDots: View {
+/// The place's name, which is a menu, over the pager's dots.
+private struct WeatherTitle<MenuContent: View>: View {
+  let title: String
   let pages: [WeatherPage]
   let selectedID: String
   let onSelect: (String) -> Void
+  @ViewBuilder let menu: MenuContent
 
   var body: some View {
-    HStack(spacing: 9) {
+    VStack(spacing: 5) {
+      Menu {
+        menu
+      } label: {
+        HStack(spacing: 5) {
+          Text(title)
+            .font(.headline)
+            .lineLimit(1)
+          Image(systemName: "chevron.down")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.primary)
+        // A title's height is not a target's.
+        .padding(.vertical, 10)
+        .contentShape(.rect)
+        .padding(.vertical, -10)
+      }
+      .accessibilityLabel(title)
+      .accessibilityHint(L10n.Weather.Weather.Place.places)
+      .accessibilityIdentifier("weather.title")
+      if pages.count > 1 {
+        dots
+      }
+    }
+  }
+
+  /// One dot per page, the page on screen filled — and My location is the arrow, as it is in Apple
+  /// Weather, so the first dot says what the first page is.
+  private var dots: some View {
+    HStack(spacing: 6) {
       ForEach(pages) { page in
-        let isOn = page.id == selectedID
         Group {
           if page.id == WeatherPage.myLocationID {
             Image(systemName: "location.fill")
-              .font(.system(size: 10, weight: .bold))
+              .font(.system(size: 8, weight: .bold))
           } else {
             Circle()
-              .frame(width: 7, height: 7)
+              .frame(width: 5, height: 5)
           }
         }
-        .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+        .foregroundStyle(page.id == selectedID ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
       }
     }
-    .frame(minHeight: 44)
+    .frame(height: 8)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(L10n.Weather.Weather.Place.pageOf(
-      (pages.firstIndex { $0.id == selectedID } ?? 0) + 1, pages.count))
+      (pages.firstIndex { $0.id == selectedID } ?? 0) + 1, pages.count
+    ))
     .accessibilityIdentifier("weather.pageDots")
     // The page control's own gesture: swipe up or down on it to change the page, which is how a
     // VoiceOver user turns the pager whose sideways swipe VoiceOver keeps for itself.
@@ -437,6 +488,52 @@ private struct WeatherPageDots: View {
       default: break
       }
     }
+  }
+}
+
+/// Now and Map, at the thumb's edge (docs/MESHWX_UI.md §21): where the app's own tab bar
+/// was a moment ago, and in its shape.
+private struct WeatherSectionSwitch: View {
+  @Binding var selection: WeatherToolSection
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Namespace private var thumb
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(WeatherToolSection.allCases, id: \.self) { section in
+        let isOn = section == selection
+        Button {
+          withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { selection = section }
+        } label: {
+          Text(section.title)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, 6)
+            .background {
+              if isOn {
+                Capsule()
+                  .fill(.primary.opacity(0.16))
+                  .matchedGeometryEffect(id: "thumb", in: thumb)
+              }
+            }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary.opacity(isOn ? 1 : 0.7))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+      }
+    }
+    .padding(4)
+    .liquidGlass(in: .capsule)
+    .frame(maxWidth: 240)
+    .padding(.horizontal, 24)
+    .padding(.top, 6)
+    .padding(.bottom, 4)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(L10n.Weather.Weather.Section.label)
+    .accessibilityIdentifier("weather.section")
   }
 }
 

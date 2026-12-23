@@ -2,28 +2,22 @@ import MC1Services
 import MeshWX
 import SwiftUI
 
-/// The top of a place's page (docs/MESHWX_UI.md §8): the weather here, set the way a weather app
-/// sets it — centred, on the canvas, not in a card.
+/// The top of a place's page (docs/MESHWX_UI.md §8, §21): the weather here, large and to the left,
+/// on the wind-lined ground (`WeatherHeroBackdrop`).
 ///
-///     MY LOCATION                         ← the first page only
-///        86°
-///     ☁︎ Cloudy
-///     High 92° · Low 71°
-///     Feels like 91° · Wind SSE 12 · Humidity 59%
-///     Camp Mabry · 6 km · as of 8:24 PM ›  ← opens the station
-///     Everything is current · WX-AUS 4:25 PM  ← what Update and the pull would ask for (§11.1)
+///     86°
+///     Cloudy, high 92°, low 71°
+///     ↖ SSE 12 mph, gusts 21. Feels like 91°.
 ///
-/// A temperature here is a claim about the weather *here*, so it is only shown bare for a reading
-/// good enough to make it (`WeatherConditions`). One over two hours old (up to twelve) is shown
-/// with its age on the foot line: "Camp Mabry · 6 km · as of 2:24 PM · 5 h old". A fresh one from
-/// 25 to 40 km off is shown under the station it came from, named above the number — "Nearest
-/// report: San Marcos, 26 km away" — and the line at the foot then says only when (§3.1 U-2a).
-/// Otherwise the block is the sentence that says what to do about it, set as the page's statement
-/// rather than as a footnote: the same sections follow whatever the phone holds, which is how the
-/// shape can be learned (§3.2 Q3).
+/// The whole block opens the station behind it. A temperature here is a claim about the weather
+/// *here*, so it stands alone only for a reading good enough to make it (`WeatherConditions`). One
+/// over two hours old (up to twelve) is shown with the station and its age under it, in orange. A
+/// fresh one from 25 to 40 km off is shown under the station it came from, named above the number —
+/// "Nearest report: San Marcos, 26 km away" (§3.1 U-2a). Otherwise the block is the sentence that
+/// says what to do about it, set as the page's statement rather than as a footnote.
 struct WeatherConditionsSection: View {
   @Environment(\.appTheme) private var theme
-  @ScaledMetric(relativeTo: .largeTitle) private var temperatureSize: CGFloat = 80
+  @ScaledMetric(relativeTo: .largeTitle) private var temperatureSize: CGFloat = 104
 
   /// The page this block answers for: its snapshot, its place, and the bot it would ask.
   let screen: WeatherPageScreen
@@ -37,12 +31,7 @@ struct WeatherConditionsSection: View {
 
   var body: some View {
     Section {
-      VStack(spacing: 6) {
-        // Only once the page has a place: the title then names the town, and the eyebrow says
-        // which page this is. With no place yet the title already reads "My location".
-        if screen.pageID == WeatherPage.myLocationID, snapshot.place != nil {
-          eyebrow
-        }
+      VStack(alignment: .leading, spacing: 6) {
         block
         // The bot pushes warnings for its own area only, so outside it silence says nothing. One
         // quiet line, and never "no alerts for Dallas" — which the phone cannot know (§14).
@@ -51,29 +40,24 @@ struct WeatherConditionsSection: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
-        if showsStatus {
-          status
+        if showsStatus, let statusText {
+          Text(statusText)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 4)
+            .accessibilityIdentifier("weather.page.caption")
         }
       }
-      .frame(maxWidth: .infinity)
-      .multilineTextAlignment(.center)
-      .padding(.top, 2)
-      .padding(.bottom, 6)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .multilineTextAlignment(.leading)
+      .padding(.bottom, 14)
       .listRowBackground(Color.clear)
       .listRowSeparator(.hidden)
-      .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+      .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
       .accessibilityElement(children: .contain)
       .accessibilityLabel(L10n.Weather.Weather.Now.summary)
     }
-  }
-
-  /// "MY LOCATION", with the arrow the dots use for the same page.
-  private var eyebrow: some View {
-    Label(L10n.Weather.Weather.Picker.yourLocation, systemImage: "location.fill")
-      .font(.caption.weight(.semibold))
-      .textCase(.uppercase)
-      .foregroundStyle(.secondary)
-      .padding(.bottom, 2)
   }
 
   private var isOutsideArea: Bool {
@@ -81,17 +65,13 @@ struct WeatherConditionsSection: View {
     return snapshot.coverage.verdict(for: place) == .outside
   }
 
-  /// What a pull or Update would ask for; while a run is on the air, what it said; with nothing
-  /// to ask, that everything is current and as of when (docs/MESHWX_UI.md §11.1).
-  private var status: some View {
-    Text(WeatherUpdateControl.caption(screen: screen, plan: screen.plan))
-      .font(.footnote)
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-      .padding(.top, 6)
-      // What Update would ask for, and what the last run did: the line the UI tests read
-      // before and after a live request (docs/Testing.md).
-      .accessibilityIdentifier("weather.page.caption")
+  /// Why nothing can be asked, or what the Update on the air is doing and what it brought. Nothing
+  /// otherwise: what an Update *would* ask for is said by the button when it has nothing to do.
+  private var statusText: String? {
+    if let block = snapshot.requestBlock {
+      return WeatherCopy.requestBlocked(block, source: screen.sourceName)
+    }
+    return screen.updateStatusText
   }
 
   @ViewBuilder
@@ -145,115 +125,83 @@ struct WeatherConditionsSection: View {
   ///   station and its distance lead, above the number, so nobody reads 79° as the town's.
   private func readingBlock(_ reading: WeatherStationReading, attributed: Bool) -> some View {
     let observation = reading.stored.observation
-    let calendar = Calendar.autoupdatingCurrent
-    let symbol = MeshWXPresentation.observationSymbolName(
-      for: observation.sky, isNight: WeatherFormatting.isNight(reading.stored.observedAt, calendar: calendar))
-
-    return VStack(spacing: 4) {
-      if attributed {
-        Text(WeatherCopy.nearbyReadingLead(
-          stationName: WeatherNames.stationName(reading.station.name),
-          kilometres: reading.distanceKilometres))
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(.secondary)
-          .accessibilityIdentifier("weather.nearbyReading")
-      }
-      if let tempF = observation.tempF {
-        Text(WeatherFormatting.temperature(fahrenheit: Int(tempF)))
-          .font(.system(size: temperatureSize, weight: .thin))
-          .monospacedDigit()
-          .lineLimit(1)
-          .minimumScaleFactor(0.6)
-      }
-      HStack(spacing: 6) {
-        // No cloud or weather group in the report: no icon rather than a made-up sky.
-        if let symbol {
-          Image(systemName: symbol)
-            .symbolRenderingMode(.multicolor)
-            .accessibilityHidden(true)
-        }
-        if let condition = WeatherFormatting.condition(observation.sky) {
-          Text(condition)
-        }
-      }
-      .font(.title3)
-      if let highLow {
-        Text(highLow)
-          .font(.subheadline)
-      }
-      if let details = details(observation) {
-        Text(details)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      }
-      sourceLine(reading, attributed: attributed)
-    }
-  }
-
-  /// Today's high and low, from the forecast the page holds — the line a weather app puts under
-  /// the condition. Nothing when there is no forecast yet.
-  private var highLow: String? {
-    guard case let .forecast(summary) = snapshot.forecast,
-          let row = summary.rows.first(where: { $0.label == .today || $0.label == .tonight })
-            ?? summary.rows.first
-    else { return nil }
-    var parts: [String] = []
-    if let high = row.highF {
-      parts.append(L10n.Weather.Weather.Forecast.high(WeatherFormatting.temperature(fahrenheit: Int(high))))
-    }
-    if let low = row.lowF {
-      parts.append(L10n.Weather.Weather.Forecast.low(WeatherFormatting.temperature(fahrenheit: Int(low))))
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
-
-  private func details(_ observation: MeshWXStationObservation) -> String? {
-    var parts: [String] = []
-    if observation.feelsDeltaF != 0, let feelsLike = observation.feelsLikeF {
-      parts.append(L10n.Weather.Weather.Now.feelsLike(WeatherFormatting.temperature(fahrenheit: feelsLike)))
-    }
-    if let wind = WeatherFormatting.wind(MeshWXWindReading(observation: observation)) {
-      parts.append(L10n.Weather.Weather.Now.wind(wind))
-    }
-    if let humidity = observation.humidityPercent {
-      parts.append(L10n.Weather.Weather.Now.humidity(Int(humidity)))
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
-
-  /// The one honesty line, and the way to the station behind it.
-  /// With `attributed`, the station and distance already lead the block, so this says when only.
-  /// A stale reading's line ends with its age, in the orange the stations list uses for the same
-  /// thing.
-  private func sourceLine(_ reading: WeatherStationReading, attributed: Bool) -> some View {
-    Button {
+    return Button {
       // This page's, so the station screen measures and names its distance from this place.
       screen.model.stationToOpen = WeatherStationTarget(pageID: screen.pageID, index: reading.index)
     } label: {
-      HStack(spacing: 3) {
-        Text(WeatherCopy.conditionsSource(
-          stationName: attributed ? nil : WeatherNames.stationName(reading.station.name),
-          kilometres: attributed ? nil : reading.distanceKilometres,
-          observedAt: reading.stored.observedAt,
-          now: screen.now,
-          calendar: .autoupdatingCurrent,
-          locale: .autoupdatingCurrent,
-          isStale: reading.isStale))
-        Image(systemName: "chevron.right")
-          .font(.caption2.weight(.semibold))
-          .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        if attributed {
+          Text(WeatherCopy.nearbyReadingLead(
+            stationName: WeatherNames.stationName(reading.station.name),
+            kilometres: reading.distanceKilometres
+          ))
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("weather.nearbyReading")
+        }
+        if let tempF = observation.tempF {
+          WeatherHeroTemperature(fahrenheit: Int(tempF), size: temperatureSize)
+            .padding(.bottom, -6)
+        }
+        if let line = WeatherCopy.heroLine(
+          sky: WeatherFormatting.condition(observation.sky), high: today?.highF, low: today?.lowF
+        ) {
+          Text(line)
+            .font(.title2.weight(.semibold))
+        }
+        if let wind = WeatherCopy.heroWind(observation) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let blowing = WeatherHeroWind(observation) {
+              WeatherWindArrow(wind: blowing)
+            }
+            Text(wind)
+          }
+          .font(.body)
+        }
+        // How old the number is, always. It was a tap away for one build, and the owner missed it on
+        // the first look: a temperature with no time on it is not a reading.
+        Text(age(reading, attributed: attributed))
+          .font(.footnote)
+          .foregroundStyle(reading.isStale ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
+          .padding(.top, 2)
       }
-      .font(.footnote)
-      .foregroundStyle(reading.isStale ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-      .padding(.top, 2)
-      // A footnote-high line is a 16 pt target. The hit area is grown to the system's 44 pt and
-      // the padding taken back out of the layout, so the hero keeps its spacing.
-      .padding(.vertical, 12)
+      .fixedSize(horizontal: false, vertical: true)
       .contentShape(.rect)
-      .padding(.vertical, -12)
     }
     .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityHint(source(reading, attributed: false))
     .accessibilityIdentifier("weather.honestyLine")
+  }
+
+  /// "16 min ago · Austin-Camp Mabry · 4 mi". With `attributed` the station already leads the block.
+  private func age(_ reading: WeatherStationReading, attributed: Bool) -> String {
+    var parts = [WeatherFormatting.sentenceStart(WeatherFormatting.ago(reading.stored.observedAt, now: screen.now))]
+    if !attributed {
+      parts.append(WeatherNames.stationName(reading.station.name))
+      if let kilometres = reading.distanceKilometres { parts.append(WeatherFormatting.kilometres(kilometres)) }
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  /// Today's row of the forecast the page holds: where the high and the low come from.
+  private var today: WeatherForecastRow? {
+    guard case let .forecast(summary) = snapshot.forecast else { return nil }
+    return summary.rows.first { $0.label == .today || $0.label == .tonight }
+  }
+
+  /// "Camp Mabry · 6 km · as of 2:24 PM · 5 h old". With `attributed`, the station and distance
+  /// already lead the block, so this says when only.
+  private func source(_ reading: WeatherStationReading, attributed: Bool) -> String {
+    WeatherCopy.conditionsSource(
+      stationName: attributed ? nil : WeatherNames.stationName(reading.station.name),
+      kilometres: attributed ? nil : reading.distanceKilometres,
+      observedAt: reading.stored.observedAt,
+      now: screen.now,
+      calendar: .autoupdatingCurrent,
+      locale: .autoupdatingCurrent,
+      isStale: reading.isStale
+    )
   }
 
   // MARK: - Nothing held at all

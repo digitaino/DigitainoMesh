@@ -404,10 +404,7 @@ public final class ServiceContainer {
       // Phase 2: an id two radios answer to — two adverts with one name, or two keys sharing the
       // two bytes the wire carries — notifies nothing until the user picks it.
       suspendedBotIDs: { [dataStore] in
-        let contacts = (try? await dataStore.fetchContacts(radioID: radioID)) ?? []
-        var suspended = Set(WeatherBot.conflicts(among: contacts.compactMap(WeatherBot.init(contact:))).keys)
-        if let picked = WeatherBotPickStore().pick?.botID { suspended.remove(picked) }
-        return suspended
+        await WeatherBot.suspendedIDs(dataStore: dataStore, radioID: radioID)
       }
     )
 

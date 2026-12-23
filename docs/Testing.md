@@ -207,7 +207,8 @@ their own `MC1UITests` scheme, so the `MC1` scheme's Test action is still the un
 
 | Test | What it does |
 |------|--------------|
-| `WeatherPagerSmoke` | Opens Tools → Weather, swipes through every page, screenshots each, asserts each page is named and carries the bottom toolbar (Places and Update). Asks the radio for nothing. |
+| `WeatherPagerSmoke` | Opens Tools → Weather, swipes through every page, screenshots each, asserts each page is named and carries its controls (the place's name and Update). Asks the radio for nothing. |
+| `WeatherMapSmoke` | Opens Map from the switch, then the state picker and the radar and the way back from each, folds the panel and unfolds it, and comes back to the map from Now's alerts line. Changes no states and asks the radio for nothing. |
 | `WeatherDrillInsStayOnPage` | From a non-first page: the station (via the honesty line), the forecast discussion, the radio page. Asserts the station screen names that page's place and that every drill-in returns to the same page. |
 | `WeatherUpdateLive` | **One** request. Taps Update on My location, waits up to 60 s for the caption to settle ("… answered at …", "No answer at …", "Everything is current"), screenshots before and after. |
 | `WeatherPlacesRoundTrip` | Adds "Llano, TX" by search, confirms the page appeared, removes it by swiping the row, confirms the page is gone. Skips if Llano is already saved. |
@@ -241,7 +242,8 @@ xcodebuild test-without-building \
 
 Inside the tool the app's tab bar is hidden (docs/MESHWX_UI.md §4), so a run that starts on a
 weather screen finds no Tools tab; the driver recognises the pager and carries on. On iOS 26 the
-glass toolbar buttons report no hit point, so the driver taps the centre of a button's frame.
+glass toolbar buttons report no hit point, so the driver taps the centre of a button's frame. Places is
+in the menu under the place's name, and Weather in Tools is a card when the phone holds a fresh reading.
 
 `WEATHER_UI_ACTIVATE=1` — passed as `TEST_RUNNER_WEATHER_UI_ACTIVATE=1` on either line — foregrounds
 a running app instead of relaunching it, which keeps the Bluetooth session alive between tests.

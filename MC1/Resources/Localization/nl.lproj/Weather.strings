@@ -51,7 +51,6 @@
 /* Location: WeatherCopy.swift - Banner when no weather radio is known */
 "weather.banner.noBot" = "Nog geen weerradio gehoord. Die verschijnen als knooppunten met een naam als WX-AUS.";
 
-
 /* Location: WeatherToolView.swift - Banner when every weather radio there is to ask shares its name or id with another radio (phase 2). %@ is the name, or the four hex digits */
 "weather.banner.botConflict" = "Twee radio's gebruiken %@. Kies er een onder Weerradio's om het weer te vragen.";
 /* Location: WeatherToolView.swift - Alert title before writing #meshwx to your radio */
@@ -126,7 +125,6 @@
 /* Location: WeatherCopy.swift - Row line for an alert here that just expired, %@ is a duration like "3 min" */
 "weather.alerts.expired" = "%@ geleden verlopen · geen update ontvangen";
 
-
 /* Location: WeatherCopy.swift - Row line for an alert here that another weather radio cancelled, though a radio still sends it (phase 2). %1$@ is a duration like "3 h", %2$@ the radio that cancelled it, "WX-SAT 2B11" */
 "weather.alerts.ended" = "%1$@ geleden ingetrokken door %2$@";
 /* Location: WeatherCopy.swift - Row line while area outlines load */
@@ -135,10 +133,10 @@
 /* Location: WeatherPlacePageView.swift - Other alerts covering the place, beside the banner, %lld is how many */
 "weather.alerts.more" = "+%lld meer";
 
-/* Location: WeatherAlertsListView.swift - Source line under the alert status, %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Source line under the alert status, %@ is the radio's name */
 "weather.alerts.source" = "Waarschuwingen van de National Weather Service via %@";
 
-/* Location: WeatherAlertsListView.swift - Source line with no known radio */
+/* Location: WeatherMapPanel.swift - Source line with no known radio */
 "weather.alerts.sourceGeneric" = "Waarschuwingen van de National Weather Service via weerradio's";
 
 /* Location: WeatherFormatting.swift - One area. %1$@ is its name, %2$@ its state */
@@ -204,34 +202,13 @@
 
 // MARK: - Alerts list
 
-/* Location: WeatherAlertsListView.swift - Screen title, %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name */
 "weather.alertsList.title" = "Waarschuwingen in het gebied van %@";
 
-/* Location: WeatherAlertsListView.swift - Accessibility label on the map header */
-"weather.alertsList.openMap" = "Kaart met waarschuwingen. Opent de volledige kaart.";
-
-/* Location: WeatherAlertsListView.swift - Section with no place, %@ is the radio's name */
-"weather.alertsList.all" = "In het gebied van %@";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts covering the place */
-"weather.alertsList.here" = "Hier";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts not yet placed against the place */
-"weather.alertsList.unsure" = "Nog niet te plaatsen";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts within 50 km */
-"weather.alertsList.near" = "In de buurt";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts farther away */
-"weather.alertsList.elsewhere" = "Elders";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts the list named that never arrived */
-"weather.alertsList.listedHeader" = "Ontbreekt op deze telefoon";
-
-/* Location: WeatherAlertsListView.swift - Row line for an alert the list named that never arrived */
+/* Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived */
 "weather.alertsList.notReceived" = "Vermeld, niet ontvangen";
 
-/* Location: WeatherAlertsListView.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name */
 "weather.alertsList.notAvailable" = "Vermeld, maar %@ had die niet op verzoek";
 
 // MARK: - Alert detail
@@ -256,7 +233,6 @@
 
 /* Location: WeatherAlertDetailView.swift - Issuing office, %@ is like "NWS Austin/San Antonio" */
 "weather.alertDetail.issuedBy" = "Uitgegeven door %@";
-
 
 /* Location: WeatherAlertDetailView.swift - Which weather radios hold the alert (phase 2). %@ is a list like "WX-AUS 1D04, WX-SAT 2B11" */
 "weather.alertDetail.from" = "van %@";
@@ -337,19 +313,13 @@
 "weather.empty.pointOnly" = "Dichtstbijzijnde verwachtingspunt %@";
 
 /* Location: WeatherCopy.swift - What to do about an empty place, %@ is the radio's name */
-"weather.empty.ask" = "Trek omlaag of tik op Bijwerken om %@ te vragen.";
+"weather.empty.ask" = "Trek omlaag of tik op de vernieuwknop om %@ te vragen.";
 
 /* Location: WeatherCopy.swift - Nothing near enough to ask about, %@ is the place */
 "weather.empty.nothing" = "Er is geen weerstation of verwachtingspunt in de buurt van %@.";
 
 /* Location: WeatherConditionsSection.swift - Apparent temperature, %@ is a temperature */
 "weather.now.feelsLike" = "Voelt als %@";
-
-/* Location: WeatherConditionsSection.swift - Wind, %@ is like "SSE 12" */
-"weather.now.wind" = "Wind %@";
-
-/* Location: WeatherConditionsSection.swift - Relative humidity, %lld is percent */
-"weather.now.humidity" = "Luchtvochtigheid %lld%%";
 
 /* Location: WeatherCopy.swift - Which report a reading came in. %1$@ is the radio's name, %2$@ a time like "11:18 PM" */
 "weather.now.report" = "in het rapport van %1$@ van %2$@";
@@ -729,7 +699,6 @@
 /* Location: WeatherCopy.swift - In place of a request button for a weather radio heard without an advert */
 "weather.request.blocked.notAnnounced" = "Vragen kan pas als die zich heeft aangekondigd";
 
-
 /* Location: WeatherAskControl.swift - In place of a request button while two radios share the only weather radio's name or id (phase 2) */
 "weather.request.blocked.botConflict" = "Kies een weerradio om te vragen";
 /* Location: WeatherCopy.swift - The radio has no data, %@ is its name */
@@ -756,7 +725,7 @@
 "weather.update.button" = "Bijwerken";
 
 /* Location: WeatherCopy.swift - What a pull or the Update button will ask for. %1$@ is the radio's name, %2$@ a list like "alert list, readings" */
-"weather.update.asks" = "Vraagt %1$@ om: %2$@";
+"weather.update.asks" = "Bijwerken vraagt %1$@ om: %2$@";
 
 /* Location: WeatherCopy.swift - One thing Update asks for, in a list */
 "weather.update.item.alerts" = "waarschuwingslijst";
@@ -887,7 +856,6 @@
 /* Location: WeatherRadioView.swift - How it works, fourth line */
 "weather.about.line4" = "Vragen kost zendtijd die iedereen deelt.";
 
-
 /* Location: WeatherRadioView.swift - How it works, fifth line: what a request carries about the asker (phase 2) */
 "weather.about.line5" = "Een verzoek bevat ook het begin van de publieke sleutel van je radio, en voor Mijn locatie de coördinaten waarnaar het vraagt.";
 /* Location: WeatherRadioView.swift - Section of weather radios */
@@ -922,7 +890,6 @@
 
 /* Location: WeatherRadioView.swift - The weather radio requests go to */
 "weather.about.inUse" = "in gebruik";
-
 
 /* Location: WeatherRadioView.swift - Detail on a weather radio row when two radios share its name or its four hex digits (phase 2). %@ is the name, or the digits */
 "weather.about.conflict" = "twee radio's gebruiken %@";
@@ -1012,7 +979,6 @@
 /* Location: WeatherCopy.swift - One thing Update asks for, in a list */
 "weather.update.item.coverage" = "wat het dekt";
 
-
 // MARK: - Your requests
 
 /* Location: WeatherRadioView.swift - Header of this phone's own requests; the newest three are listed */
@@ -1038,7 +1004,6 @@
 
 /* Location: WeatherRadioView.swift - A request still on the air */
 "weather.requests.pending" = "wacht op antwoord";
-
 
 // MARK: - Request names
 
@@ -1075,7 +1040,6 @@
 /* Location: WeatherCopy.swift - Name of a request asking the radio what it covers */
 "weather.requestName.coverage" = "Wat het dekt";
 
-
 // MARK: - Heard on the channel
 
 /* Location: WeatherRadioView.swift - Footer under what the channel carried; it never says who asked */
@@ -1089,7 +1053,6 @@
 
 /* Location: WeatherRadioView.swift - A text reply whose subject has no name of its own */
 "weather.heard.text" = "Tekst van de weerdienst";
-
 
 // MARK: - Cached from the channel
 
@@ -1165,7 +1128,7 @@
 "weather.notifications.tornadoNearby" = "Tornadowaarschuwingen in de buurt";
 
 /* Location: WeatherAlertNotificationsView.swift - What the nearby-tornado toggle covers */
-"weather.notifications.tornadoNearbyDetail" = "Binnen 50 km, ook als ze de plaats niet dekken.";
+"weather.notifications.tornadoNearbyDetail" = "Binnen %@, ook als ze de plaats niet dekken.";
 
 /* Location: WeatherAlertNotificationsView.swift - Footer saying what always notifies and what never does */
 "weather.notifications.stormsAlways" = "Waarschuwingen voor tornado, extreme wind, stortvloed en zwaar onweer die een gevolgde plaats dekken, melden zich altijd, met geluid. Vooraankondigingen en berichten nooit.";
@@ -1205,86 +1168,26 @@
 
 // MARK: - National alert map
 
-/* Location: WeatherAreaMapView.swift - Screen title, and the row in the alerts list that opens it */
+/* Location: WeatherMapPanel.swift - Screen title, and the row in the alerts list that opens it */
 "weather.areaMap.title" = "Waarschuwingskaart";
 
-/* Location: WeatherAreaMapView.swift - Under the still map on the card; the full map zooms and answers a tap */
-"weather.areaMap.open" = "Volledige kaart openen";
-
-/* Location: WeatherAreaMapView.swift - Header of the list of alert kinds the map is showing */
-"weather.areaMap.list" = "Wat er op deze kaart staat";
-
-/* Location: WeatherAreaMapView.swift - Button: ask the radio about the tapped area */
-"weather.areaMap.askArea" = "Vraag naar dit gebied";
-
-/* Location: WeatherAreaMapView.swift - The same button when the phone already holds an alert for it */
-"weather.areaMap.askAreaAgain" = "Opnieuw vragen";
-
-/* Location: WeatherAreaMapView.swift - Under that button. %@ is the radio's name */
-"weather.areaMap.askAreaFootnote" = "Eén pakket naar %@, en het antwoord gaat naar iedereen die meeluistert.";
-
-/* Location: WeatherAreaMapView.swift - One area in that list. %1$@ is the area's name, %2$@ its state */
+/* Location: WeatherMapPanel.swift - One area in that list. %1$@ is the area's name, %2$@ its state */
 "weather.areaMap.areaIn" = "%1$@, %2$@";
 
-/* Location: WeatherAlertsListView.swift - Row detail before any map has been received */
-"weather.areaMap.never" = "Nog niet opgevraagd";
-
-/* Location: WeatherAreaMapView.swift - Shown when no map has been received, and why nothing fetches one by itself */
-"weather.areaMap.empty" = "Nog geen kaart. Niets vraagt er uit zichzelf om — een kaart kost het gedeelde kanaal meerdere pakketten, dus hij wacht op jouw tik.";
-
-/* Location: WeatherAreaMapView.swift - When the radio built the map, %@ is a time like "8:02 PM" */
+/* Location: WeatherMapPanel.swift - When the radio built the map, %@ is a time like "8:02 PM" */
 "weather.areaMap.asOf" = "Kaart van %@";
 
-/* Location: WeatherAreaMapView.swift - The radio dropped areas to make the map fit */
+/* Location: WeatherMapPanel.swift - The radio dropped areas to make the map fit */
 "weather.areaMap.cut" = "Ingekort om te passen — een gebied dat hier niet gekleurd is, kan toch onder een waarschuwing vallen";
 
-/* Location: WeatherAreaMapView.swift - How many areas the map shades, %lld is two or more */
-"weather.areaMap.areas" = "%lld gebieden onder een waarschuwing";
-
-/* Location: WeatherAreaMapView.swift - The map shades one area */
-"weather.areaMap.areasOne" = "1 gebied onder een waarschuwing";
-
-/* Location: WeatherAreaMapView.swift - A complete map that found nothing anywhere, %@ is the radio's name at the start of a sentence */
-"weather.areaMap.clear" = "%@ vond nergens in het land iets onder een waarschuwing.";
-
-/* Location: WeatherAreaMapView.swift - Areas the map named that this app has no outline for, so they are not shaded. %lld is two or more */
-"weather.areaMap.noOutline" = "Van %lld daarvan heeft deze app geen omtrek, dus die zijn niet gekleurd";
-
-/* Location: WeatherAreaMapView.swift - One area the map named that this app has no outline for */
-"weather.areaMap.noOutlineOne" = "Van 1 daarvan heeft deze app geen omtrek, dus die is niet gekleurd";
-
-/* Location: WeatherAreaMapView.swift - What the held map covers when only warnings and watches were asked for */
-"weather.areaMap.heldWarnings" = "Waarschuwingen en vooraankondigingen";
-
-/* Location: WeatherAreaMapView.swift - What the held map covers when advisories were asked for too */
-"weather.areaMap.heldAll" = "Waarschuwingen, vooraankondigingen en berichten";
-
-/* Location: WeatherAreaMapView.swift - Picker label for how much weather the next map should cover */
-"weather.areaMap.scope" = "Wat er op de kaart komt";
-
-/* Location: WeatherAreaMapView.swift - The narrower scope, which is the default */
-"weather.areaMap.scopeWarnings" = "Waarschuwingen en vooraankondigingen";
-
-/* Location: WeatherAreaMapView.swift - The wider scope, which costs more airtime */
-"weather.areaMap.scopeAll" = "Ook berichten";
-
-/* Location: WeatherAreaMapView.swift - Request button asking the radio for the map */
-"weather.areaMap.ask" = "Kaart opvragen";
-
-/* Location: WeatherAreaMapView.swift - What one tap costs, said before it is spent. %lld is a number of packets */
+/* Location: WeatherMapPanel.swift - What one tap costs, said before it is spent. %lld is a number of packets */
 "weather.areaMap.cost" = "Ongeveer %lld pakketten op het gedeelde kanaal.";
 
-/* Location: WeatherAreaMapView.swift - The same when one packet is all it costs */
+/* Location: WeatherMapPanel.swift - The same when one packet is all it costs */
 "weather.areaMap.costOne" = "Ongeveer 1 pakket op het gedeelde kanaal.";
 
-/* Location: WeatherAreaMapView.swift - Header over the colors used on the map */
+/* Location: WeatherMapPanel.swift - Header over the colors used on the map */
 "weather.areaMap.legend" = "Wat de kleuren betekenen";
-
-/* Location: WeatherAreaMapView.swift - How to ask about one shaded area, %@ is the radio's name */
-"weather.areaMap.tapHint" = "Tik op een gekleurd gebied om te zien wat %@ erover heeft gemeld.";
-
-/* Location: WeatherAreaMapView.swift - Accessibility label for the map itself */
-"weather.areaMap.mapLabel" = "Kaart van het land, met de gebieden onder een waarschuwing gekleurd";
 
 /* Location: WeatherCopy.swift - The radio's rate limit refused the map (Not available, reason 4). %@ is the radio's name */
 "weather.areaMap.busy" = "Een andere radio heeft %@ kort geleden om de kaart gevraagd — probeer het over een paar minuten opnieuw.";
@@ -1297,85 +1200,46 @@
 
 // MARK: - Alert map, revision 10
 
-/* Location: WeatherAreaMapView.swift - Status card: the national part, where a newer scoped part covers some states */
-"weather.areaMap.restOfCountry" = "De rest van het land";
-
-/* Location: WeatherAreaMapView.swift - Status card: the national part, where nothing newer covers any state */
+/* Location: WeatherMapPanel.swift - Status card: the national part, where nothing newer covers any state */
 "weather.areaMap.wholeCountry" = "Het hele land";
 
-/* Location: WeatherAreaMapView.swift - Status card: a scoped part whose first packet, which carries the states, never arrived */
-"weather.areaMap.partStatesUnknown" = "Een deel van het land, staten onbekend";
-
-/* Location: WeatherAreaMapView.swift - Status card: a part every one of whose states a newer part now speaks for */
-"weather.areaMap.partReplaced" = "Een nieuwer deel hierboven dekt deze staten.";
-
-/* Location: WeatherAreaMapView.swift - When one part of the map was built, %@ is a time like "1:40 PM" */
-"weather.areaMap.partAsOf" = "stand van %@";
-
-/* Location: WeatherAreaMapView.swift - Packets of one part never arrived. %1$lld is how many arrived, %2$lld how many were sent */
-"weather.areaMap.partsArrived" = "%1$lld van %2$lld delen aangekomen";
-
-/* Location: WeatherAreaMapView.swift - Button asking the radio to send the packets that never arrived, %lld is two or more */
+/* Location: WeatherMapPanel.swift - Button asking the radio to send the packets that never arrived, %lld is two or more */
 "weather.areaMap.askParts" = "%lld ontbrekende delen opvragen";
 
-/* Location: WeatherAreaMapView.swift - The same button when one packet is missing */
+/* Location: WeatherMapPanel.swift - The same button when one packet is missing */
 "weather.areaMap.askPartsOne" = "Ontbrekend deel opvragen";
 
-/* Location: WeatherAreaMapView.swift - What that button costs, %lld is two or more */
+/* Location: WeatherMapPanel.swift - What that button costs, %lld is two or more */
 "weather.areaMap.packets" = "%lld pakketten";
 
-/* Location: WeatherAreaMapView.swift - What that button costs when it is one packet */
+/* Location: WeatherMapPanel.swift - What that button costs when it is one packet */
 "weather.areaMap.packetsOne" = "1 pakket";
 
-/* Location: WeatherAreaMapView.swift - Too many states to name one by one, %lld is four or more */
+/* Location: WeatherMapPanel.swift - Too many states to name one by one, %lld is four or more */
 "weather.areaMap.stateCount" = "%lld staten";
 
-/* Location: WeatherAreaMapView.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names */
+/* Location: WeatherMapPanel.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names */
 "weather.areaMap.listJoin" = "%1$@, %2$@";
 
-/* Location: WeatherAreaMapView.swift - The last pair of states in a list. %1$@ and %2$@ are state names */
+/* Location: WeatherMapPanel.swift - The last pair of states in a list. %1$@ and %2$@ are state names */
 "weather.areaMap.listJoinAnd" = "%1$@ en %2$@";
 
-/* Location: WeatherAreaMapView.swift - What the held map covers when no part of it is national. %@ is a list of states */
-"weather.areaMap.covers" = "Deze kaart dekt %@.";
-
-/* Location: WeatherAreaMapView.swift - Under that: an unshaded state outside the map is unknown, not calm */
-"weather.areaMap.notAsked" = "De rest van het land is niet opgevraagd. Een staat buiten deze kaart is onbekend, niet vrij van waarschuwingen.";
-
-/* Location: WeatherAreaMapView.swift - Row opening the state picker, with what is chosen beside it */
-"weather.areaMap.areasToAsk" = "Gebieden om op te vragen";
-
-/* Location: WeatherAreaMapView.swift - The ask button when states are chosen. %@ is a list of state names */
-"weather.areaMap.askStates" = "%@ opvragen";
-
-/* Location: WeatherAreaMapView.swift - The ask button when the whole country is chosen */
-"weather.areaMap.askWholeCountry" = "Hele land opvragen";
-
-/* Location: WeatherAreaMapView.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit */
+/* Location: WeatherMapPanel.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit */
 "weather.areaMap.tooManyStates" = "Meer dan %lld staten vraagt het hele land op.";
 
-/* Location: WeatherAreaMapView.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM" */
+/* Location: WeatherMapPanel.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM" */
 "weather.areaMap.onMapAsOf" = "Op de kaart, stand van %@. Details niet ontvangen.";
 
-/* Location: WeatherAreaMapView.swift - First row of the state picker */
+/* Location: WeatherMapPanel.swift - First row of the state picker */
 "weather.areaMap.pickerWholeCountry" = "Het hele land";
 
-/* Location: WeatherAreaMapView.swift - Section header over the state the page's place is in */
-"weather.areaMap.pickerYourState" = "Waar deze pagina ligt";
-
-/* Location: WeatherAreaMapView.swift - Section header over the rest of the states */
-"weather.areaMap.pickerEveryState" = "Alle staten";
-
-/* Location: WeatherAreaMapView.swift - Search field prompt in the state picker */
+/* Location: WeatherMapPanel.swift - Search field prompt in the state picker */
 "weather.areaMap.pickerSearch" = "Staten zoeken";
 
-/* Location: WeatherAreaMapView.swift - How many states are chosen, %lld is one or more */
-"weather.areaMap.pickerSelected" = "%lld geselecteerd";
-
-/* Location: WeatherAreaMapView.swift - The search in the state picker found nothing */
+/* Location: WeatherMapPanel.swift - The search in the state picker found nothing */
 "weather.areaMap.pickerNoMatches" = "Geen staten komen overeen met die zoekopdracht.";
 
-/* Location: WeatherAreaMapView.swift - Closes the state picker where it is presented rather than pushed (the web client) */
+/* Location: WeatherMapPanel.swift - Closes the state picker where it is presented rather than pushed (the web client) */
 "weather.areaMap.pickerDone" = "Gereed";
 
 // MARK: - Text reports: the missing chunks
@@ -1624,12 +1488,6 @@
 /* Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar screen's title */
 "weather.radar.title" = "Radar";
 
-/* Location: WeatherRadarSection.swift - No radar picture is held for the place */
-"weather.radar.empty" = "Nog geen radarbeeld.";
-
-/* Location: WeatherRadarSection.swift - The ask, %@ is the weather radio's name */
-"weather.radar.ask" = "%@ om het radarbeeld vragen";
-
 /* Location: WeatherRadarSection.swift - The ask once a picture is already on screen */
 "weather.radar.askNewer" = "Nieuwer beeld opvragen";
 
@@ -1760,3 +1618,189 @@
 
 /* Location: WeatherToolView.swift - The title menu's way to the alerts list for the radio's area */
 "weather.titleMenu.alerts" = "Waarschuwingen";
+
+/* Location: WeatherToolView.swift - What the Now / Map / Alerts switch chooses, for VoiceOver */
+"weather.section.label" = "Weerweergave";
+
+/* Location: WeatherToolView.swift - First view: the weather at a place now */
+"weather.section.now" = "Nu";
+
+/* Location: WeatherToolView.swift - Second view: the alert map */
+"weather.section.map" = "Kaart";
+
+/* Location: WeatherKeyPointsSection.swift - The forecaster's key points on a place page */
+"weather.keyPoints.title" = "Van de meteoroloog";
+
+/* Location: WeatherKeyPointsSection.swift - Opens the whole forecast discussion */
+"weather.keyPoints.readMore" = "Lees de toelichting";
+
+/* Location: WeatherKeyPointsSection.swift - Asks the radio for the forecast discussion, whose key points then show here */
+"weather.keyPoints.ask" = "Hoofdpunten van de meteoroloog ophalen";
+
+/* Location: WeatherKeyPointsSection.swift - What that request costs. %lld is a number of packets */
+"weather.keyPoints.cost" = "Tot %lld pakketten op het gedeelde kanaal.";
+
+/* Location: WeatherPlacePageView.swift - No alert covers the place. %@ is when the alert list was made */
+"weather.alertsLine.none" = "Geen waarschuwingen hier om %@";
+
+/* Location: WeatherPlacePageView.swift - One alert in force that does not cover the place */
+"weather.alertsLine.elsewhereOne" = "1 waarschuwing in de wijdere omgeving";
+
+/* Location: WeatherPlacePageView.swift - Alerts in force that do not cover the place. %lld is how many */
+"weather.alertsLine.elsewhere" = "%lld waarschuwingen in de wijdere omgeving";
+
+/* Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers where the phone is */
+"weather.appWarning.coversYou" = "Geldt waar jij bent";
+
+/* Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers a place with its bell on. %@ is the place */
+"weather.appWarning.covers" = "Geldt voor %@";
+
+/* Location: WeatherWarningMonitor.swift - Closes the warning strip until the warning gets worse */
+"weather.appWarning.hide" = "Deze waarschuwing verbergen";
+
+/* Location: WeatherFormatting.swift - Distance in miles, where the phone's region uses them */
+"weather.unit.miles" = "%lld mi";
+
+/* Location: WeatherFormatting.swift - Distance under one mile */
+"weather.unit.underOneMile" = "minder dan 1 mi";
+
+/* Location: WeatherWeekBandView.swift - The days ahead, drawn as one band of temperature */
+"weather.forecast.thisWeek" = "Deze week";
+
+/* Location: WeatherToolsCard.swift - On the weather card in Tools: no alert covers the place */
+"weather.card.noAlerts" = "Geen waarschuwingen hier";
+
+/* Location: WeatherCopy.swift - Under the big temperature. %1$@ is the sky ("Clear"), %2$@ the high, %3$@ the low */
+"weather.hero.skyHighLow" = "%1$@, max. %2$@, min. %3$@";
+
+/* Location: WeatherCopy.swift - The same line in the evening, when only tonight's low is left */
+"weather.hero.skyLow" = "%1$@, min. %2$@";
+
+/* Location: WeatherCopy.swift - The same line when the station did not report the sky, and on the card in Tools */
+"weather.hero.highLow" = "Max. %1$@, min. %2$@";
+
+/* Location: WeatherCopy.swift - The wind. %1$@ is a compass direction like NNW */
+"weather.hero.wind" = "%1$@ %2$lld mph";
+
+/* Location: WeatherCopy.swift - The wind with its gusts */
+"weather.hero.windGusts" = "%1$@ %2$lld mph, windstoten %3$lld";
+
+/* Location: WeatherCopy.swift - The wind, then what it feels like. %1$@ is the wind, %2$@ a temperature */
+"weather.hero.windFeels" = "%1$@. Voelt als %2$@.";
+
+/* Location: WeatherToolsCard.swift - The weather card in Tools. %1$@ is a town, %2$@ the sky ("clear") */
+"weather.card.town" = "%1$@, %2$@";
+
+/* Location: WeatherPlacePageView.swift - Beside "No alerts here": how many alerts are nearby or in the wider area */
+"weather.alertsLine.nearby" = "%lld in de buurt";
+
+/* Location: WeatherRadarSection.swift - The radar row when no recent picture is held */
+"weather.radar.noneRecent" = "Geen recente radar";
+
+/* Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow */
+"weather.radar.nothing" = "Niets op de radar";
+
+/* Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time */
+"weather.radar.last" = "Laatste %@";
+
+/* Location: WeatherPlacePageView.swift - On a warning card: the warning covers where the phone is */
+"weather.warning.coversYou" = "Geldt voor jouw locatie";
+
+/* Location: WeatherPlacePageView.swift - Button on a warning card that opens the warning */
+"weather.warning.details" = "Details bekijken";
+
+/* Location: WeatherKeyPointsSection.swift - Under the key points: the region they are about, which is wider than the town. %1$@ is a Weather Service office, %2$@ "written 5:22 AM" */
+"weather.keyPoints.area" = "Voor het hele gebied van %1$@ · %2$@";
+
+/* Location: WeatherKeyPointsSection.swift - When the forecaster wrote the points. %@ is a time */
+"weather.keyPoints.written" = "geschreven %@";
+
+/* Location: WeatherKeyPointsSection.swift - When the phone received them, for an office that does not say when it wrote them. %@ is a time */
+"weather.keyPoints.received" = "ontvangen %@";
+
+/* Location: WeatherKeyPointsSection.swift - Points six hours old or more. %@ is like "7 h ago" */
+"weather.keyPoints.older" = "Deze zijn van %@. Er is misschien een nieuwere versie.";
+
+/* Location: WeatherKeyPointsSection.swift - Asks the radio for the discussion again */
+"weather.keyPoints.latest" = "Haal de nieuwste op";
+
+/* Location: WeatherKeyPointView.swift - Title of the screen about one key point */
+"weather.keyPoint.title" = "Kernpunt";
+
+/* Location: WeatherKeyPointView.swift - Heading over the days a key point names */
+"weather.keyPoint.when" = "Wanneer";
+
+/* Location: WeatherKeyPointView.swift - Beside a time the point names that is already over */
+"weather.keyPoint.past" = "al voorbij";
+
+/* Location: WeatherKeyPointView.swift - The point names no day */
+"weather.keyPoint.noDay" = "De meteoroloog noemt geen dag.";
+
+/* Location: WeatherKeyPointView.swift - Heading over the map of the area */
+"weather.keyPoint.where" = "Waar";
+
+/* Location: WeatherKeyPointView.swift - Under the map. %@ is a Weather Service office */
+"weather.keyPoint.area" = "Gearceerd: het hele verwachtingsgebied van %@. Plaatsen worden in woorden genoemd, niet als omtrek; dit punt gaat misschien maar over een deel ervan.";
+
+/* Location: WeatherKeyPointView.swift - The counties or zones the point names, darker on the map. %@ is a list */
+"weather.keyPoint.named" = "Genoemd, en donkerder op de kaart: %@";
+
+/* Location: WeatherKeyPointView.swift - Heading over active alerts for the same kind of weather */
+"weather.keyPoint.alerts" = "Waarschuwingen hierover";
+
+/* Location: WeatherKeyPointView.swift - No active alert is about the point */
+"weather.keyPoint.noAlerts" = "Deze telefoon heeft hierover geen actieve waarschuwing. Exacte county’s en tijden staan in een waarschuwing.";
+
+/* Location: WeatherKeyPointView.swift - Heading over the parts of the discussion about the same weather */
+"weather.keyPoint.more" = "Meer in de toelichting";
+
+/* Location: WeatherKeyPointView.swift - Nothing else was found */
+"weather.keyPoint.noMore" = "In de toelichting op deze telefoon is hierover verder niets gevonden.";
+
+/* Location: WeatherKeyPointView.swift - The radio sends only the first part of a long discussion */
+"weather.keyPoint.cut" = "De radio stuurt alleen het begin van een lange toelichting.";
+
+/* Location: WeatherKeyPointView.swift - Under the map, when it also draws the active alerts about the point */
+"weather.keyPoint.alertArea" = "Omlijnd: precies waar de waarschuwingen hieronder gelden.";
+
+/* Location: WeatherMapPanel.swift - Title over the list: nothing covers the town. %@ is a town */
+"weather.map.none" = "Geen waarschuwingen in %@";
+
+/* Location: WeatherMapPanel.swift - Title over the list: an alert covers the town. %1$@ is the alert, %2$@ the town */
+"weather.map.covers" = "%1$@ geldt voor %2$@";
+
+/* Location: WeatherMapPanel.swift - Under the title. %1$lld alerts, %2$@ the chosen states, %3$@ when the map was made */
+"weather.map.count" = "%1$lld in %2$@ · kaart: %3$@";
+
+/* Location: WeatherMapPanel.swift - The same with no map of those states. %1$lld alerts this phone knows of, %2$@ the chosen states */
+"weather.map.countKnown" = "%1$lld bekend in %2$@. Nog geen kaart.";
+
+/* Location: WeatherMapPanel.swift - How many counties or zones an alert covers, %lld is two or more */
+"weather.map.areas" = "%lld gebieden";
+
+/* Location: WeatherMapPanel.swift - Asks the radio for the map of the chosen states. %@ names them */
+"weather.map.getLatest" = "Haal het nieuwste op voor %@";
+
+/* Location: WeatherMapPanel.swift - The map is three hours old or more. %@ is like "5 h ago" */
+"weather.map.old" = "Deze kaart is van %@. Een deel is misschien al voorbij.";
+
+/* Location: WeatherMapPanel.swift - Switch: notify about warnings for this place */
+"weather.map.bell" = "Waarschuw me voor gevaar hier";
+
+/* Location: WeatherMapPanel.swift - Title of the state picker in the panel */
+"weather.map.choose" = "Toon waarschuwingen in";
+
+/* Location: WeatherMapPanel.swift - Closes what the panel shows and brings the list back */
+"weather.map.back" = "Terug naar de lijst";
+
+/* Location: WeatherMapPanel.swift - Asks the radio about an alert known only from the map */
+"weather.map.getDetails" = "Haal de details op";
+
+/* Location: WeatherMapPanel.swift - Under a state in the picker with no map of it */
+"weather.map.noMap" = "Nog geen kaart";
+
+/* Location: WeatherMapPanel.swift - Opens the radar screen, with its loop and its wider pictures */
+"weather.map.radarMore" = "Animatie en ruimere beelden";
+
+/* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
+"weather.map.panel" = "Grootte van het paneel";

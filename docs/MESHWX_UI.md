@@ -318,6 +318,30 @@ written down rather than argued again.
 | Q14 | Outside the push area? | **The page looks the same.** Refreshing also pulls alerts by zone and county; a warning that comes back is the same banner; and one quiet line under the temperature reads "Warnings aren't pushed here — pull to check." The app never says "no alerts for <place>" | §3 A9's "WX-AUS doesn't report on Dallas, so alerts there are unknown" as a *status line*, and §3.1 O-5's per-card version of it |
 | — | First open, before location permission | **Opens the Places list.** No prompt until the user taps My location or adds a place | §5's "Locating…" on arrival as the first thing a new user sees |
 
+### 3.3 The overhaul, 23 December 2026
+
+A review on live data (WX-AUS over the debug bridge, sample warnings fed locally) found the tool
+arranged by how the radio works rather than by what a person asks. Rafael's answer: *the whole
+weather UI/UX needs an overhaul … it feels disjointed with a bunch of different features and buttons
+thrown around*, and to the three-view layout: **start stage 1**. Where this section and an older one
+disagree, this one is right.
+
+| What | Decision | What it overturns |
+|---|---|---|
+| Shape | **Three views, one switch: Now · Map · Alerts** (at the bottom since §21; **two since §23**, Now · Map) (`WeatherToolSection`). The alert map and the alerts leave the title menu | §3.2 Q8, §3.1 U-32 and U-52's title-menu rows |
+| A warning over the place | **First on the page, white on red** (ranks 0–5) **or burnt orange** (rank 6). Watches and advisories keep the quiet row, also first | §3.2 Q1 (weather first) and Q7 (always the same size), for warnings |
+| A quiet day | **It says so**: "No alerts here as of 8:02 PM", or what is wrong with the list, and how many alerts are out in the wider area. Only on a status that can carry the claim (`WeatherCopy.alertsLine`) | §3.2 Q13 |
+| The forecast discussion | Its key messages are **"What to know"** on the page (§19) | §3.2 Q8's five report rows |
+| Radar | A row under the key points, and a map only with rain on it (§21). It stood above the forecast for one build | §18.1's place |
+| The rest of the app | **A warning covering the user shows on every screen** (§20) | — |
+| A warning tapped while something is over Weather | It opens in front, always. Places closes first (`alertAfterPlaces`); a sheet on another tab is taken down (`WeatherAlertNotificationRouting`); and with a detail screen pushed over the pager, `ToolsView` takes Weather off its stack and puts it back. In all three the alert used to open where nobody could see it, or not at all | — |
+| Distances | Miles where the region's roads are in miles | — |
+
+**Still to come.** Stage 2, one map with alerts and radar as layers and the bell beside them, is built
+(§23), framed on the chosen states and not on the lower 48. Stage 3:
+a Weather Radio page in plain words with the channel, cache, requests, coverage and space weather
+under Advanced. The look of Now and the weather card in Tools are built (§21).
+
 ## 4. Information architecture
 
 A weather app: one page per place, swiped sideways with dots, My location first (§3.2 Q2, Q12).
@@ -1222,6 +1246,9 @@ The common case is two lines: nothing in the message touched a warning, or nothi
 the evaluator reads no state at all.
 ## 17. The alert map
 
+> Its screens are gone: the sweep is now half of the list on the one map (§23). What this section says
+> about what a sweep is, what it costs and what it must admit to is still how it works.
+
 One request answered with a compact sweep of every area under an alert, shaded on the app's own
 zone and county outlines (spec §12, message type 10). It answers the one question the place pages
 cannot: *where is anything happening at all?*
@@ -1272,6 +1299,10 @@ arrived four minutes ago is the map.
 ### 17.2 What the screen says
 
 The map itself, then the status card, then the legend and the ask.
+
+**The map frames what was chosen** (`WeatherMapBounds.make(selection:)`): the states picked under *Areas to
+ask for*, or the lower 48 for the whole country. It used to frame whatever was shaded, so with Alaska
+under an alert a map asked for Texas showed the hemisphere.
 
 The status card is **one line per part** (`WeatherAlertMapPicture.Part`), newest first. A part is
 one sweep, and what it is the newest word on:
@@ -1524,3 +1555,190 @@ tried it (U-61); type 12 is free again.
 - The loop is the frames of that exact square held from every radio, within the hour before the
   newest and at most two hours old, five at most, the newest kept; two radios' copies of one
   minute are one frame, the finer.
+
+## 19. Reading a report
+
+The bot joins every line of a product with single spaces and cuts it to eight chunks, about 1,190
+characters. The app showed that run of text in typewriter type: on 23 December the line "Hard and
+light freezes are in store for Thursday and Friday mornings" was in the middle of 1,133 characters
+of grey. The office's own marks survive the joining, and `WeatherReportReading` reads them back:
+
+- `.SHORT TERM...` opens a section, `&&` and `$$` close one, "(Tonight through Thursday night)" is
+  its period and "Issued at 1055 PM CST …" when it was written, in the office's zone;
+- a dash or a star before a capital is a bullet, in the key messages and in a section that opens with
+  one; so is `1)`, or `1.` after the end of a sentence, in the key messages, counted in turn (§22);
+- `...New AVIATION...` before the first section is a note to other offices and is dropped. Nothing
+  else is: a mark that is not recognised stays in the text it was found in.
+
+**From the forecaster** (`WeatherKeyPoints`; "What to know" until §22) is the key-messages section of the discussion on a place page:
+
+- only from a reply to **this page's** request. An overheard discussion does not say which office
+  wrote it, so it is readable under the reports and never a claim about here;
+- never read past a chunk that did not arrive, and a last bullet the reply stopped inside is dropped;
+- for 24 hours from when the office wrote it.
+
+With none held it is one line that asks for them, with its cost ("Up to 8 packets"). An office that
+writes no key messages gets no section once its discussion is in hand.
+
+Storm reports and rainfall show on the page for twelve hours when this phone asked for them. Every
+product is on one screen behind **Weather Service text reports** (`WeatherReportsListView`).
+
+## 20. The warning on every screen
+
+A tornado warning covering the phone changed nothing in Chats, the Map or Tools. `WeatherWarningMonitor`
+now puts a strip above the tab shell (`weatherWarningStrip()`, in `MainTabView`):
+
+- **Which**: a warning (ranks 0–6) in force that covers the phone's position or a place with its bell
+  on (`WeatherAppWarning`). Never a watch, an advisory or something it cannot place. The most
+  dangerous leads, with "+2 more".
+- **The phone's position needs no bell**: this is the app in the user's hand, not a notification. A
+  fix is asked for only while a warning is in force somewhere, never prompts, and is ignored past
+  12 hours.
+- **It sends nothing**, and reads the state the notifier reads. Ids two radios answer to are left
+  out until the user picks one (`WeatherBot.suspendedIDs`).
+- **A tap** goes the way a notification's does (`WeatherAlertNotificationTap`). **✕** hides that
+  warning until it gets worse (its rank changes) or the app is relaunched.
+- It is a row above the tabs, not an overlay, so it covers no title and no message. It stands down
+  on the Weather page that already leads with the same warning.
+
+## 21. The look, and the card in Tools
+
+Rafael on the first build of §3.3: *the radar is in the way of the forecast, and the overall look is
+still the old one*. Of the looks drawn, a sky was refused (*a knockoff default iOS weather app*) and
+one with wind lines and wide numerals was liked but was *too jarring to go into from the rest of the
+app*. What was approved leads into it: **the page is the app's own, except its top, and the card in
+Tools is a small piece of that top**. Where this section and an older one disagree, this one is right.
+
+**Only the top is special** (`WeatherHero.swift`). A deep ground with lines (`WeatherWindLines`) that
+run the way the wind blows, closer together the harder it does; none when it is calm, unreported or
+over two hours old. It is still: a reading, not an animation. The temperature is the system face at
+its widest. The ground scrolls up with the page and fades into the app's background, and everything
+under it is the app's own cards, lettering and accent. The ground is the icon's navy in the default
+theme, a pale blue in light, and in every other theme that theme's canvas with some of its accent.
+The colors of a temperature (`WeatherTemperatureScale`) are the same in all of them.
+
+**The page, top to bottom**: a warning card · the weather · the alerts line · **This week** · What to
+know · radar · text reports · the radio row.
+
+- **The warning card** (`WeatherWarningCard`): what, how long is left in the largest type, until when,
+  "Covers you" and the tags, then *See details*, which opens it on the map (§23). Watches and
+  advisories keep the row.
+- **The weather**: the whole block opens the station. Under it, always, how old the reading is and where
+  it is from: "6 min ago · Austin-Camp Mabry · 4 mi". The first build said that only when it changed what
+  the number means, and Rafael missed it at once: *we lost the ability to tell how old the weather data
+  is*. For the same reason the alerts line says "as of" and the week says when it was issued.
+- **This week** (`WeatherWeekBand`): highs and lows as one band. Drawn only from whole days; tonight on
+  its own is left to the headline, and half a day missing anywhere else, fewer than three days, or an
+  accessibility text size gets the rows. The rows, with the forecast's point and source, are one tap in.
+- **Radar** is a row. It is a map only for a picture under half an hour old with precipitation on it, or
+  any such picture while a warning covers the place, and only then does it stand above the week.
+
+**The chrome**: the place's name and the pager's dots are the title, and a menu; one refresh button is
+at the top right; the switch is at the bottom, where the tab bar was. Refresh always answers: with
+nothing to ask, or no way to ask, it says so for four seconds. What it *would* ask is its
+accessibility value, not a line of print. The map's refresh is the same button. The radio status pill
+sits beside it, as in every other tool: it was left out of the first build, and asked for.
+
+**The card in Tools** (`WeatherToolsCard.swift`) shows My location, from what the phone already holds: it
+asks the radio for nothing and never prompts for location. Only a fresh reading from here makes a card;
+otherwise it is a row like the others. It says "No alerts here" only when the page would.
+
+**The zoom**: the card grows into the page. Two things it needed:
+
+- The page opens on the card's own build (`WeatherModelStore.openingBuild`). It used to grow empty, with
+  a spinner, and fill in after.
+- SwiftUI's zoom closes the page on any drag down or to the right, which here are the pull that
+  refreshes and the previous place. `WeatherCardZoom` replaces the transition, once the page is up, with
+  the same zoom that only a swipe from the left edge can close.
+
+**Margins**: `weatherReadableWidth()` set the lists' side margins to zero on every phone, so all the
+tool's cards ran edge to edge while the rest of the app's did not. It now leaves them alone below its
+maximum width.
+
+## 22. A key point, opened
+
+Rafael, on "What to know": *is it accurate? how is that being compiled?*, and then: *is there a way we
+can click on them so we get more details, like where exactly it applies and when*. The words were
+checked against weather.gov and are the forecaster's own. What was around them was not good enough:
+
+- New York's two points were missing: that office writes `1) … 2) …`. Of 20 offices read on 23 December,
+  19 write a key list, in five styles (`-`, `*`, `1)`, `1.`, `- 1)`). Seattle writes a synopsis instead.
+- San Juan's and Boulder's last point ran on into the forecast that follows, because their next heading
+  is not all capitals. `&&` ends a section, whatever comes after it. All 19 lists now match their
+  originals exactly.
+- The card read as if it were about the town. It is titled **From the forecaster** and says whose area
+  it is for and when it was written, or received when the office does not say.
+- A point stays in the list after its time has passed, because the office leaves it there.
+- Update does not ask for the discussion, which is up to eight packets. From **six hours**
+  (`WeatherKeyPoints.olderFrom`) the time turns orange and **Get the latest** is offered under the points.
+
+Each point opens `WeatherKeyPointView`. It reads the forecaster's words and never adds to them
+(`WeatherKeyPointDetail`):
+
+- **When**: each day the point names, as a date on the office's clock, over the words it came from. "Already
+  past" is about those words (a morning ends at noon) and never about the weather: "from Wednesday
+  morning" can go on. A point that names no day says so. No point is hidden or greyed for being past.
+- **Where**: every zone the office forecasts for, shaded, and darker for a county or a zone the point names.
+  "Rio Grande Plains" is neither, so nothing is claimed. A county name two states share is settled by the
+  outlines. The caption says the point may be about only part of the area.
+- **Alerts about this**: active alerts for the same kind of weather (`WeatherHazard`, off the words and the
+  alert's code) from the same office or over the place, and **their outlines on the map**. An alert is the
+  only thing that carries exact counties and an exact end, and with none held the section says that.
+- **More in the discussion**: the office's own section for the point where it writes one (New York,
+  Washington), else up to six sentences elsewhere that name the same kind of weather. The radio sends only
+  the start of a long discussion, so often there is nothing more, and it says so.
+
+## 23. One map, one list
+
+Rafael: *when do we fix the alerts and map? that is currently a disjointed system with many different
+pages. also when we select a state the map should be zoomed in to the selected areas only*. Counted, it
+was ten screens with four maps between them: the alerts list, its map, the area map, its state picker,
+its list and its area details, an alert's details, the alert's own map, the notifications screen and the
+radar. Two of them listed alerts, from two sources, and did not agree.
+
+The switch is now **Now | Map**, and Map is one screen (`WeatherMapView`): a map that fills it and a panel
+over its foot. **This replaces the three views of §3.3, the screens around an alert's details in
+§12, and the screens of §17.** What those sections say about airtime, parts, holes and honesty still holds.
+
+**One list** (`WeatherMapList`). The alerts this phone holds in full, over the place first; then each kind
+of alert that only the area map shades, as one row saying how many areas and that its details never
+arrived. An area an alert already covers is not listed twice. Two rules keep an old map from making
+things up:
+
+- From three hours old the map's age is orange, and the list says some of it may be over.
+- A short-lived warning is dropped from an old map: a tornado, severe thunderstorm or similar warning
+  after three hours, a flash flood warning after six. They have ended, and the map cannot say so.
+
+The title answers first ("No alerts in Austin", "Tornado Warning covers Austin"), then the count for the
+chosen states and the map's own time. "No alerts" is said only when Now's alerts line would say it.
+
+**The panel is one place that changes** (`WeatherMapFocus`): the list, an alert, a kind known only from the
+map, the states, the radar. Each has the same ✕ back to the list. It folds to its title, stands at half
+and pulls up to full, by its header only, because the list under it scrolls. On a wide screen it stands
+at the side and does not fold.
+
+**The map frames what the panel is about**, in the part the panel leaves free: the chosen states, the alert,
+the radar's square. It frames once more after its size settles, or a warning opened from another tab
+comes up on a map of the world. A tap on a shaded area opens it; on bare ground, it goes back to the list.
+
+**Shaded areas are closed rings** (`MapOverlay.closedRing`). MapLibre cuts a fill at every map tile it crosses,
+and cuts an open ring wrong: a sample tornado warning had a wedge unshaded over the middle of Austin while
+its outline was whole. A warning's polygon arrives open, so the map closes it, for every tool.
+
+**Three buttons on the map**: the states, Alerts, Radar. The last two are layers. Turning Radar on also
+opens its page, with the picture's time, a newer one, and the loop, which is still its own screen (§18.5).
+
+**States** are chosen in the panel, and the map follows each tap. My location's choice is remembered. A
+saved place starts with its own state, and a change there lasts until the app closes.
+
+**The bell** for the page's place is in the list, with the way to *Alert notifications*.
+
+**Every way in leads here**: Now's alerts line, *See details* on a warning, the strip over the app (§20), a
+notification, and the alerts row of the radio's page. The strip stands down while the panel shows its
+warning.
+
+**Asking** is unchanged: one tap, one request, its cost beside the button. Nothing is asked by opening the
+map, choosing a state or tapping an area.
+
+Old and incomplete things are said in one color, `Color.weatherCaution`. The system orange is too faint
+to read on white, so light mode has a darker one.

@@ -438,26 +438,42 @@ The Weather tool shows severe weather alerts, current conditions and the forecas
 
 - MeshCore companion firmware 1.15 or newer on the radio. Older firmware never delivers these packets; the tool tells you when that is the case.
 - The `#meshwx` channel on the radio. Once your radio's channel list has loaded, the tool offers to add it; nothing is written until you tap **Add channel**, and only into a slot the radio confirms is empty.
-- A bot in range. Bots advertise like any node. With more than one, **About weather on the mesh** (the ⓘ in the header) lists them and offers **Choose automatically**.
+- A bot in range. Bots advertise like any node. With more than one, the weather radio's page (the last row of **Now**) lists them and offers **Choose automatically**.
+
+**Where it is**
+
+Weather is the card at the top of **Tools**: the temperature where you are, today's high and low, and whether any alert covers you. Tap it and it opens into the full page. With no fresh reading for your location it is a plain **Weather** row.
 
 **The place**
 
-Everything on the screen answers for one place, named in the header. It is your location when the app has one; tap **Search a town**, or the place name, to pick a town or an airport code instead, for this visit, and **Back to my location** to return. Picking a place asks the bot for its forecast when the phone has none fresh for it. With no location the screen asks **Where do you want weather for?** and offers **Use my location** and **Search a town**. A location more than an hour old is shown as last known, with its age, and never earns the green check.
+Weather is one page per place: swipe sideways, or tap the place's name at the top. The first page is your location; in the same menu, tap **Add or edit places…** to add a town, a ZIP or an airport code, to remove or reorder them, and to turn on a place's bell. A place under an alert says so in that list. Picking a place sends nothing.
 
-**What the screen shows**
+**Now and Map**
 
-1. **Alerts for <place>**: warnings, watches and advisories that cover the place or lie within 50 km, most dangerous first, each with its colour, a countdown, and for a nearby one its distance and direction. Tornado, extreme wind, flash flood and severe thunderstorm warnings are always listed; lesser alerts beyond two fold into "more". One line under the rows says what the app can vouch for:
-   - a green check, **No alerts received**, only when a fresh alert list arrived while your radio was connected, no messages were missed, the place is inside the area the bot reports on, and nothing is active anywhere in that area;
-   - otherwise the reason it can't tell (no alert list yet, the list is old, messages were missed, your radio isn't connected, the place is outside the bot's area), with **Ask for alerts** where asking would help.
+The switch at the bottom chooses what you see. The round arrow at the top right asks the bot for what is missing or old on that view, or says that everything is current:
 
-   Tap an alert for its map (the storm polygon, or the zones and counties filled from bundled boundaries), whether it covers your place, its details and areas, and **Ask for full text** for the forecaster's narrative. **Alerts in WX-AUS's area** puts every alert the bot holds on one map and list.
-2. **Now**: the nearest fresh weather station's reading, with its distance and the time of the report. When the phone holds no reading near the place, the card names the nearest weather station and offers **Ask for current conditions**. **Weather stations** lists every station the bot reports on; a station's page has all its readings and its coded airport reports, with **Ask for METAR (conditions)** and **Ask for TAF (forecast)**.
-3. **Forecast**: the forecast for the place's nearest forecast point, labelled Today, Tonight, Tomorrow and by weekday, with **Ask for forecast** when nothing is held for it. A place more than 115 km from any forecast point says so rather than borrowing a distant one.
-4. **Weather Service text reports**: the forecast discussion, hazardous weather outlook, storm reports and rainfall totals for your state (which you can change), and space weather, each with **Ask for latest**. Long replies arrive in parts; a part that never arrives is marked.
+1. **Now** is the weather at the place, top to bottom:
+   - a **warning** covering the place comes first, in red (tornado, extreme wind, flash flood, severe thunderstorm) or orange (any other warning), with how long is left; **See details** opens it on the map. Watches and advisories are a quieter row;
+   - the temperature, sky, today's high and low and the wind, from the nearest fresh weather station, and under them how old that reading is and where it is from. The lines behind it run the way the wind blows, closer together the harder it does. Tap the temperature for the station, its distance, the time of the report and everything else it reported;
+   - one line about alerts: **No alerts here** and as of when, or why the app can't tell, and how many are out nearby or in the wider area. Tap it for the map;
+   - **This week**: the highs and lows of the days ahead as one band, colored by temperature. Tap it for each day in words, and for the point the forecast is for;
+   - **From the forecaster**: the key points a Weather Service forecaster wrote, word for word, for the whole area their office covers. Tap one for the days it names as dates, a map of the area with any active alert about the same weather drawn on it, and what else the discussion says. They don't refresh by themselves: from six hours old the card says so and offers **Get the latest**;
+   - **Radar**: one row, and a map when a recent picture has rain or snow on it. While a warning covers the place, the map comes before the forecast;
+   - **Weather Service text reports**: the whole forecast discussion, the hazardous weather outlook, storm reports and rainfall totals for your state (which you can change), and space weather. Long replies are shortened for radio, and a part that never arrives is marked.
+2. **Map** is one map with one list under it. Pull the panel up for more of the list, or down for more of the map:
+   - the list has every alert in the states you chose, those covering the place first. Tap one, or its shape on the map, and the map zooms to it while the panel shows how long is left, whether it covers your place, its details, and **Ask for full text**. **✕** goes back to the list;
+   - an alert that says **Details not received** is known only as an area on the map. **Get the details** asks for the rest;
+   - the first button on the map chooses the states, and the map zooms to them. The line under the title says when the map was made, in orange when it is old, and **Get the latest** says how many packets a new one costs;
+   - **Alerts** and **Radar** turn each layer on and off. Radar also says what the picture shows at your place, how old it is, and opens the loop and wider views;
+   - **Tell me about warnings here** is the bell for the place you are looking at.
+
+**Warnings on every screen**
+
+While a warning covers where you are, or a place with its bell on, a red or orange strip stays at the top of every screen in the app. Tap it to open the warning, or **✕** to hide it; it comes back if the warning gets worse. To be told while the app is in the background, turn on the bell beside a place in **Places**, or under the list on **Map**. Warnings arrive only while your radio is connected and in range, so this is not a substitute for a NOAA weather radio or your phone's emergency alerts.
 
 **How asking works**
 
-Asking is public: a request is a direct message to the bot, and the answer comes back on `#meshwx` for every phone listening. The tool says so under the first ask button, labels answers somebody else asked for as theirs, and doesn't ask for anything the channel delivered in the last five minutes. It never asks on its own: one request per tap, five seconds apart, and one retry only if the bot has gone silent, after which it says the bot may be out of range. The bot's own broadcasts (warnings as they change, the alert list every three hours, station readings every hour) are kept whether or not the tool is open, and the last picture is shown with its age even with no radio connected. **Clear received weather**, in About, removes everything received from a bot.
+Asking is public: a request goes out on `#meshwx`, and the answer comes back on `#meshwx` for every phone listening. The tool says so under the first ask button, labels answers somebody else asked for as theirs, and doesn't ask for anything the channel delivered in the last five minutes. It never asks on its own: one request per tap, five seconds apart, and one retry only if the bot has gone silent, after which it says the bot may be out of range. The bot's own broadcasts (warnings as they change, the alert list every three hours, station readings every hour) are kept whether or not the tool is open, and the last picture is shown with its age even with no radio connected. **Clear received weather**, on the weather radio's page, removes everything received from a bot.
 
 ## 8. iPad Experience
 

@@ -409,6 +409,16 @@ public final class MeshWXTables: Sendable {
 
   public func office(_ code: String) -> MeshWXOffice? { officesByCode[code.uppercased()] }
 
+  /// Every forecast zone an office writes for: together, the area its discussion is about.
+  public func zones(ofOffice code: String) -> [MeshWXZone] {
+    let code = code.uppercased()
+    return zonesByID.values.filter { $0.office == code }.sorted { $0.id < $1.id }
+  }
+
+  public func counties(inStates states: Set<String>) -> [MeshWXCounty] {
+    countiesByUGC.values.filter { states.contains($0.state) }.sorted { $0.ugc < $1.ugc }
+  }
+
   /// Nearest forecast point by great-circle distance — the "forecast for my location"
   /// lookup of spec §21. Send `>f <index>` for what comes back and label the answer
   /// with the point's name and its distance, because it is not the user's coordinate.

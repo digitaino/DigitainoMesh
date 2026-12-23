@@ -34,6 +34,8 @@ struct MainTabView: View {
     }
     .themedChrome(theme)
     .syncingPillOverlay(onDisconnectedTap: { showingDeviceSelection = true })
+    // Outside the pill: a weather warning covering the user stands above every tab.
+    .weatherWarningStrip()
     .onChange(of: appState.navigation.selectedTab) { _, newTab in
       if newTab != AppTab.chats.rawValue {
         appState.meshSeqPlaybackController.stop()

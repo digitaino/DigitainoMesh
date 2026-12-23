@@ -179,9 +179,7 @@ struct WeatherReportProductView: View {
           // that also claimed to know somebody asked (§3.1 U-15).
           WeatherCardLabel(title: header(choice), trailing: received(choice))
             .weatherAskResult()
-          Text(WeatherReportText.body(choice.item.assembly))
-            .font(.system(.footnote, design: .monospaced))
-            .textSelection(.enabled)
+          WeatherReportBody(text: WeatherReportText.body(choice.item.assembly))
           // Where the bot got the product, and whether it had to drop its tail (spec §2.2 and
           // §8, revision 7). Under the text, in the footnote voice the point line and the
           // overheard note already use: it is provenance, not a warning, and a radio that has
@@ -247,6 +245,69 @@ struct WeatherReportProductView: View {
   }
 }
 
+/// Every Weather Service text product, one row each (docs/MESHWX_UI.md §19): what the place page
+/// used to carry as five rows, most of them opening an empty screen.
+struct WeatherReportsListView: View {
+  @Environment(\.appTheme) private var theme
+
+  let screen: WeatherPageScreen
+
+  var body: some View {
+    List {
+      Section {
+        ForEach(WeatherReportProduct.allCases, id: \.self) { product in
+          NavigationLink {
+            WeatherReportProductView(screen: screen, product: product)
+          } label: {
+            VStack(alignment: .leading, spacing: 2) {
+              LabeledContent {
+                if let received = product.received(screen: screen) {
+                  Text(received)
+                    .monospacedDigit()
+                }
+              } label: {
+                Text(product.title)
+              }
+              Text(product.description)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .accessibilityIdentifier(product.accessibilityIdentifier)
+        }
+      }
+      .themedRowBackground(theme)
+    }
+    .listStyle(.insetGrouped)
+    .weatherReadableWidth()
+    .themedCanvas(theme)
+    .weatherScreenTitle(L10n.Weather.Weather.Reports.title)
+    .weatherPendingBar(model: screen.model, requestsOnScreen: [])
+    .weatherToolChrome()
+  }
+}
+
+@MainActor
+extension WeatherReportProduct {
+  /// The reply this product's screen would show for a page.
+  func choice(screen: WeatherPageScreen) -> WeatherReportSelection.Choice? {
+    WeatherReportSelection.choose(
+      texts: screen.snapshot.texts, subject: subject, request: request(screen: screen), isByArea: isByArea
+    )
+  }
+
+  /// When that reply arrived, so a row with something to read says so before the tap
+  /// (docs/MESHWX_UI.md §3.1 U-57). Nil when nothing is held.
+  func received(screen: WeatherPageScreen) -> String? {
+    choice(screen: screen).map {
+      WeatherFormatting.clockTime(
+        $0.item.assembly.lastReceivedAt, now: screen.now, calendar: .autoupdatingCurrent,
+        locale: .autoupdatingCurrent
+      )
+    }
+  }
+}
+
 /// The state storm reports and rainfall ask for on one page, for this visit.
 struct WeatherStatePickerView: View {
   @Environment(\.dismiss) private var dismiss
@@ -259,7 +320,7 @@ struct WeatherStatePickerView: View {
   var body: some View {
     // Found the way the alert map's area picker finds them: by letters or by name.
     let states = WeatherReferenceNames.requestableStates(from: MeshWXTables.shared.states)
-      .filter { WeatherAreaPickerView.matches($0, search: search) }
+      .filter { WeatherStateSearch.matches($0, search: search) }
     List {
       Section {
         ForEach(states, id: \.self) { code in

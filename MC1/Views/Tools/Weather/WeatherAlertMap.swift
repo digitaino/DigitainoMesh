@@ -18,6 +18,30 @@ struct WeatherMapBounds: Sendable, Equatable {
   }
 }
 
+extension WeatherMapBounds {
+  /// The lower 48. Alaska, Hawaii and the territories are a pan away on the full map: framing them
+  /// too made the country a strip across the bottom of a map of the Arctic.
+  static let lower48 = WeatherMapBounds(
+    minLatitude: 24.4, maxLatitude: 49.5, minLongitude: -125, maxLongitude: -66.8
+  )
+
+  /// The box around what somebody chose to look at: their states, or the lower 48 for the whole
+  /// country (docs/MESHWX_UI.md §17.2). Never the box around what happens to be shaded.
+  static func make(
+    selection: WeatherAreaSelection, tables: MeshWXTables, geometry: MeshWXGeometry
+  ) -> WeatherMapBounds {
+    guard !selection.isWholeCountry, !selection.states.isEmpty else { return .lower48 }
+    let corners = tables.counties(inStates: Set(selection.states)).flatMap { county in
+      let outline = geometry.isLoaded ? geometry.rings(for: county.ugc)?.flatMap(\.self) : nil
+      return (outline ?? [MeshWXCoordinate(latitude: county.lat, longitude: county.lon)])
+        // The Aleutians cross the date line, and a box around both sides of it is the world.
+        .filter { county.state != "AK" || $0.longitude < 0 }
+        .map(WeatherMapDrawing.coordinate)
+    }
+    return WeatherMapDrawing.bounds(corners, padding: 0.06) ?? .lower48
+  }
+}
+
 /// What to key a drawing on: the warnings, the place, and whether outlines have loaded. Never the
 /// clock: an unchanged set of alerts is not redrawn every 30 seconds.
 struct WeatherMapKey: Hashable {
@@ -130,7 +154,7 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
   /// Overlays draw in the order given and alerts arrive most urgent first, so they are laid down in
   /// reverse: a tornado warning's polygon sits on top of the heat advisory zones under it.
   ///
-  /// Not private, so the national sweep's drawing (``WeatherAreaMapDrawing``) and the radar
+  /// Not private, so the tool's own map (``WeatherMapScene``) and the radar
   /// screen's lay their shapes down through exactly this, and one map cannot end up tinting or
   /// stacking differently from another.
   ///
@@ -160,7 +184,7 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
       let outline = MapOverlay(
         id: "weather-outline-\(tint.rawValue)",
         features: rings.enumerated().map {
-          MapOverlay.Feature(id: "outline-\($0.offset)", geometry: .polyline(closed($0.element)), weight: 1)
+          MapOverlay.Feature(id: "outline-\($0.offset)", geometry: .polyline(MapOverlay.closedRing($0.element)), weight: 1)
         },
         paint: .weightedLine(MapOverlay.WeightedLine(color: color, width: 2...2, opacity: 0.9...0.9)))
       return [fill, outline].compactMap { $0 }
@@ -169,12 +193,6 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
 
   static func coordinate(_ value: MeshWXCoordinate) -> CLLocationCoordinate2D {
     CLLocationCoordinate2D(latitude: value.latitude, longitude: value.longitude)
-  }
-
-  private static func closed(_ ring: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
-    guard let first = ring.first, let last = ring.last else { return ring }
-    guard first.latitude != last.latitude || first.longitude != last.longitude else { return ring }
-    return ring + [first]
   }
 
   /// A stable id from a string, so pins keep their identity across updates.
@@ -186,7 +204,7 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
       bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
   }
 
-  fileprivate static func bounds(_ coordinates: [CLLocationCoordinate2D]) -> WeatherMapBounds? {
+  static func bounds(_ coordinates: [CLLocationCoordinate2D], padding: Double = 0.2) -> WeatherMapBounds? {
     guard let first = coordinates.first else { return nil }
     var box = WeatherMapBounds(
       minLatitude: first.latitude, maxLatitude: first.latitude,
@@ -197,8 +215,8 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
       box.minLongitude = min(box.minLongitude, coordinate.longitude)
       box.maxLongitude = max(box.maxLongitude, coordinate.longitude)
     }
-    let latitudePad = max((box.maxLatitude - box.minLatitude) * 0.2, 0.05)
-    let longitudePad = max((box.maxLongitude - box.minLongitude) * 0.2, 0.05)
+    let latitudePad = max((box.maxLatitude - box.minLatitude) * padding, 0.05)
+    let longitudePad = max((box.maxLongitude - box.minLongitude) * padding, 0.05)
     return WeatherMapBounds(
       minLatitude: max(-90, box.minLatitude - latitudePad), maxLatitude: min(90, box.maxLatitude + latitudePad),
       minLongitude: max(-180, box.minLongitude - longitudePad), maxLongitude: min(180, box.maxLongitude + longitudePad))
@@ -206,88 +224,6 @@ struct WeatherMapDrawing: @unchecked Sendable, Equatable {
 }
 
 // MARK: - The national sweep
-
-/// What the national alert map draws, and the few numbers under it (docs/MESHWX_UI.md §17).
-///
-/// The sweep names areas by UGC code and nothing else, so the shading is the same lookup an
-/// alert's own map does — ``MeshWXGeometry/rings(for:)`` for the outline,
-/// ``MeshWXPresentation/tint(forVTEC:)`` for the colour — laid down through
-/// ``WeatherMapDrawing/overlays(_:)`` so the two maps cannot drift apart.
-///
-/// **Areas are deduplicated, first entry wins.** Entries arrive most severe first (spec §12), so
-/// a county under both a Tornado Warning and a Flood Advisory draws red, once. That is also what
-/// bounds the work: whatever the sweep says, the map never draws more shapes than the bundle has
-/// outlines.
-struct WeatherAreaMapDrawing: @unchecked Sendable, Equatable {
-  /// One event in the sweep and the colour it is drawn in, most severe first.
-  struct LegendItem: Equatable, Identifiable {
-    var event: UInt8
-    var name: String
-    var tint: MeshWXEventTint
-
-    var id: UInt8 { event }
-  }
-
-  var drawing = WeatherMapDrawing()
-  var legend: [LegendItem] = []
-  /// Distinct areas the sweep named, drawn or not.
-  var areaCount = 0
-  /// How many of those the bundle has no outline for, so they are counted but not shaded. The
-  /// bundle is a cut in time and the UGC tables grow (`MeshWXGeometry`), so this is a normal
-  /// outcome and the screen says it rather than quietly showing a smaller country.
-  var undrawnCount = 0
-  /// Every area the sweep named that the map did shade, in sweep order — most severe first — so
-  /// a tap on overlapping shapes resolves to the most severe of them.
-  var drawnCodes: [String] = []
-
-  static func make(
-    entries: [MeshWXAreaSweep.Entry],
-    tables: MeshWXTables,
-    geometry: MeshWXGeometry
-  ) -> WeatherAreaMapDrawing {
-    var result = WeatherAreaMapDrawing()
-    var shapes: [(MeshWXEventTint, [[CLLocationCoordinate2D]])] = []
-    var framed: [CLLocationCoordinate2D] = []
-    var seenAreas: Set<String> = []
-    var seenEvents: Set<UInt8> = []
-    let states = tables.states
-
-    for entry in entries {
-      let tint = WeatherFormatting.tint(for: entry.event, tables: tables)
-      var rings: [[CLLocationCoordinate2D]] = []
-      for ugc in entry.ugcCodes(states: states) where seenAreas.insert(ugc).inserted {
-        result.areaCount += 1
-        guard let outline = geometry.rings(for: ugc) else {
-          result.undrawnCount += 1
-          continue
-        }
-        let converted = outline.filter { $0.count >= 3 }.map { $0.map(WeatherMapDrawing.coordinate) }
-        guard !converted.isEmpty else {
-          result.undrawnCount += 1
-          continue
-        }
-        rings.append(contentsOf: converted)
-        result.drawnCodes.append(ugc)
-      }
-      guard !rings.isEmpty else { continue }
-      shapes.append((tint, rings))
-      framed.append(contentsOf: rings.flatMap { $0 })
-      if seenEvents.insert(entry.event).inserted {
-        result.legend.append(
-          LegendItem(
-            event: entry.event,
-            name: WeatherFormatting.eventName(entry.event, tables: tables),
-            tint: tint))
-      }
-    }
-
-    result.drawing = WeatherMapDrawing(
-      overlays: WeatherMapDrawing.overlays(shapes),
-      points: [],
-      bounds: WeatherMapDrawing.bounds(framed))
-    return result
-  }
-}
 
 /// The shared map showing a prepared drawing, framed on it.
 struct WeatherAlertMapView: View {
@@ -298,10 +234,15 @@ struct WeatherAlertMapView: View {
   /// A tap on the map itself, in plain degrees. Nil — the default, and what every existing caller
   /// passes — leaves the map exactly as it was: taps do nothing.
   var onTap: ((MeshWXCoordinate) -> Void)?
+  /// What stands over the map: the camera fits its box into the rest.
+  var fitPadding: UIEdgeInsets = .zero
+  /// How far up the map's own credits have to be to stay in sight.
+  var ornamentMargin: CGFloat?
 
   @State private var cameraBounds: MLNCoordinateBounds?
   @State private var cameraVersion = 0
   @State private var isStyleLoaded = false
+  @State private var size = CGSize.zero
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue)
   private var mapStyleSelection: MapStyleSelection = .standard
@@ -326,6 +267,8 @@ struct WeatherAlertMapView: View {
       cameraRegion: .constant(nil),
       cameraBounds: cameraBounds,
       cameraRegionVersion: cameraVersion,
+      fitPadding: fitPadding,
+      legalOrnamentBottomMargin: ornamentMargin,
       onPointTap: nil,
       onMapTap: onTap.map { handler in
         { coordinate in
@@ -341,6 +284,17 @@ struct WeatherAlertMapView: View {
     .onChange(of: drawing.bounds) {
       frame()
     }
+    .onChange(of: fitPadding) {
+      frame()
+    }
+    // Once more when the view has stopped changing size. A camera set while a screen is still
+    // growing into place is dropped by the resize: a tapped warning opened on a map of the world.
+    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+    .task(id: size) {
+      try? await Task.sleep(for: .milliseconds(450))
+      guard !Task.isCancelled, size != .zero else { return }
+      frame()
+    }
     .onAppear {
       frame()
     }
@@ -350,43 +304,5 @@ struct WeatherAlertMapView: View {
     guard let bounds = drawing.bounds else { return }
     cameraBounds = bounds.mapLibre
     cameraVersion += 1
-  }
-}
-
-/// The full, interactive map the list's header opens. A tap on an alert opens it, the way a tap
-/// on a shaded area opens the area on the alert map one row below the header (§3.1 U-34): two maps
-/// that look the same answered a tap in two different ways, and this one did nothing at all.
-struct WeatherAlertFullMapView: View {
-  let screen: WeatherPageScreen
-  let drawing: WeatherMapDrawing
-  let title: String
-
-  @State private var picked: MeshWXWarningIdentity?
-
-  var body: some View {
-    WeatherAlertMapView(drawing: drawing, isInteractive: true, onTap: tapped)
-      .ignoresSafeArea(edges: .bottom)
-      .navigationTitle(title)
-      .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(item: $picked) { identity in
-        WeatherAlertDetailView(screen: screen, identity: identity)
-      }
-  }
-
-  /// The most important alert under the tap: the list is in priority order (§7.2), so the first
-  /// one the point is inside wins, and a tap on bare ground opens nothing.
-  private func tapped(_ point: MeshWXCoordinate) {
-    let alerts = screen.snapshot.alerts
-    Task {
-      // Polygons and county outlines both, which on a storm night is not a main-actor job.
-      let hit = await Task.detached(priority: .userInitiated) {
-        let place = WeatherPlace(kind: .searched, coordinate: point, label: "", uncertaintyKilometres: 0.5)
-        return alerts.first {
-          WeatherAlertPlacement.place(
-            $0.warning, at: place, geometry: MeshWXGeometry.shared, tables: .shared) == .here
-        }?.identity
-      }.value
-      if let hit { picked = hit }
-    }
   }
 }

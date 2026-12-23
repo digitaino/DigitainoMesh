@@ -126,15 +126,23 @@ enum WeatherFormatting {
 
   // MARK: - Distance
 
-  /// "3 km", "under 1 km".
-  static func kilometres(_ kilometres: Double) -> String {
+  /// "3 km", "under 1 km" — or "2 mi", "under 1 mi" where the phone's region measures roads in
+  /// miles. The temperatures already followed the region; a page read "48° · 6 km" in Texas.
+  static func kilometres(_ kilometres: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    guard locale.measurementSystem == .metric else {
+      let miles = Measurement(value: kilometres, unit: UnitLength.kilometers).converted(to: .miles).value
+      guard miles >= 0.5 else { return L10n.Weather.Weather.Unit.underOneMile }
+      return L10n.Weather.Weather.Unit.miles(Int(miles.rounded()))
+    }
     guard kilometres >= 0.5 else { return L10n.Weather.Weather.Unit.underOneKilometre }
     return L10n.Weather.Weather.Unit.kilometres(Int(kilometres.rounded()))
   }
 
-  /// "25 km N".
-  static func distance(_ kilometres: Double, direction: MeshWXCompass?) -> String {
-    let distance = Self.kilometres(kilometres)
+  /// "25 km N", "16 mi N".
+  static func distance(
+    _ kilometres: Double, direction: MeshWXCompass?, locale: Locale = .autoupdatingCurrent
+  ) -> String {
+    let distance = Self.kilometres(kilometres, locale: locale)
     guard let direction else { return distance }
     return L10n.Weather.Weather.Unit.distanceDirection(distance, direction.abbreviation)
   }
@@ -347,6 +355,15 @@ enum WeatherFormatting {
     }
   }
 
+  /// The ground a warning is set on when it leads the page or follows the user: red for the six
+  /// storm warnings, burnt orange for every other one. White text on either is over 4.5:1, which
+  /// the event tints — yellow, tan, light green — are not.
+  static func warningFill(rank: Int) -> Color {
+    rank <= WeatherAlertGate.stormWarningRank
+      ? Color(red: 0.75, green: 0.08, blue: 0.10)
+      : Color(red: 0.69, green: 0.32, blue: 0.02)
+  }
+
   static func uiColor(for tint: MeshWXEventTint) -> UIColor {
     UIColor(color(for: tint))
   }
@@ -358,4 +375,14 @@ enum WeatherFormatting {
   static func symbol(for event: UInt8, tables: MeshWXTables) -> String {
     MeshWXPresentation.symbolName(forVTEC: tables.vtec(for: event) ?? "")
   }
+}
+
+extension Color {
+  /// Old, cut or incomplete: the weather pages' one caution color. The system orange is too faint to
+  /// read as text on white, so light mode gets a darker one.
+  static let weatherCaution = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? .systemOrange
+      : UIColor(red: 0.68, green: 0.33, blue: 0, alpha: 1)
+  })
 }

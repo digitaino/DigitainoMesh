@@ -186,3 +186,14 @@ public struct WeatherBot: Sendable, Hashable, Identifiable {
     return 2 * earthRadius * atan2(sqrt(a), sqrt(1 - a))
   }
 }
+
+public extension WeatherBot {
+  /// The ids whose copies alert nobody (phase 2): ids two radios answer to that the user has not
+  /// picked. One rule for the notifier and for the warning shown on every screen.
+  static func suspendedIDs(dataStore: PersistenceStore, radioID: UUID) async -> Set<UInt16> {
+    let contacts = await (try? dataStore.fetchContacts(radioID: radioID)) ?? []
+    var suspended = Set(conflicts(among: contacts.compactMap(WeatherBot.init(contact:))).keys)
+    if let picked = WeatherBotPickStore().pick?.botID { suspended.remove(picked) }
+    return suspended
+  }
+}

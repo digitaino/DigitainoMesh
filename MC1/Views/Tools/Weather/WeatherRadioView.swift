@@ -17,6 +17,7 @@ import SwiftUI
 /// The radio picker is inline rows with checkmarks, not a menu: picking reshapes the screen behind.
 struct WeatherRadioView: View {
   @Environment(\.appTheme) private var theme
+  @Environment(\.dismiss) private var dismiss
 
   /// The page this page was opened from: the alert and station counts, the coverage verdict and
   /// the radio it is about are that place's.
@@ -138,8 +139,9 @@ struct WeatherRadioView: View {
   @ViewBuilder
   private var alertsSection: some View {
     Section {
-      NavigationLink {
-        WeatherAlertsListView(screen: screen)
+      Button {
+        screen.model.openMap()
+        dismiss()
       } label: {
         LabeledContent {
           Text(String(screen.snapshot.alerts.count))
@@ -147,6 +149,7 @@ struct WeatherRadioView: View {
           Label(L10n.Weather.Weather.AlertsList.title(screen.sourceName), systemImage: "exclamationmark.triangle")
         }
       }
+      .buttonStyle(.plain)
       .accessibilityIdentifier("weather.radio.alerts")
     }
     .themedRowBackground(theme)

@@ -2,27 +2,32 @@ import MC1Services
 import MeshWX
 import SwiftUI
 
-/// One place's page (docs/MESHWX_UI.md §4, §5): one list, top to bottom, answering "what's the
-/// weather here".
+/// One place's page, the tool's **Now** view (docs/MESHWX_UI.md §3.3, §4, §21): one list, top to
+/// bottom, answering "what's it like here, and what should I know".
 ///
-///     MY LOCATION
-///        86°  ☁︎ Cloudy · High 92° · Low 71°                (on the canvas, not in a card)
-///     Camp Mabry · 6 km · as of 8:24 PM ›
-///     Everything is current · WX-AUS 4:25 PM               (what a refresh would ask for)
-///     ⚠︎ Tornado Warning · until 9:41 PM                    (only when one covers this place)
-///     FORECAST · ISSUED 4:02 PM  ‹ rows ›
-///     WEATHER SERVICE TEXT REPORTS  ‹ rows ›
+///     ⚠︎ Tornado Warning · 40 min left                     (first, when one covers this place)
+///     86°                                                  (on the wind-lined ground)
+///     Cloudy, high 92°, low 71°
+///     ↖ SSE 12 mph, gusts 21. Feels like 91°.
+///     No alerts here                          1 nearby ›
+///     This week  ‹ highs and lows as one band ›
+///     What to know  ‹ the forecaster's key points ›
+///     No recent radar                     Last 5:22 AM ›   (a map when there is rain on it)
+///     Weather Service text reports ›
 ///     WX-AUS · heard 2 min ago · alerts as of 8:02 PM ›
 ///
-/// No section appears or vanishes with the coverage verdict except the out-of-area line and the
-/// banner's absence, so the page is the same shape every time it is opened. Nothing here asks the
-/// radio by itself: the pull and the Update button are the same plan (§11.1).
+/// Nothing here asks the radio by itself: the pull and the Update button are the same plan (§11.1).
 struct WeatherPlacePageView: View {
   @Environment(\.appTheme) private var theme
 
   let model: WeatherToolModel
   let page: WeatherPage
+  /// Told how far this page has scrolled, so the ground behind it goes up with it.
+  let scroll: WeatherHeroScroll
   let onOpenRadio: () -> Void
+  let onOpenAlerts: () -> Void
+  let onOpenAlert: (MeshWXWarningIdentity) -> Void
+  let onOpenRadar: () -> Void
   let onAddChannel: () -> Void
   let onOpenSettings: () -> Void
   let onUseMyLocation: () -> Void
@@ -43,10 +48,19 @@ struct WeatherPlacePageView: View {
       }
     }
     .listStyle(.insetGrouped)
-    .themedCanvas(theme)
+    // Clear, so the tool's one ground shows through every page of the pager (`WeatherHeroGround`).
+    .scrollContentBackground(.hidden)
+    .listSectionSpacing(.compact)
+    // The list's own margin over the first section, and the row's, left a hole above the number.
+    .contentMargins(.top, 4, for: .scrollContent)
+    .weatherSwitchInset()
+    .ignoresSafeArea(.container, edges: .bottom)
     .weatherReadableWidth()
-    // No bottom content margin of its own: the tool's controls are in the system's bottom
-    // toolbar, so the list is inset by exactly that bar (docs/MESHWX_UI.md §3.1 U-7).
+    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+      geometry.contentOffset.y + geometry.contentInsets.top
+    } action: { _, offset in
+      scroll.moved(page.id, to: offset)
+    }
     .refreshable {
       // Inert until this page has a build: a pull in that window would send the previous place's
       // requests under this page's name.
@@ -70,31 +84,51 @@ struct WeatherPlacePageView: View {
       WeatherRadioBannerSection(model: model, banner: banner, onAddChannel: onAddChannel)
     }
 
+    // Before the weather: a page that led with "48° Clear" over a tornado warning was answering
+    // the wrong question (docs/MESHWX_UI.md §3.3, overturning §3.2 Q1 and Q7 for warnings).
+    if let warning = screen.context.banner {
+      if screen.isUnderWarning {
+        WeatherWarningCard(
+          screen: screen, banner: warning, onOpen: { onOpenAlert(warning.item.identity) },
+          onOpenAll: onOpenAlerts
+        )
+      } else {
+        WeatherWarningBannerSection(screen: screen, banner: warning) {
+          if warning.more > 0 { onOpenAlerts() } else { onOpenAlert(warning.item.identity) }
+        }
+      }
+    }
+
     // The blocking reason is said **once on the page** (docs/MESHWX_UI.md §3.1 U-24). A banner is
     // the loudest thing on the list and carries it whenever there is one, so the status line
     // under the weather stands down rather than printing the same sentence a card below it.
     WeatherConditionsSection(
       screen: screen, onOpenSettings: onOpenSettings, onUseMyLocation: onUseMyLocation,
-      showsStatus: !bannerSaysTheBlock(screen))
+      showsStatus: !bannerSaysTheBlock(screen)
+    )
 
-    // Under the weather, where a weather app puts it (§3.2 Q1, Q7).
-    if let warning = screen.context.banner {
-      WeatherWarningBannerSection(screen: screen, banner: warning)
-    }
+    WeatherAlertsLineSection(screen: screen, onOpen: onOpenAlerts)
+
+    // Where the storm is comes before next Tuesday, but only while a warning is in force here:
+    // the owner's word on the last version was that the radar was in the way of the forecast.
+    let radarLeads = screen.isUnderWarning && WeatherRadarSection.isWorthDrawing(screen)
+    if radarLeads { WeatherRadarSection(screen: screen, onOpen: onOpenRadar) }
 
     // Nothing held for this place at all: the block above already says so, once, and names what
     // is nearest (docs/MESHWX_UI.md §3.1 U-13). With no place at all it is already the whole of
     // what the page can say (§3.1 U-19).
     if WeatherEmptyPlace.make(screen: screen) == nil, screen.context.conditions != .noPlace {
-      WeatherForecastSection(screen: screen)
+      WeatherWeekSection(screen: screen)
     }
 
-    // After the forecast (docs/MESHWX_UI.md §18.1), and outside the empty-place rule above: radar
-    // is the one product that always has something to say about a coordinate — the square is two
-    // degrees and no bundle has to hold a point or a station in it — so a place with nothing else
-    // is exactly the place where it is worth offering. The section has no refusal state to stack
-    // on the calm card (§3.1 U-13): it is one line and an ask, or a picture.
-    WeatherRadarSection(screen: screen)
+    if screen.context.conditions != .noPlace {
+      WeatherKeyPointsSection(screen: screen)
+    }
+
+    // Outside the empty-place rule above: radar is the one product that always has something to
+    // say about a coordinate — the square is two degrees and no bundle has to hold a point or a
+    // station in it — so a place with nothing else is exactly the place where it is worth offering.
+    if !radarLeads { WeatherRadarSection(screen: screen, onOpen: onOpenRadar) }
 
     reports(screen)
 
@@ -108,44 +142,41 @@ struct WeatherPlacePageView: View {
     screen.snapshot.requestBlock != nil && screen.snapshot.banner != nil
   }
 
-  /// The Weather Service products, as rows that open the text (docs/MESHWX_UI.md §8). They are
-  /// the only thing below the forecast: the stations, the alerts in the wider area and everything
-  /// about the radio moved to the radio page.
+  /// The Weather Service's text (docs/MESHWX_UI.md §19): what storm spotters and rain gauges
+  /// reported, when this phone holds an answer from today, and one row to everything else. Five
+  /// rows stood here, and most of them opened an empty screen.
   private func reports(_ screen: WeatherPageScreen) -> some View {
     Section {
-      WeatherCardLabel(title: L10n.Weather.Weather.Reports.title, systemImage: "doc.text")
-      ForEach(WeatherReportProduct.allCases, id: \.self) { product in
-        NavigationLink {
-          WeatherReportProductView(screen: screen, product: product)
-        } label: {
-          // When the text a row opens arrived, so a row that has something to read says so
-          // before the tap (docs/MESHWX_UI.md §3.1 U-57). Nothing when nothing is held.
-          LabeledContent {
-            if let received = received(product, screen: screen) {
-              Text(received)
-                .monospacedDigit()
-            }
+      ForEach([WeatherReportProduct.stormReports, .rainfall], id: \.self) { product in
+        if let choice = product.choice(screen: screen), choice.isOwn,
+           screen.now.timeIntervalSince(choice.item.assembly.lastReceivedAt) < Self.reportFreshFor {
+          NavigationLink {
+            WeatherReportProductView(screen: screen, product: product)
           } label: {
-            Text(product.title)
+            VStack(alignment: .leading, spacing: 4) {
+              LabeledContent(product.title) {
+                Text(product.received(screen: screen) ?? "")
+                  .monospacedDigit()
+              }
+              Text(WeatherReportText.body(choice.item.assembly))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+            }
           }
         }
-        .accessibilityIdentifier(product.accessibilityIdentifier)
       }
+      NavigationLink {
+        WeatherReportsListView(screen: screen)
+      } label: {
+        Label(L10n.Weather.Weather.Reports.title, systemImage: "doc.text")
+      }
+      .accessibilityIdentifier("weather.reports")
     }
     .themedRowBackground(theme)
   }
 
-  /// The receipt time of the text the product's screen would show: the same choice it makes.
-  private func received(_ product: WeatherReportProduct, screen: WeatherPageScreen) -> String? {
-    let choice = WeatherReportSelection.choose(
-      texts: screen.snapshot.texts, subject: product.subject, request: product.request(screen: screen),
-      isByArea: product.isByArea)
-    return choice.map {
-      WeatherFormatting.clockTime(
-        $0.item.assembly.lastReceivedAt, now: screen.now, calendar: .autoupdatingCurrent,
-        locale: .autoupdatingCurrent)
-    }
-  }
+  private static let reportFreshFor: TimeInterval = 12 * 60 * 60
 
   // MARK: - Swiping past
 
@@ -173,14 +204,16 @@ struct WeatherPlacePageView: View {
     }
     return WeatherCopy.placeRow(
       WeatherPlaceRowReading.make(
-        readings: model.snapshot?.readings ?? [], at: coordinate, now: model.now),
-      now: model.now)
+        readings: model.snapshot?.readings ?? [], at: coordinate, now: model.now
+      ),
+      now: model.now
+    )
   }
 }
 
+@MainActor
 extension WeatherEmptyPlace {
   /// This page's version of the rule: the conditions it would lead with and the forecast it holds.
-  @MainActor
   static func make(screen: WeatherPageScreen) -> WeatherEmptyPlace? {
     make(conditions: screen.context.conditions, forecast: screen.snapshot.forecast)
   }
@@ -188,16 +221,111 @@ extension WeatherEmptyPlace {
 
 // MARK: - The warning banner (§7)
 
-/// The one strip under the weather, always the same height: the alert covering this place, when
-/// it ends, and a count of any others. Tapping it opens the alert when it is the only one, and the
-/// alerts list when there are others, whose first section is exactly the alerts covering this
-/// place (§3.1 U-50): a count that opened one of them would hide the rest. There is no card,
-/// ever — a page that rearranges itself in a storm is a page whose shape cannot be learned.
+extension WeatherPageScreen {
+  /// A warning — not a watch or an advisory — is in force over this place.
+  var isUnderWarning: Bool {
+    guard let item = context.banner?.item else { return false }
+    return !item.isEnded && item.rank <= WeatherAppWarning.lowestRank
+  }
+}
+
+/// A warning in force here (docs/MESHWX_UI.md §3.3, §21): what it is, how long is left, and the two
+/// way to the rest of it. In white on red or burnt orange, whatever the theme.
+struct WeatherWarningCard: View {
+  @ScaledMetric(relativeTo: .largeTitle) private var countdownSize: CGFloat = 38
+
+  let screen: WeatherPageScreen
+  let banner: WeatherWarningBanner
+  let onOpen: () -> Void
+  let onOpenAll: () -> Void
+
+  var body: some View {
+    let tables = MeshWXTables.shared
+    let item = banner.item
+    Section {
+      VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
+          Label(
+            WeatherFormatting.eventName(item.warning.event, tables: tables),
+            systemImage: WeatherFormatting.symbol(for: item.warning.event, tables: tables)
+          )
+          .font(.title3.bold())
+          if let left = WeatherAlertDetailSections.countdown(item, now: screen.now) {
+            Text(left)
+              .font(.system(size: countdownSize, weight: .bold).width(.expanded))
+              .minimumScaleFactor(0.6)
+              .lineLimit(2)
+          }
+          Text(window)
+            .font(.headline)
+          Text(facts)
+            .font(.subheadline)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("weather.warningCard")
+        // One button: the alert opens on the map (docs/MESHWX_UI.md §23), so there is nothing left for
+        // "Show on map" to do.
+        Button(action: onOpen) {
+          Text(L10n.Weather.Weather.Warning.details)
+            .foregroundStyle(WeatherFormatting.warningFill(rank: item.rank))
+            .modifier(WeatherWarningCapsule(fill: .white))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("weather.warningBanner")
+        if banner.more > 0 {
+          Button(L10n.Weather.Weather.Alerts.more(banner.more), action: onOpenAll)
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
+        }
+      }
+      .foregroundStyle(.white)
+      .tint(.white)
+      .padding(.vertical, 8)
+    }
+    .listRowBackground(WeatherFormatting.warningFill(rank: item.rank))
+  }
+
+  private var window: String {
+    WeatherFormatting.sentenceStart(WeatherFormatting.alertWindow(
+      beginsAt: banner.item.beginsAt, expiresAt: banner.item.expiresAt, now: screen.now,
+      calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent, countdown: false
+    ))
+  }
+
+  /// "Covers you · tornado radar indicated · hail 1 in".
+  private var facts: String {
+    let covers = screen.pageID == WeatherPage.myLocationID
+      ? L10n.Weather.Weather.Warning.coversYou
+      : L10n.Weather.Weather.Coverage.covers(screen.placeName ?? "")
+    let tags = WeatherFormatting.tagLine(for: banner.item.warning)
+    return tags.isEmpty ? covers : "\(covers) · \(tags)"
+  }
+}
+
+private struct WeatherWarningCapsule: ViewModifier {
+  let fill: Color
+
+  func body(content: Content) -> some View {
+    content
+      .font(.subheadline.weight(.semibold))
+      .padding(.horizontal, 16)
+      .frame(minHeight: 44)
+      .background(fill, in: .capsule)
+  }
+}
+
+/// A watch, an advisory or what has just ended over this place: one quiet row, when it ends, and a
+/// count of any others.
+///
+/// Tapping it opens the alert when it is the only one, and the alerts list when there are others,
+/// whose first section is exactly the alerts covering this place (§3.1 U-50).
 struct WeatherWarningBannerSection: View {
   @Environment(\.appTheme) private var theme
 
   let screen: WeatherPageScreen
   let banner: WeatherWarningBanner
+  let onOpen: () -> Void
 
   var body: some View {
     let tables = MeshWXTables.shared
@@ -205,13 +333,7 @@ struct WeatherWarningBannerSection: View {
     let tint = WeatherFormatting.color(for: WeatherFormatting.tint(for: item.warning.event, tables: tables))
 
     Section {
-      NavigationLink {
-        if banner.more > 0 {
-          WeatherAlertsListView(screen: screen)
-        } else {
-          WeatherAlertDetailView(screen: screen, identity: item.identity)
-        }
-      } label: {
+      Button(action: onOpen) {
         WeatherValueRow(spacing: 10) {
           HStack(alignment: .center, spacing: 10) {
             Image(systemName: WeatherFormatting.symbol(for: item.warning.event, tables: tables))
@@ -223,7 +345,7 @@ struct WeatherWarningBannerSection: View {
                 .font(.headline)
               Text(qualifier)
                 .font(.subheadline)
-                .foregroundStyle(item.kind == .active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                .foregroundStyle(item.kind == .active ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.weatherCaution))
             }
           }
         } trailing: {
@@ -232,39 +354,96 @@ struct WeatherWarningBannerSection: View {
               .font(.subheadline)
               .foregroundStyle(.secondary)
           }
-        }
-        .padding(.leading, 10)
-        .overlay(alignment: .leading) {
-          Capsule()
-            .fill(tint)
-            .frame(width: 4)
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
             .accessibilityHidden(true)
         }
         .padding(.vertical, 2)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
       }
+      .buttonStyle(.plain)
       .accessibilityIdentifier("weather.warningBanner")
     }
     .themedRowBackground(theme)
   }
 
-  /// "until 9:41 PM · 40 min left" for a live warning, "from Wed 7:00 PM until Fri 7:00 PM" for
+  /// "until 9:41 PM · 40 min left" for a live alert, "from Wed 7:00 PM until Fri 7:00 PM" for
   /// one that has not started (revision 12); for one that just ended, or an upgrade whose
   /// replacement never came, what became of it instead.
   private var qualifier: String {
     WeatherCopy.alertQualifier(banner.item, placeName: screen.placeName, now: screen.now)
       ?? WeatherFormatting.alertWindow(
         beginsAt: banner.item.beginsAt, expiresAt: banner.item.expiresAt, now: screen.now,
-        calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
+        calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
+      )
+  }
+}
+
+// MARK: - What is in force, said out loud (§3.3)
+
+/// The line under the weather that says whether anything is in force: "No alerts here · 1 nearby"
+/// when this phone can know that, and what is wrong with the list when it cannot. It opens the
+/// Alerts view, which says as of when.
+///
+/// The page said nothing on a quiet day (§3.2 Q13), which read the same as not having looked: with
+/// a Wind Advisory in the area, the only trace of it was a count two screens away.
+struct WeatherAlertsLineSection: View {
+  @Environment(\.appTheme) private var theme
+
+  let screen: WeatherPageScreen
+  let onOpen: () -> Void
+
+  var body: some View {
+    let line = WeatherCopy.alertsLine(screen: screen)
+    if line.status != nil || line.elsewhere != nil {
+      Section {
+        Button(action: onOpen) {
+          HStack(spacing: 12) {
+            Image(systemName: line.isClear ? "checkmark.shield" : "exclamationmark.shield")
+              .foregroundStyle(line.isClear ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+              .accessibilityHidden(true)
+            WeatherValueRow {
+              VStack(alignment: .leading, spacing: 1) {
+                Text(line.isClear ? L10n.Weather.Weather.Card.noAlerts : line.status ?? line.elsewhere ?? "")
+                if line.isClear, let asOf = line.asOf {
+                  Text(L10n.Weather.Weather.Stations.asOf(asOf))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+              }
+              .fixedSize(horizontal: false, vertical: true)
+            } trailing: {
+              if line.status != nil, line.away > 0 {
+                Text(L10n.Weather.Weather.AlertsLine.nearby(line.away))
+                  .foregroundStyle(.secondary)
+                  .layoutPriority(1)
+              }
+            }
+            Image(systemName: "chevron.right")
+              .font(.footnote.weight(.semibold))
+              .foregroundStyle(.tertiary)
+              .accessibilityHidden(true)
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        // In full for VoiceOver: as of when, and that "nearby" is the wider area.
+        .accessibilityLabel([line.status, line.elsewhere].compactMap(\.self).joined(separator: ". "))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("weather.alertsLine")
+      }
+      .themedRowBackground(theme)
+    }
   }
 }
 
 // MARK: - The radio row (§10)
 
-/// The last row on every page, and the way to the radio page. It is the only thing here that says
-/// anything about the alert list, and it turns orange when that list is old or missing, or when
-/// this phone missed messages: the page above says nothing on a quiet day, so this row is where
-/// "nothing said" stops meaning "nothing happening".
+/// The last row on every page, and the way to the radio page. It turns orange when the alert list
+/// is old or missing, or when this phone missed messages.
 struct WeatherRadioRowSection: View {
   @Environment(\.appTheme) private var theme
 
@@ -273,7 +452,7 @@ struct WeatherRadioRowSection: View {
 
   var body: some View {
     let row = screen.context.radioRow
-    let tint = row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)
+    let tint = row.needsAttention ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary)
     Section {
       Button(action: onOpen) {
         HStack(spacing: 10) {
@@ -282,7 +461,8 @@ struct WeatherRadioRowSection: View {
             .accessibilityHidden(true)
           Text(WeatherCopy.radioRow(
             row, source: screen.sourceName, now: screen.now, calendar: .autoupdatingCurrent,
-            locale: .autoupdatingCurrent))
+            locale: .autoupdatingCurrent
+          ))
           .foregroundStyle(tint)
           .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 8)
@@ -321,7 +501,7 @@ struct WeatherRadioBannerSection: View {
             .font(.subheadline)
         } icon: {
           Image(systemName: banner == .noBotHeard ? "antenna.radiowaves.left.and.right" : "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.weatherCaution)
         }
         if banner == .channelMissing, model.isChannelSyncDone {
           HStack(spacing: 10) {

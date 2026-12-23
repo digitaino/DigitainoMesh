@@ -111,7 +111,7 @@ struct WeatherAskFootnotes: View {
           source: screen.sourceName, since: since, now: screen.now, calendar: .autoupdatingCurrent,
           locale: .autoupdatingCurrent))
         .font(.caption)
-        .foregroundStyle(.orange)
+        .foregroundStyle(Color.weatherCaution)
       }
     }
   }
@@ -174,6 +174,25 @@ extension View {
     hidingBottomTabBar()
   }
 
+  /// A pushed screen's title; nil for one of the tool's own views, which leave the place's name
+  /// where it is.
+  @ViewBuilder
+  func weatherScreenTitle(_ title: String?) -> some View {
+    if let title {
+      navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    } else {
+      self
+    }
+  }
+
+  /// Room at the end of a list for the Now / Map switch, which floats over it
+  /// (docs/MESHWX_UI.md §21). The list still runs under the glass.
+  func weatherSwitchInset() -> some View {
+    safeAreaInset(edge: .bottom, spacing: 0) {
+      Color.clear.frame(height: 80)
+    }
+  }
+
   /// Keeps a list's rows to a readable width in a wide column (docs/MESHWX_UI.md §3.1 U-57). An
   /// inset-grouped list on an iPad, or across a landscape Max, stretches "Today" and "102° / 77°"
   /// a thousand points apart; past ``WeatherReadableWidth/maximum`` the rest becomes margin.
@@ -190,7 +209,9 @@ struct WeatherReadableWidth: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .contentMargins(.horizontal, max(0, (width - Self.maximum) / 2), for: .scrollContent)
+      // Nil, not zero, on a phone: zero took the list's own margins away, and every card in the tool
+      // ran edge to edge while the rest of the app's cards did not.
+      .contentMargins(.horizontal, width > Self.maximum ? (width - Self.maximum) / 2 : nil, for: .scrollContent)
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
   }
 }

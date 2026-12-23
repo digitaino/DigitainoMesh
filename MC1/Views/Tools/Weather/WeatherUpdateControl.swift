@@ -102,3 +102,44 @@ struct WeatherUpdateControl: View {
       calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
   }
 }
+
+/// Update on a place page: one round button at the top right (docs/MESHWX_UI.md §21).
+///
+/// It always answers a tap. With something to ask it asks; with nothing, or no way to ask, it says
+/// which for a few seconds. A grey button used to stand for "everything is current", and a line of
+/// small print under the weather explained the button.
+struct WeatherRefreshButton: View {
+  let screen: WeatherPageScreen?
+  let plan: WeatherUpdatePlan
+
+  var body: some View {
+    let isUpdating = screen?.isUpdating ?? false
+    Button {
+      guard let screen else { return }
+      if plan.isEmpty || screen.snapshot.requestBlock != nil {
+        screen.model.noteBlockedPull(WeatherUpdateControl.caption(screen: screen, plan: plan))
+      } else {
+        screen.model.update(plan, pageID: screen.pageID)
+      }
+    } label: {
+      WeatherRefreshIcon(isBusy: isUpdating)
+    }
+    .disabled(screen == nil || isUpdating)
+    .accessibilityLabel(L10n.Weather.Weather.Update.button)
+    .accessibilityValue(WeatherUpdateControl.caption(screen: screen, plan: plan))
+    .accessibilityIdentifier("weather.update.button")
+  }
+}
+
+struct WeatherRefreshIcon: View {
+  let isBusy: Bool
+
+  var body: some View {
+    if isBusy {
+      ProgressView()
+        .controlSize(.small)
+    } else {
+      Image(systemName: "arrow.clockwise")
+    }
+  }
+}

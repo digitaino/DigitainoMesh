@@ -241,10 +241,19 @@ struct WeatherFormattingTests {
 
   @Test
   func `distances are whole kilometres with a compass point`() {
-    #expect(WeatherFormatting.kilometres(3.2) == "3 km")
-    #expect(WeatherFormatting.kilometres(0.3) == "under 1 km")
-    #expect(WeatherFormatting.distance(25.4, direction: .north) == "25 km N")
-    #expect(WeatherFormatting.distance(40, direction: .northWest) == "40 km NW")
+    let metric = Locale(identifier: "en_CA")
+    #expect(WeatherFormatting.kilometres(3.2, locale: metric) == "3 km")
+    #expect(WeatherFormatting.kilometres(0.3, locale: metric) == "under 1 km")
+    #expect(WeatherFormatting.distance(25.4, direction: .north, locale: metric) == "25 km N")
+    #expect(WeatherFormatting.distance(40, direction: .northWest, locale: metric) == "40 km NW")
+  }
+
+  @Test(arguments: ["en_US", "en_GB"])
+  func `distances are miles where the region's roads are`(identifier: String) {
+    let locale = Locale(identifier: identifier)
+    #expect(WeatherFormatting.kilometres(6.2, locale: locale) == "4 mi")
+    #expect(WeatherFormatting.kilometres(0.7, locale: locale) == "under 1 mi")
+    #expect(WeatherFormatting.distance(25.4, direction: .north, locale: locale) == "16 mi N")
   }
 
   @Test

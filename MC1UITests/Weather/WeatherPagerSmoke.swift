@@ -6,14 +6,14 @@ import XCTest
 /// and the title bar naming the place you are on. Nothing here asks the radio for anything.
 @MainActor
 final class WeatherPagerSmoke: XCTestCase {
-  func testEveryPageIsNamedAndKeepsTheBottomBar() throws {
+  func testEveryPageIsNamedAndKeepsTheControls() throws {
     continueAfterFailure = true
     let driver = WeatherDriver(self, run: "WeatherPagerSmoke")
 
     XCTAssertTrue(driver.openWeather(), "the Weather tool never opened")
     XCTAssertTrue(
-      driver.waitForBottomBar(WeatherTimeout.screen),
-      "the tool's bottom bar (Update · dots · Places) is not on screen")
+      driver.waitForControls(WeatherTimeout.screen),
+      "the tool's controls (the place's name and Update) are not on screen")
     driver.dumpTree("weather-open")
 
     driver.goToFirstPage()
@@ -31,8 +31,8 @@ final class WeatherPagerSmoke: XCTestCase {
         title.isEmpty,
         "page \(number) of \(count) has no title: the bar should name the place")
       XCTAssertTrue(
-        driver.waitForBottomBar(WeatherTimeout.short),
-        "the bottom bar is missing on page \(number) of \(count)")
+        driver.waitForControls(WeatherTimeout.short),
+        "the controls are missing on page \(number) of \(count)")
       if let previous = titles.last {
         XCTAssertNotEqual(
           title, previous,

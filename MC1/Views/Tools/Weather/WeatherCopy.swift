@@ -26,6 +26,20 @@ enum WeatherAnswerNote: Sendable, Hashable {
   case unchanged(Kind)
 }
 
+/// What is in force, in one line (``WeatherCopy/alertsLine(screen:)``).
+struct WeatherAlertsLine {
+  /// "No alerts here as of 8:02 PM", or why that cannot be said. Nil when the rows speak.
+  var status: String?
+  /// "2 alerts nearby or in the wider area".
+  var elsewhere: String?
+  /// When the list that says so was made, "8:02 PM".
+  var asOf: String?
+  /// This phone knows nothing covers the place.
+  var isClear: Bool
+  /// How many alerts are out that do not cover the place.
+  var away: Int
+}
+
 /// The sentences the Weather screen is built from (docs/MESHWX_UI.md §7.4, §10, §11), each a
 /// pure function of the snapshot's values.
 enum WeatherCopy {
@@ -116,6 +130,129 @@ enum WeatherCopy {
       // and on the radio page, and a line here would be the reassurance he took out.
       return nil
     }
+  }
+
+  /// The place page's line about alerts (docs/MESHWX_UI.md §3.3). `status` speaks for this place
+  /// and `elsewhere` for the rest of the area; either can be nil.
+  ///
+  /// "No alerts here" is a claim, so it is made only on the statuses that can carry it. A list too
+  /// old, missing, or from a radio whose area is not known says that instead, in the words the
+  /// alerts view uses.
+  @MainActor
+  static func alertsLine(screen: WeatherPageScreen) -> WeatherAlertsLine {
+    let snapshot = screen.snapshot
+    let active = snapshot.alerts.filter { !$0.isEnded }
+    let here = active.contains { $0.placement == .here }
+    let away = active.filter { $0.placement != .here }.count
+    let elsewhere: String? = switch away {
+    case 0: nil
+    case 1: L10n.Weather.Weather.AlertsLine.elsewhereOne
+    default: L10n.Weather.Weather.AlertsLine.elsewhere(away)
+    }
+    let calendar = Calendar.autoupdatingCurrent
+    let locale = Locale.autoupdatingCurrent
+
+    let status: String?
+    var isClear = false
+    var asOfText: String?
+    func clock(_ date: Date) -> String {
+      WeatherFormatting.clockTime(date, now: screen.now, calendar: calendar, locale: locale)
+    }
+    switch snapshot.alertStatus {
+    case .noPlace, .outOfCoverage:
+      // The page already says it has no place, or that warnings are not pushed here.
+      status = nil
+    case let .noneHere(_, asOf), let .clear(asOf):
+      isClear = true
+      asOfText = clock(asOf)
+      status = L10n.Weather.Weather.AlertsLine.none(
+        WeatherFormatting.clockTime(asOf, now: screen.now, calendar: calendar, locale: locale)
+      )
+    case .rowsSpeak:
+      // Something is near or still being placed. Only "near" leaves this place known to be clear.
+      let isPlaced = active.allSatisfy { $0.placement != .checking && $0.placement != .unplaced }
+      status = here || !isPlaced ? nil : screen.context.radioRow.listBuiltAt.map {
+        L10n.Weather.Weather.AlertsLine.none(
+          WeatherFormatting.clockTime($0, now: screen.now, calendar: calendar, locale: locale)
+        )
+      }
+      isClear = status != nil
+      asOfText = screen.context.radioRow.listBuiltAt.map(clock)
+    default:
+      status = here ? nil : alertStatus(
+        snapshot.alertStatus, source: screen.sourceName, place: snapshot.place,
+        areaName: screen.context.placeCounty?.name, botName: { screen.model.botName($0) },
+        now: screen.now, calendar: calendar, locale: locale
+      )?.text
+    }
+    return WeatherAlertsLine(status: status, elsewhere: elsewhere, asOf: asOfText, isClear: isClear, away: away)
+  }
+
+  // MARK: - The forecaster's key points (docs/MESHWX_UI.md §22)
+
+  /// "For the whole NWS Austin/San Antonio area · written 5:22 AM": the points are a region's, not the
+  /// town's, and the card has to say so.
+  static func keyPointsSource(_ points: WeatherKeyPoints, office: String, now: Date) -> String {
+    let time = WeatherFormatting.clockTime(
+      points.writtenAt, now: now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
+    )
+    return L10n.Weather.Weather.KeyPoints.area(
+      WeatherReferenceNames.officeName(office),
+      points.isOfficeTime ? L10n.Weather.Weather.KeyPoints.written(time) : L10n.Weather.Weather.KeyPoints.received(time)
+    )
+  }
+
+  /// "Today, Wed, Dec 23", in the office's own days, with "already past" once the words have run out.
+  static func keyPointDay(_ day: WeatherKeyPointDetail.Day, offset: Int, now: Date, locale: Locale) -> String {
+    let calendar = WeatherKeyPointDetail.calendar(offset: offset)
+    var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(locale)
+    style.timeZone = calendar.timeZone
+    style.calendar = calendar
+    let ahead = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: day.date).day
+    let name: String? = switch ahead {
+    case 0: L10n.Weather.Weather.Forecast.Label.today
+    case 1: L10n.Weather.Weather.Forecast.Label.tomorrow
+    default: nil
+    }
+    let date = [name, day.date.formatted(style)].compactMap(\.self).joined(separator: ", ")
+    return day.isPast(now: now) ? "\(date) · \(L10n.Weather.Weather.KeyPoint.past)" : date
+  }
+
+  // MARK: - The top of the page (docs/MESHWX_UI.md §21)
+
+  /// "Clear, high 56°, low 31°": the sky and today's range, with whatever is missing left out.
+  static func heroLine(sky: String?, high: Int8?, low: Int8?) -> String? {
+    let high = high.map { WeatherFormatting.temperature(fahrenheit: Int($0)) }
+    let low = low.map { WeatherFormatting.temperature(fahrenheit: Int($0)) }
+    switch (sky, high, low) {
+    case let (sky?, high?, low?): return L10n.Weather.Weather.Hero.skyHighLow(sky, high, low)
+    case let (nil, high?, low?): return L10n.Weather.Weather.Hero.highLow(high, low)
+    case let (sky?, nil, low?): return L10n.Weather.Weather.Hero.skyLow(sky, low)
+    case let (sky, high, low):
+      let parts = [sky, high.map(L10n.Weather.Weather.Forecast.high), low.map(L10n.Weather.Weather.Forecast.low)]
+        .compactMap(\.self)
+      return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+  }
+
+  /// "NNW 10 mph, gusts 23. Feels like 44°."
+  static func heroWind(_ observation: MeshWXStationObservation) -> String? {
+    let reading = MeshWXWindReading(observation: observation)
+    var wind: String?
+    if let speed = reading.speedMph {
+      if speed > 0, let direction = reading.direction {
+        wind = if let gust = reading.gustMph, gust > 0 {
+          L10n.Weather.Weather.Hero.windGusts(direction.abbreviation, Int(speed), Int(gust))
+        } else {
+          L10n.Weather.Weather.Hero.wind(direction.abbreviation, Int(speed))
+        }
+      } else {
+        wind = WeatherFormatting.sentenceStart(L10n.Weather.Weather.Wind.calm)
+      }
+    }
+    guard observation.feelsDeltaF != 0, let feelsLike = observation.feelsLikeF else { return wind }
+    let feels = WeatherFormatting.temperature(fahrenheit: feelsLike)
+    return wind.map { L10n.Weather.Weather.Hero.windFeels($0, feels) } ?? L10n.Weather.Weather.Now.feelsLike(feels)
   }
 
   // MARK: - Alert rows (§7.3)

@@ -2,27 +2,26 @@ import MC1Services
 import MeshWX
 import SwiftUI
 
-/// The Radar section of a place page (docs/MESHWX_UI.md §18), after the forecast.
+/// The Radar section of a place page (docs/MESHWX_UI.md §18, §21): one quiet row, and a map only
+/// when there is something on it to look at. The map used to stand above the forecast whatever it
+/// showed, which was mostly nothing.
 ///
-/// Three states and no fourth. Nothing held is one line and the ask; a picture is a square map of
-/// its tile, what it says about the place, and when it was taken; a place with no coordinate has
-/// no section at all, because a tile is decided by a coordinate and by nothing else.
-///
-/// The map here is a **still**: the whole row opens the radar screen, where it zooms and carries
-/// the alert outlines and the width control. A card that both panned and pushed would be a row
-/// with two gestures fighting over it, which is the dead zone §3.1 U-32 went looking for.
+/// A place with no coordinate has no section at all, because a tile is decided by a coordinate and
+/// by nothing else. The map here is a **still**: the whole row opens the radar screen, where it
+/// zooms, carries the alert outlines and the width control, and asks for a new picture.
 struct WeatherRadarSection: View {
   @Environment(\.appTheme) private var theme
 
   /// The page this radar answers for, so the square, the place named in the sentences and the
   /// radio asked are that page's (docs/MESHWX_UI.md §13).
   let screen: WeatherPageScreen
+  /// The tool's map with the radar on it.
+  let onOpen: () -> Void
 
   @State private var drawing = WeatherMapDrawing()
   /// Compact height is a landscape iPhone, where a full-width square is twice the screen.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-  private var model: WeatherToolModel { screen.model }
   /// The page's own ask is the narrowest width: the one that is actually about the place. The
   /// radar screen offers the others.
   private var request: WeatherRequest? { screen.radarRequest(zoom: WeatherRadarCard.pageZoom) }
@@ -33,20 +32,59 @@ struct WeatherRadarSection: View {
       // No section at all. Not an empty card: there is nothing to ask for and nothing to say.
       EmptyView()
     case .missing:
-      emptySection
+      row(title: L10n.Weather.Weather.Radar.noneRecent, detail: nil)
     case let .held(picture):
-      heldSection(picture)
+      if Self.isWorthDrawing(screen) { heldSection(picture) } else { quietRow(picture) }
     }
   }
 
-  // MARK: - Nothing held
+  /// A recent picture with rain or snow on it, or any recent one while a warning covers the place.
+  static func isWorthDrawing(_ screen: WeatherPageScreen) -> Bool {
+    guard case let .held(picture) = screen.radar, !picture.age.isOld else { return false }
+    let isWet = picture.summary.nearest != nil || (picture.summary.here ?? .none) != .none
+    return isWet || screen.isUnderWarning
+  }
 
-  private var emptySection: some View {
+  // MARK: - The row
+
+  private func quietRow(_ picture: WeatherRadarPicture) -> some View {
+    let time = WeatherFormatting.clockTime(
+      picture.stored.takenAt, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
+    )
+    let title = if picture.age.isOld {
+      L10n.Weather.Weather.Radar.noneRecent
+    } else if picture.summary.isAllDry {
+      L10n.Weather.Weather.Radar.nothing
+    } else {
+      // The place is outside a partial picture: nothing can be said about it.
+      L10n.Weather.Weather.Radar.title
+    }
+    return row(
+      title: title, detail: picture.age.isOld ? L10n.Weather.Weather.Radar.last(time) : time
+    )
+  }
+
+  private func row(title: String, detail: String?) -> some View {
     Section {
-      WeatherCardLabel(title: L10n.Weather.Weather.Radar.title, systemImage: "cloud.rain")
-      Text(L10n.Weather.Weather.Radar.empty)
-        .font(.subheadline)
-      ask(title: L10n.Weather.Weather.Radar.ask(screen.sourceName))
+      Button(action: onOpen) {
+        HStack(spacing: 12) {
+          WeatherValueRow {
+            Label(title, systemImage: "cloud.rain")
+          } trailing: {
+            if let detail {
+              Text(detail)
+                .foregroundStyle(.secondary)
+            }
+          }
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+      }
+      .foregroundStyle(.primary)
+      .accessibilityIdentifier("weather.radar.open")
     }
     .themedRowBackground(theme)
   }
@@ -58,14 +96,18 @@ struct WeatherRadarSection: View {
       // The width, quietly, and only when it is not the one this card's ask would fetch: a tile
       // somebody else asked for at another width is a picture of a bigger square than the button
       // below offers, and the card says which rather than letting the reader assume.
-      WeatherCardLabel(
-        title: L10n.Weather.Weather.Radar.title, systemImage: "cloud.rain",
-        trailing: picture.isWiderThanAsked
-          ? WeatherCopy.radarWidthName(picture.stored.tile.zoom) : nil)
+      WeatherValueRow(alignment: .firstTextBaseline) {
+        WeatherCardHeading(title: L10n.Weather.Weather.Radar.title)
+      } trailing: {
+        if picture.isWiderThanAsked, let width = WeatherCopy.radarWidthName(picture.stored.tile.zoom) {
+          Text(width)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .listRowSeparator(.hidden)
 
-      NavigationLink {
-        WeatherRadarView(screen: screen, zoom: picture.stored.tile.zoom)
-      } label: {
+      Button(action: onOpen) {
         VStack(alignment: .leading, spacing: 8) {
           map(picture)
           Text(summaryLine(picture))
@@ -73,13 +115,14 @@ struct WeatherRadarSection: View {
             .fixedSize(horizontal: false, vertical: true)
           Text(timeLine(picture))
             .font(.footnote)
-            .foregroundStyle(picture.age.isOld ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .foregroundStyle(picture.age.isOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
             .fixedSize(horizontal: false, vertical: true)
         }
         // The map has stopped taking hits, so the row needs a hit area of its own or it looks
         // tappable and does nothing (docs/MESHWX_UI.md §3.1 U-32).
         .contentShape(.rect)
       }
+      .buttonStyle(.plain)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel([
         L10n.Weather.Weather.Radar.title, summaryLine(picture), timeLine(picture)
@@ -102,7 +145,9 @@ struct WeatherRadarSection: View {
   /// view inside one.
   private func map(_ picture: WeatherRadarPicture) -> some View {
     WeatherAlertMapView(drawing: drawing, isInteractive: false)
-      .aspectRatio(1, contentMode: .fit)
+      // Wider than the tile, which stays whole inside it: a full-width square was most of a
+      // screen now that the card stands above the forecast.
+      .aspectRatio(4 / 3, contentMode: .fit)
       // In landscape the square is capped and centred, so the card is a picture on the page
       // rather than the page (docs/MESHWX_UI.md §3.1 U-57).
       .frame(maxWidth: verticalSizeClass == .compact ? 260 : .infinity, minHeight: 180)
@@ -150,13 +195,15 @@ struct WeatherRadarSection: View {
   @ViewBuilder
   private func ask(title: String) -> some View {
     if let request {
-      if model.status(for: request).isAskable {
-        Text(WeatherAreaMapCopy.packets(1))
-          .font(.footnote)
-          .foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 6) {
+        if screen.model.status(for: request).isAskable {
+          Text(WeatherAreaMapCopy.packets(1))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        WeatherAskButton(
+          screen: screen, title: title, request: request, showsFootnotes: true, showsPublicNote: false)
       }
-      WeatherAskButton(
-        screen: screen, title: title, request: request, showsFootnotes: true, showsPublicNote: false)
     }
   }
 }

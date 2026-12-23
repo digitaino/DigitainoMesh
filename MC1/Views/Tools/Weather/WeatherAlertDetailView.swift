@@ -98,11 +98,39 @@ struct WeatherAlertDetailView: View {
   }
 
   private func details(_ item: WeatherAlertItem) -> some View {
+    List {
+      WeatherAlertDetailSections(screen: screen, item: item)
+    }
+    .listStyle(.insetGrouped)
+    .weatherReadableWidth()
+    .themedCanvas(theme)
+  }
+}
+
+/// What there is to say about one alert, as rows: under its map on a screen of its own, and in the
+/// panel over the tool's map (docs/MESHWX_UI.md §23), whose title is already the alert's name.
+struct WeatherAlertDetailSections: View {
+  @Environment(\.appTheme) private var theme
+  @ScaledMetric(relativeTo: .largeTitle) private var countdownSize: CGFloat = 36
+
+  let screen: WeatherPageScreen
+  let item: WeatherAlertItem
+  var isInPanel = false
+
+  private var eventName: String {
+    WeatherFormatting.eventName(item.identity.event, tables: .shared)
+  }
+
+  private var identityString: String? {
+    WeatherAlertRequests.identityString(item.identity, tables: .shared)
+  }
+
+  var body: some View {
     let tables = MeshWXTables.shared
     let tags = WeatherFormatting.tagTexts(for: item.warning)
     let areas = WeatherFormatting.uniqueAreas(tables.namedAreas(for: item.warning))
 
-    return List {
+    Group {
       Section {
         headline(item)
       }
@@ -114,7 +142,14 @@ struct WeatherAlertDetailView: View {
             .weatherAskResult()
           // The tap is the bar's (docs/MESHWX_UI.md §3.1 U-51); what it is doing is said here,
           // over the text it brings.
-          WeatherAskStatusRow(screen: screen, request: .warningText(identity: identityString))
+          if isInPanel {
+            WeatherAskButton(
+              screen: screen, title: L10n.Weather.Weather.Request.askFullText,
+              request: .warningText(identity: identityString), showsFootnotes: true
+            )
+          } else {
+            WeatherAskStatusRow(screen: screen, request: .warningText(identity: identityString))
+          }
           if let narrative = narrative(identityString) {
             Text(WeatherReportText.body(narrative.assembly))
               .font(.system(.footnote, design: .monospaced))
@@ -146,22 +181,35 @@ struct WeatherAlertDetailView: View {
         .themedRowBackground(theme)
       }
     }
-    .listStyle(.insetGrouped)
-    .weatherReadableWidth()
-    .themedCanvas(theme)
+  }
+
+  /// "40 min left", while the clock is the news.
+  static func countdown(_ item: WeatherAlertItem, now: Date) -> String? {
+    if let beginsAt = item.beginsAt, beginsAt > now { return nil }
+    let minutes = Int(ceil(item.expiresAt.timeIntervalSince(now) / 60))
+    guard item.kind == .active, minutes > 0, minutes <= WeatherFormatting.alertCountdownMinutes else { return nil }
+    return L10n.Weather.Weather.Alerts.left(WeatherFormatting.timeLeft(minutes: minutes))
   }
 
   private func headline(_ item: WeatherAlertItem) -> some View {
     let tables = MeshWXTables.shared
     let tint = WeatherFormatting.color(for: WeatherFormatting.tint(for: item.warning.event, tables: tables))
     return VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 10) {
-        Image(systemName: WeatherFormatting.symbol(for: item.warning.event, tables: tables))
-          .font(.title2)
-          .foregroundStyle(tint)
-          .accessibilityHidden(true)
-        Text(eventName)
-          .font(.title3.weight(.semibold))
+      if isInPanel {
+        if let left = Self.countdown(item, now: screen.now) {
+          Text(left)
+            .font(.system(size: countdownSize, weight: .bold).width(.expanded))
+            .minimumScaleFactor(0.6)
+        }
+      } else {
+        HStack(spacing: 10) {
+          Image(systemName: WeatherFormatting.symbol(for: item.warning.event, tables: tables))
+            .font(.title2)
+            .foregroundStyle(tint)
+            .accessibilityHidden(true)
+          Text(eventName)
+            .font(.title3.weight(.semibold))
+        }
       }
       if let placeName = screen.placeName {
         Text(WeatherCopy.coversLine(item.placement, placeName: placeName))
@@ -171,14 +219,14 @@ struct WeatherAlertDetailView: View {
       case .active:
         Text(WeatherFormatting.alertWindow(
           beginsAt: item.beginsAt, expiresAt: item.expiresAt, now: screen.now, calendar: .autoupdatingCurrent,
-          locale: .autoupdatingCurrent))
+          locale: .autoupdatingCurrent, countdown: !isInPanel))
         .font(.subheadline)
       case .upgradedAwaitingReplacement, .expiredRecently, .ended:
         if let qualifier = WeatherCopy.alertQualifier(
           item, placeName: nil, now: screen.now, botName: { [model = screen.model] in model.botLabel($0) }) {
           Text(qualifier)
             .font(.subheadline)
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.weatherCaution)
         }
       }
       // Since revision 5 the wire carries when NWS issued the warning, and that is the time worth

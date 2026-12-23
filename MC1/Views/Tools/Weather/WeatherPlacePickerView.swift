@@ -21,6 +21,9 @@ struct WeatherPlacePickerView: View {
 
   @State private var query = ""
   @State private var found = SearchResults()
+  /// The alert covering each place in the list. Every row said only "48° Clear", the place under a
+  /// tornado warning included.
+  @State private var alerts: [String: WeatherWarningBanner] = [:]
 
   private var trimmedQuery: String {
     query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,6 +126,9 @@ struct WeatherPlacePickerView: View {
       .task(id: trimmedQuery) {
         await search(trimmedQuery)
       }
+      .task(id: model.now) {
+        alerts = await WeatherWarningMonitor.alerts(at: listedPlaces, appState: appState)
+      }
       .navigationTitle(L10n.Weather.Weather.Place.places)
       .navigationBarTitleDisplayMode(.inline)
       // One button, and it closes the sheet (docs/MESHWX_UI.md §3.1 U-10). "Cancel" implied a
@@ -149,6 +155,17 @@ struct WeatherPlacePickerView: View {
     }
   }
 
+  private var listedPlaces: [WeatherWatchedPlace] {
+    var places = model.savedPlaces.map(WeatherWatchedPlace.init(saved:))
+    if let sample = model.latestSample {
+      places.append(WeatherWatchedPlace(
+        id: WeatherWatchedPlace.myLocationID,
+        place: WeatherPlace.location(sample, label: "", now: model.now)
+      ))
+    }
+    return places
+  }
+
   // MARK: - Sections
 
   private var currentLocationSection: some View {
@@ -163,7 +180,7 @@ struct WeatherPlacePickerView: View {
               .accessibilityHidden(true)
             placeRow(
               title: L10n.Weather.Weather.Picker.yourLocation, detail: currentLocationDetail,
-              reading: phoneCoordinate.map(heldReading(at:)))
+              reading: phoneCoordinate.map(heldReading(at:)), alert: alerts[WeatherWatchedPlace.myLocationID])
             if model.searchedPlace == nil, model.snapshot?.place != nil {
               Image(systemName: "checkmark")
                 .foregroundStyle(.tint)
@@ -270,7 +287,7 @@ struct WeatherPlacePickerView: View {
               placeRow(
                 title: WeatherFormatting.placeName(saved.label),
                 detail: distance(toLat: saved.latitude, lon: saved.longitude),
-                reading: heldReading(at: saved.coordinate))
+                reading: heldReading(at: saved.coordinate), alert: alerts[saved.id])
             }
             .accessibilityIdentifier("weather.places.row.\(saved.label)")
             bell(isOn: saved.isWatched, placeName: saved.label) {
@@ -378,8 +395,10 @@ struct WeatherPlacePickerView: View {
   }
 
   /// A row: the place, what it is, and — for a place the screen can answer for — the reading the
-  /// phone holds, greyed when it is old.
-  private func placeRow(title: String, detail: String?, reading: WeatherPlaceRowReading? = nil) -> some View {
+  /// phone holds, greyed when it is old. An alert covering the place is named under it.
+  private func placeRow(
+    title: String, detail: String?, reading: WeatherPlaceRowReading? = nil, alert: WeatherWarningBanner? = nil
+  ) -> some View {
     WeatherValueRow(alignment: .firstTextBaseline, spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
@@ -388,6 +407,16 @@ struct WeatherPlacePickerView: View {
           Text(detail)
             .font(.footnote)
             .foregroundStyle(.secondary)
+        }
+        if let event = alert?.item.warning.event {
+          // Not a `Label`: in a list its icon takes the leading column a row's own icon has.
+          HStack(spacing: 5) {
+            Image(systemName: WeatherFormatting.symbol(for: event, tables: .shared))
+              .accessibilityHidden(true)
+            Text(WeatherFormatting.eventName(event, tables: .shared))
+          }
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(WeatherFormatting.color(for: WeatherFormatting.tint(for: event, tables: .shared)))
         }
       }
     } trailing: {

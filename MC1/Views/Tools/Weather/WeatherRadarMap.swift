@@ -143,7 +143,7 @@ enum WeatherRadarDrawing {
   ///
   /// No outline on the fills: the rectangles are *runs*, not cells, so a hairline would draw the
   /// seams where a run happened to end rather than anything in the weather.
-  private static func cellOverlays(radar: MeshWXRadar) -> [MapOverlay] {
+  static func cellOverlays(radar: MeshWXRadar) -> [MapOverlay] {
     var overlays: [MapOverlay] = []
     let unknown = WeatherRadarCells.unknownRectangles(radar: radar)
     if !unknown.isEmpty {

@@ -15,6 +15,10 @@ final class WeatherModelStore {
 
   private(set) var model: WeatherToolModel?
 
+  /// What the card in Tools last read for My location. A new visit opens on it, so the page is
+  /// already there while the card grows into it; the visit's own first build replaces it.
+  @ObservationIgnored var openingBuild: WeatherPageBuild?
+
   @ObservationIgnored private var visibleRoots = 0
   @ObservationIgnored private var isToolOpen: (@MainActor () -> Bool)?
   @ObservationIgnored private var releaseTask: Task<Void, Never>?
@@ -31,6 +35,7 @@ final class WeatherModelStore {
     visibleRoots += 1
     if let model { return model }
     let created = WeatherToolModel()
+    if let openingBuild { created.open(on: openingBuild) }
     model = created
     return created
   }
@@ -46,6 +51,10 @@ final class WeatherModelStore {
       self?.evaluate()
     }
   }
+
+  /// The pager itself is what the user sees, with no detail screen over it and no other tab in
+  /// front. Only then can it open an alert someone just tapped.
+  var isRootOnScreen: Bool { visibleRoots > 0 }
 
   func isCurrent(_ candidate: WeatherToolModel) -> Bool {
     model === candidate

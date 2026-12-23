@@ -272,7 +272,7 @@ struct WeatherCopyTests {
   func `the one line under the temperature is the station, the distance and the reading's own time`() {
     #expect(F.plain(WeatherCopy.conditionsSource(
       stationName: "Austin-Camp Mabry", kilometres: 6.2, observedAt: Self.now.addingTimeInterval(-2 * 60),
-      now: Self.now, calendar: F.calendar, locale: F.locale)) == "Austin-Camp Mabry · 6 km · as of 11:18 PM")
+      now: Self.now, calendar: F.calendar, locale: F.locale)) == "Austin-Camp Mabry · \(WeatherFormatting.kilometres(6.2)) · as of 11:18 PM")
     // No place, no distance: the time still stands, because the reading has one of its own.
     #expect(F.plain(WeatherCopy.conditionsSource(
       stationName: "Llano Municipal Airport", kilometres: nil, observedAt: Self.now.addingTimeInterval(-2 * 60),
@@ -284,7 +284,7 @@ struct WeatherCopyTests {
   @Test
   func `a reading from 25 to 40 km names its station above the number and its time below`() {
     #expect(F.plain(WeatherCopy.nearbyReadingLead(stationName: "San Marcos", kilometres: 25.51))
-      == "Nearest report: San Marcos, 26 km away")
+      == "Nearest report: San Marcos, \(WeatherFormatting.kilometres(25.51)) away")
     #expect(F.plain(WeatherCopy.nearbyReadingLead(stationName: "San Marcos", kilometres: nil))
       == "Nearest report: San Marcos")
     #expect(F.plain(WeatherCopy.conditionsSource(
@@ -302,10 +302,10 @@ struct WeatherCopyTests {
         stationName: stationName, kilometres: kilometres, observedAt: observedAt,
         now: Self.now, calendar: F.calendar, locale: F.locale, isStale: isStale))
     }
-    #expect(line("Austin-Camp Mabry", 6.2, isStale: true) == "Austin-Camp Mabry · 6 km · as of 6:18 PM · 5 h old")
+    #expect(line("Austin-Camp Mabry", 6.2, isStale: true) == "Austin-Camp Mabry · \(WeatherFormatting.kilometres(6.2)) · as of 6:18 PM · 5 h old")
     #expect(line(nil, nil, isStale: true) == "As of 6:18 PM · 5 h old")
     // A current reading's line is unchanged.
-    #expect(line("Austin-Camp Mabry", 6.2) == "Austin-Camp Mabry · 6 km · as of 6:18 PM")
+    #expect(line("Austin-Camp Mabry", 6.2) == "Austin-Camp Mabry · \(WeatherFormatting.kilometres(6.2)) · as of 6:18 PM")
   }
 
   /// No good reading means no temperature at all — only the ask, and the code it would spend
@@ -398,7 +398,7 @@ struct WeatherCopyTests {
   @Test
   func `the covers line says here, how far, or that it cannot tell`() {
     #expect(WeatherCopy.coversLine(.here, placeName: "Austin") == "Covers Austin")
-    #expect(WeatherCopy.coversLine(.near(kilometres: 25, direction: .north), placeName: "Austin") == "Doesn't cover Austin (25 km N)")
+    #expect(WeatherCopy.coversLine(.near(kilometres: 25, direction: .north), placeName: "Austin") == "Doesn't cover Austin (\(WeatherFormatting.kilometres(25)) N)")
     #expect(WeatherCopy.coversLine(.elsewhere, placeName: "Austin") == "Doesn't cover Austin")
     #expect(WeatherCopy.coversLine(.unplaced, placeName: "Austin") == "Not sure it covers Austin")
   }
@@ -411,7 +411,7 @@ struct WeatherCopyTests {
       areas: [MeshWXAreaRun(stateIndex: 42, isCounty: true, start: 299, run: 1)])
     let located = WeatherCopy.alertLocation(llano.warning, place: Self.austin, tables: .shared)
     #expect(located?.hasPrefix("Llano County · ") == true)
-    #expect(located?.contains(" km W") == true)
+    #expect(located?.contains(Locale.autoupdatingCurrent.measurementSystem == .metric ? " km W" : " mi W") == true)
     #expect(WeatherCopy.alertLocation(llano.warning, place: nil, tables: .shared) == "Llano County")
   }
 
@@ -449,7 +449,7 @@ struct WeatherCopyTests {
     let name = WeatherNames.pointLabel(point.name)
     #expect(WeatherCopy.forecastMissing(placeName: "Austin", point: point, kilometres: 4) == "No forecast for Austin yet.")
     #expect(WeatherCopy.forecastMissing(placeName: "Big Spring", point: point, kilometres: 60)
-      == "No forecast for Big Spring yet. The nearest forecast point is \(name), 60 km.")
+      == "No forecast for Big Spring yet. The nearest forecast point is \(name), \(WeatherFormatting.kilometres(60)).")
     #expect(WeatherCopy.forecastMissing(placeName: "Santa Fe", point: nil, kilometres: nil)
       == "No forecast for Santa Fe yet.")
     // A point with no distance cannot claim one either.
@@ -479,7 +479,7 @@ struct WeatherCopyTests {
   @Test
   func `no station nearby names the nearest one's town, and the link names the area`() {
     #expect(WeatherCopy.noStationNearby(placeName: "Dallas", nearestTown: "Temple", kilometres: 190)
-      == "No weather station near Dallas. Nearest: Temple, 190 km.")
+      == "No weather station near Dallas. Nearest: Temple, \(WeatherFormatting.kilometres(190)).")
     #expect(WeatherCopy.stationLink(inArea: 14, total: 14, source: "WX-AUS") == "14 stations in WX-AUS's area")
     #expect(WeatherCopy.stationLink(inArea: 1, total: 1, source: "WX-AUS") == "1 station in WX-AUS's area")
     // The link promised 14 rows and opened 19: it names every station the screen will show.
@@ -536,124 +536,6 @@ struct WeatherCopyTests {
     UInt8(MeshWXTables.shared.states.firstIndex(of: code) ?? 0)
   }
 
-  static func partLine(_ part: WeatherAlertMapPicture.Part, in picture: WeatherAlertMapPicture) -> String {
-    F.plain(WeatherAreaMapCopy.partLine(
-      part, picture: picture, now: now, calendar: F.calendar, locale: F.locale, tables: .shared))
-  }
-
-  /// The radio's own build time, and how long ago that was — never when the packets arrived.
-  @Test
-  func `the map line names when the radio built it and how old that makes it`() {
-    #expect(F.plain(WeatherAreaMapCopy.builtLine(
-      Self.sweep(builtMinutesAgo: 198), now: Self.now, calendar: F.calendar, locale: F.locale))
-      == "Map as of 8:02 PM · 3 h old")
-  }
-
-  /// Revision 10: a phone holds several sweeps at once, so the card is one line per part — what
-  /// each is the newest word on, when the radio built it, and how old that makes it. A national
-  /// part is "the whole country" until something scoped and newer takes states off it.
-  @Test
-  func `each part of the map names what it is the word on, with its own age`() {
-    let picture = Self.picture([
-      Self.sweep(builtMinutesAgo: 20, group: 1),
-      Self.sweep(builtMinutesAgo: 2, group: 2, isScoped: true,
-                 scope: [Self.stateIndex("TX"), Self.stateIndex("OK")])
-    ])
-    #expect(Self.partLine(picture.parts[0], in: picture) == "Oklahoma and Texas · as of 11:18 PM · 2 min old")
-    #expect(Self.partLine(picture.parts[1], in: picture) == "The rest of the country · as of 11:00 PM · 20 min old")
-    #expect(WeatherAreaMapCopy.level(picture.parts[0]) == "Warnings and watches")
-    #expect(WeatherAreaMapCopy.level(Self.picture([Self.sweep(includesAdvisories: true)]).parts[0])
-      == "Warnings, watches and advisories")
-    // With nothing scoped over it, the national part speaks for the country and says so.
-    let alone = Self.picture([Self.sweep(builtMinutesAgo: 20, group: 1)])
-    #expect(Self.partLine(alone.parts[0], in: alone) == "The whole country · as of 11:00 PM · 20 min old")
-  }
-
-  /// Two parts a reader would otherwise have to work out for themselves: one whose scope never
-  /// arrived, and one every state of which a newer sweep has since covered.
-  @Test
-  func `a part with no scope says so, and one a newer part replaced says that`() throws {
-    let texas = Self.stateIndex("TX")
-    let picture = Self.picture([
-      Self.sweep(builtMinutesAgo: 1, group: 3, isScoped: true, scope: nil),
-      Self.sweep(builtMinutesAgo: 5, group: 4, isScoped: true, scope: [texas]),
-      Self.sweep(builtMinutesAgo: 30, group: 5, isScoped: true, scope: [texas])
-    ])
-    #expect(Self.partLine(picture.parts[0], in: picture)
-      == "Part of the country, states not known · as of 11:19 PM · 1 min old")
-    // A scope that never arrived wins no state, but it is not "replaced": nothing took it away.
-    #expect(WeatherAreaMapCopy.isReplaced(picture.parts[0]) == false)
-    // The newer Texas sweep keeps the state and is named for it.
-    #expect(Self.partLine(picture.parts[1], in: picture) == "Texas · as of 11:15 PM · 5 min old")
-    #expect(WeatherAreaMapCopy.isReplaced(picture.parts[1]) == false)
-    // The older one is still named by what it asked for; the line under it says what happened.
-    #expect(Self.partLine(picture.parts[2], in: picture) == "Texas · as of 10:50 PM · 30 min old")
-    #expect(WeatherAreaMapCopy.isReplaced(picture.parts[2]))
-    #expect(L10n.Weather.Weather.AreaMap.partReplaced == "A newer part above covers these states.")
-  }
-
-  /// With nothing national held, an unshaded state outside the scope is **unknown**, and the card
-  /// has to say so: it is the one thing a map of two states can be read wrongly about.
-  @Test
-  func `a map with no national part says which states it covers, and that the rest was not asked for`() {
-    let picture = Self.picture([
-      Self.sweep(isScoped: true, scope: [Self.stateIndex("TX"), Self.stateIndex("OK")])
-    ])
-    #expect(picture.coversWholeCountry == false)
-    #expect(WeatherAreaMapCopy.coveredStates(picture) == "Oklahoma and Texas")
-    #expect(L10n.Weather.Weather.AreaMap.covers("Oklahoma and Texas")
-      == "This map covers Oklahoma and Texas.")
-    #expect(L10n.Weather.Weather.AreaMap.notAsked
-      == "The rest of the country was not asked for. A state outside this map is unknown, not clear.")
-    // A part whose scope never arrived can name nothing, so the sentence is not offered at all.
-    #expect(WeatherAreaMapCopy.coveredStates(
-      Self.picture([Self.sweep(isScoped: true, scope: nil)])) == nil)
-  }
-
-  @Test
-  func `the map counts the areas it shades`() {
-    var drawing = WeatherAreaMapDrawing()
-    drawing.areaCount = 1
-    #expect(WeatherAreaMapCopy.areaCount(drawing, picture: Self.picture([Self.sweep()]), source: "WX-AUS")
-      == "1 area under an alert")
-    drawing.areaCount = 42
-    #expect(WeatherAreaMapCopy.areaCount(drawing, picture: Self.picture([Self.sweep()]), source: "WX-AUS")
-      == "42 areas under an alert")
-  }
-
-  /// "Nothing anywhere" needs a whole map of the whole country. A part that was cut, or that is
-  /// missing packets, says nothing about the areas it never named — and a map of two states says
-  /// nothing about the forty-eight nobody asked about.
-  @Test
-  func `only a whole national map may call the country clear`() {
-    let drawing = WeatherAreaMapDrawing()
-    func count(_ sweeps: [WeatherAreaSweepAssembly]) -> String? {
-      WeatherAreaMapCopy.areaCount(drawing, picture: Self.picture(sweeps), source: "WX-AUS")
-    }
-    #expect(count([Self.sweep()]) == "WX-AUS found nothing under an alert anywhere in the country.")
-    #expect(count([Self.sweep(wasCut: true)]) == nil)
-    #expect(count([Self.sweep(total: 3, packets: [0: []])]) == nil)
-    #expect(count([Self.sweep(isScoped: true, scope: [Self.stateIndex("TX")])]) == nil)
-    // A hole in any part silences it, not only a hole in the national one.
-    #expect(count([
-      Self.sweep(builtMinutesAgo: 20, group: 1),
-      Self.sweep(builtMinutesAgo: 2, group: 2, total: 3, packets: [0: []], isScoped: true,
-                 scope: [Self.stateIndex("TX")])
-    ]) == nil)
-  }
-
-  /// The bundle is a cut in time and the UGC tables grow, so a map is honestly a little smaller
-  /// than the sweep — and the difference is said rather than swallowed.
-  @Test
-  func `areas with no outline are counted out loud`() {
-    var drawing = WeatherAreaMapDrawing()
-    #expect(WeatherAreaMapCopy.undrawn(drawing) == nil)
-    drawing.undrawnCount = 1
-    #expect(WeatherAreaMapCopy.undrawn(drawing) == "1 of them has no outline in this app and isn\'t shaded")
-    drawing.undrawnCount = 6
-    #expect(WeatherAreaMapCopy.undrawn(drawing) == "6 of them have no outline in this app and aren\'t shaded")
-  }
-
   /// Reason 4 on a sweep is not the radio being broken and not the radio being busy: somebody
   /// else has just spent those packets, and this phone is about to be handed the same map.
   @Test
@@ -674,20 +556,16 @@ struct WeatherCopyTests {
   /// tap will ask for, and past fifteen states the two deliberately differ — with the reason said
   /// before the tap rather than after it.
   @Test
-  func `the row names the selection and the button names what the tap asks for`() {
+  func `the chosen states are named, and too many to name are counted`() {
     #expect(WeatherAreaMapCopy.selectionName(.wholeCountry) == "The whole country")
-    #expect(WeatherAreaMapCopy.askTitle(.wholeCountry) == "Ask for the whole country")
 
     let one = WeatherAreaSelection(isWholeCountry: false, states: ["tx"])
     #expect(WeatherAreaMapCopy.selectionName(one) == "Texas")
-    #expect(WeatherAreaMapCopy.askTitle(one) == "Ask for Texas")
 
     let two = WeatherAreaSelection(isWholeCountry: false, states: ["TX", "OK"])
     #expect(WeatherAreaMapCopy.selectionName(two) == "Oklahoma and Texas")
-    #expect(WeatherAreaMapCopy.askTitle(two) == "Ask for Oklahoma and Texas")
 
     let three = WeatherAreaSelection(isWholeCountry: false, states: ["TX", "OK", "NM"])
-    #expect(WeatherAreaMapCopy.askTitle(three) == "Ask for New Mexico, Oklahoma and Texas")
 
     // Past three the names are a wall and the count is the fact.
     let four = WeatherAreaSelection(isWholeCountry: false, states: ["TX", "OK", "NM", "LA"])
@@ -697,7 +575,6 @@ struct WeatherCopyTests {
     let sixteen = WeatherAreaSelection(
       isWholeCountry: false, states: Array(WeatherReferenceNames.stateNames.keys.sorted().prefix(16)))
     #expect(sixteen.isAskingWholeCountryByOverflow)
-    #expect(WeatherAreaMapCopy.askTitle(sixteen) == "Ask for the whole country")
     #expect(L10n.Weather.Weather.AreaMap.tooManyStates(MeshWXWire.maxSweepScopeStates)
       == "More than 15 states asks for the whole country.")
     // Fifteen still names itself, by count.
@@ -720,7 +597,6 @@ struct WeatherCopyTests {
       held: Self.picture([])) == 1)
     #expect(WeatherAreaMapCopy.packets(1) == "1 packet")
     #expect(WeatherAreaMapCopy.packets(3) == "3 packets")
-    #expect(L10n.Weather.Weather.AreaMap.partsArrived(4, 7) == "4 of 7 parts arrived")
 
     let three = WeatherRequest.parts(group: 212, indexes: [1, 4, 6], of: .areaSweep)
     #expect(WeatherAreaMapCopy.packetCount(three) == 3)
@@ -761,58 +637,15 @@ struct WeatherCopyTests {
     #expect(L10n.Weather.Weather.Request.publicNote == "Everyone listening on #meshwx gets the answer.")
   }
 
-  /// The owner's second ask: *this "on the map" vs "what the phone holds" is weird.* One card, and
-  /// the map's own event is worth a row only when no held alert of that kind is already above it.
-  @Test
-  func `the tapped area names the map's event only when the phone holds no alert of that kind`() {
-    let word = WeatherAreaMapWord(event: 12, asOf: Self.eightOhTwo)
-    #expect(WeatherAreaMapCopy.unheldMapWord(word, heldEvents: []) == word)
-    #expect(WeatherAreaMapCopy.unheldMapWord(word, heldEvents: [7, 40]) == word)
-    // The row above it already says this, in full.
-    #expect(WeatherAreaMapCopy.unheldMapWord(word, heldEvents: [7, 12]) == nil)
-    // Nothing on the map for the area: no row at all, whatever the phone holds.
-    #expect(WeatherAreaMapCopy.unheldMapWord(nil, heldEvents: []) == nil)
-    #expect(F.plain(L10n.Weather.Weather.AreaMap.onMapAsOf("1:20 PM"))
-      == "On the map as of 1:20 PM. Details not received.")
-  }
-
-  /// The list beside the map: one row per alert kind, an area belonging to the first kind that
-  /// named it, and names a reader recognises rather than UGC codes (§3.1 U-32).
-  @Test
-  func `the map's list groups areas by alert kind, most severe first`() throws {
-    let tables = MeshWXTables.shared
-    // The codes the bot actually sends for these, read back out of the shared table.
-    let heat = try #require((0...255).map(UInt8.init).first { tables.vtec(for: $0) == "HT.Y" })
-    let tornado = try #require((0...255).map(UInt8.init).first { tables.vtec(for: $0) == "TO.W" })
-    let stateIndex = Self.stateIndex("TX")
-    func entry(_ event: UInt8, start: UInt16, run: UInt8, county: Bool) -> MeshWXAreaSweep.Entry {
-      MeshWXAreaSweep.Entry(event: event, stateIndex: stateIndex, isCounty: county, start: start, run: run)
-    }
-    let groups = WeatherAreaMapList.groups(
-      [entry(tornado, start: 453, run: 1, county: true),
-       entry(heat, start: 192, run: 3, county: false),
-       // The same county again, under the milder one: the first kind keeps it.
-       entry(heat, start: 453, run: 1, county: true)],
-      tables: tables)
-    #expect(groups.map(\.event) == [tornado, heat])
-    #expect(groups[0].codes == ["TXC453"])
-    #expect(groups[1].codes == ["TXZ192", "TXZ193", "TXZ194"])
-    #expect(groups[0].name.isEmpty == false)
-    #expect(WeatherAreaMapList.areaName("TXC453", tables: tables).contains("Travis"))
-    // An area the tables do not carry is still the code the radio would be asked about.
-    #expect(WeatherAreaMapList.areaName("ZZZ999", tables: tables) == "ZZZ999")
-  }
-
   /// The state picker finds a state by its code or by its name, and matches nothing on a query
   /// that is neither (§3.1 U-37).
   @Test
   func `the state picker matches a code or a name`() {
-    #expect(WeatherAreaPickerView.matches("TX", search: ""))
-    #expect(WeatherAreaPickerView.matches("TX", search: "tx"))
-    #expect(WeatherAreaPickerView.matches("TX", search: "Tex"))
-    #expect(WeatherAreaPickerView.matches("TX", search: "  "))
-    #expect(WeatherAreaPickerView.matches("TX", search: "Okla") == false)
-    #expect(L10n.Weather.Weather.AreaMap.pickerSelected(4) == "4 selected")
+    #expect(WeatherStateSearch.matches("TX", search: ""))
+    #expect(WeatherStateSearch.matches("TX", search: "tx"))
+    #expect(WeatherStateSearch.matches("TX", search: "Tex"))
+    #expect(WeatherStateSearch.matches("TX", search: "  "))
+    #expect(WeatherStateSearch.matches("TX", search: "Okla") == false)
     #expect(L10n.Weather.Weather.AreaMap.pickerNoMatches == "No states match that search.")
   }
 }

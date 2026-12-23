@@ -9539,11 +9539,11 @@ public enum L10n {
         public static func more(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.alerts.more", p1, fallback: "+%lld more")
         }
-        /// Location: WeatherAlertsListView.swift - Source line under the alert status, %@ is the radio's name
+        /// Location: WeatherMapPanel.swift - Source line under the alert status, %@ is the radio's name
         public static func source(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.alerts.source", String(describing: p1), fallback: "National Weather Service alerts via %@")
         }
-        /// Location: WeatherAlertsListView.swift - Source line with no known radio
+        /// Location: WeatherMapPanel.swift - Source line with no known radio
         public static let sourceGeneric = L10n.tr("Weather", "weather.alerts.sourceGeneric", fallback: "National Weather Service alerts via weather radios")
         /// Location: WeatherFormatting.swift - When an alert in effect ends within 12 hours. %1$@ is a time like "11:41 PM", %2$@ the time left, "weather.alerts.left", like "40 min left"
         public static func until(_ p1: Any, _ p2: Any) -> String {
@@ -9556,33 +9556,43 @@ public enum L10n {
         /// Location: WeatherCopy.swift - Row line for a warning cancelled as upgraded whose replacement has not arrived
         public static let upgraded = L10n.tr("Weather", "weather.alerts.upgraded", fallback: "Upgraded — replacement not received")
       }
-      public enum AlertsList {
-        /// Location: WeatherAlertsListView.swift - Section with no place, %@ is the radio's name
-        public static func all(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.alertsList.all", String(describing: p1), fallback: "In %@'s area")
+      public enum AlertsLine {
+        /// Location: WeatherPlacePageView.swift - Alerts in force that do not cover the place. %lld is how many
+        public static func elsewhere(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.alertsLine.elsewhere", p1, fallback: "%lld alerts nearby or in the wider area")
         }
-        /// Location: WeatherAlertsListView.swift - Section of alerts farther away
-        public static let elsewhere = L10n.tr("Weather", "weather.alertsList.elsewhere", fallback: "Elsewhere")
-        /// Location: WeatherAlertsListView.swift - Section of alerts covering the place
-        public static let here = L10n.tr("Weather", "weather.alertsList.here", fallback: "Here")
-        /// Location: WeatherAlertsListView.swift - Section of alerts the list named that never arrived
-        public static let listedHeader = L10n.tr("Weather", "weather.alertsList.listedHeader", fallback: "Missing from this phone")
-        /// Location: WeatherAlertsListView.swift - Section of alerts within 50 km
-        public static let near = L10n.tr("Weather", "weather.alertsList.near", fallback: "Near")
-        /// Location: WeatherAlertsListView.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name
+        /// Location: WeatherPlacePageView.swift - One alert in force that does not cover the place
+        public static let elsewhereOne = L10n.tr("Weather", "weather.alertsLine.elsewhereOne", fallback: "1 alert nearby or in the wider area")
+        /// Location: WeatherPlacePageView.swift - Beside "No alerts here": how many alerts are nearby or in the wider area
+        public static func nearby(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.alertsLine.nearby", p1, fallback: "%lld nearby")
+        }
+        /// Location: WeatherPlacePageView.swift - No alert covers the place. %@ is when the alert list was made
+        public static func `none`(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.alertsLine.none", String(describing: p1), fallback: "No alerts here as of %@")
+        }
+      }
+      public enum AlertsList {
+        /// Location: WeatherMapPanel.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name
         public static func notAvailable(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.alertsList.notAvailable", String(describing: p1), fallback: "Listed, but %@ didn't have it when asked")
         }
-        /// Location: WeatherAlertsListView.swift - Row line for an alert the list named that never arrived
+        /// Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived
         public static let notReceived = L10n.tr("Weather", "weather.alertsList.notReceived", fallback: "Listed, not received")
-        /// Location: WeatherAlertsListView.swift - Accessibility label on the map header
-        public static let openMap = L10n.tr("Weather", "weather.alertsList.openMap", fallback: "Map of alerts. Opens the full map.")
-        /// Location: WeatherAlertsListView.swift - Screen title, %@ is the radio's name
+        /// Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name
         public static func title(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.alertsList.title", String(describing: p1), fallback: "Alerts in %@'s area")
         }
-        /// Location: WeatherAlertsListView.swift - Section of alerts not yet placed against the place
-        public static let unsure = L10n.tr("Weather", "weather.alertsList.unsure", fallback: "Can't place yet")
+      }
+      public enum AppWarning {
+        /// Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers a place with its bell on. %@ is the place
+        public static func covers(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.appWarning.covers", String(describing: p1), fallback: "Covers %@")
+        }
+        /// Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers where the phone is
+        public static let coversYou = L10n.tr("Weather", "weather.appWarning.coversYou", fallback: "Covers you")
+        /// Location: WeatherWarningMonitor.swift - Closes the warning strip until the warning gets worse
+        public static let hide = L10n.tr("Weather", "weather.appWarning.hide", fallback: "Hide this warning")
       }
       public enum Area {
         /// Location: WeatherScreenBuilder.swift - A county name, %@ is the name like "Bell"
@@ -9591,41 +9601,17 @@ public enum L10n {
         }
       }
       public enum AreaMap {
-        /// Location: WeatherAreaMapView.swift - One area in that list. %1$@ is the area's name, %2$@ its state
+        /// Location: WeatherMapPanel.swift - One area in that list. %1$@ is the area's name, %2$@ its state
         public static func areaIn(_ p1: Any, _ p2: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.areaIn", String(describing: p1), String(describing: p2), fallback: "%1$@, %2$@")
         }
-        /// Location: WeatherAreaMapView.swift - How many areas the map shades, %lld is two or more
-        public static func areas(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.areaMap.areas", p1, fallback: "%lld areas under an alert")
-        }
-        /// Location: WeatherAreaMapView.swift - The map shades one area
-        public static let areasOne = L10n.tr("Weather", "weather.areaMap.areasOne", fallback: "1 area under an alert")
-        /// Location: WeatherAreaMapView.swift - Row opening the state picker, with what is chosen beside it
-        public static let areasToAsk = L10n.tr("Weather", "weather.areaMap.areasToAsk", fallback: "Areas to ask for")
-        /// Location: WeatherAreaMapView.swift - Request button asking the radio for the map
-        public static let ask = L10n.tr("Weather", "weather.areaMap.ask", fallback: "Ask for the map")
-        /// Location: WeatherAreaMapView.swift - Button: ask the radio about the tapped area
-        public static let askArea = L10n.tr("Weather", "weather.areaMap.askArea", fallback: "Ask about this area")
-        /// Location: WeatherAreaMapView.swift - The same button when the phone already holds an alert for it
-        public static let askAreaAgain = L10n.tr("Weather", "weather.areaMap.askAreaAgain", fallback: "Ask again")
-        /// Location: WeatherAreaMapView.swift - Under that button. %@ is the radio's name
-        public static func askAreaFootnote(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.askAreaFootnote", String(describing: p1), fallback: "One packet to %@, and the answer goes to everyone listening.")
-        }
-        /// Location: WeatherAreaMapView.swift - Button asking the radio to send the packets that never arrived, %lld is two or more
+        /// Location: WeatherMapPanel.swift - Button asking the radio to send the packets that never arrived, %lld is two or more
         public static func askParts(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.areaMap.askParts", p1, fallback: "Ask for the %lld missing parts")
         }
-        /// Location: WeatherAreaMapView.swift - The same button when one packet is missing
+        /// Location: WeatherMapPanel.swift - The same button when one packet is missing
         public static let askPartsOne = L10n.tr("Weather", "weather.areaMap.askPartsOne", fallback: "Ask for the missing part")
-        /// Location: WeatherAreaMapView.swift - The ask button when states are chosen. %@ is a list of state names
-        public static func askStates(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.askStates", String(describing: p1), fallback: "Ask for %@")
-        }
-        /// Location: WeatherAreaMapView.swift - The ask button when the whole country is chosen
-        public static let askWholeCountry = L10n.tr("Weather", "weather.areaMap.askWholeCountry", fallback: "Ask for the whole country")
-        /// Location: WeatherAreaMapView.swift - When the radio built the map, %@ is a time like "8:02 PM"
+        /// Location: WeatherMapPanel.swift - When the radio built the map, %@ is a time like "8:02 PM"
         public static func asOf(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.asOf", String(describing: p1), fallback: "Map as of %@")
         }
@@ -9633,115 +9619,53 @@ public enum L10n {
         public static func busy(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.busy", String(describing: p1), fallback: "Another radio asked %@ for the map recently — try again in a few minutes.")
         }
-        /// Location: WeatherAreaMapView.swift - A complete map that found nothing anywhere, %@ is the radio's name at the start of a sentence
-        public static func clear(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.clear", String(describing: p1), fallback: "%@ found nothing under an alert anywhere in the country.")
-        }
-        /// Location: WeatherAreaMapView.swift - What one tap costs, said before it is spent. %lld is a number of packets
+        /// Location: WeatherMapPanel.swift - What one tap costs, said before it is spent. %lld is a number of packets
         public static func cost(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.areaMap.cost", p1, fallback: "About %lld packets on the shared channel.")
         }
-        /// Location: WeatherAreaMapView.swift - The same when one packet is all it costs
+        /// Location: WeatherMapPanel.swift - The same when one packet is all it costs
         public static let costOne = L10n.tr("Weather", "weather.areaMap.costOne", fallback: "About 1 packet on the shared channel.")
-        /// Location: WeatherAreaMapView.swift - What the held map covers when no part of it is national. %@ is a list of states
-        public static func covers(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.covers", String(describing: p1), fallback: "This map covers %@.")
-        }
-        /// Location: WeatherAreaMapView.swift - The radio dropped areas to make the map fit
+        /// Location: WeatherMapPanel.swift - The radio dropped areas to make the map fit
         public static let cut = L10n.tr("Weather", "weather.areaMap.cut", fallback: "Cut to fit — an area not shaded here may still be under an alert")
-        /// Location: WeatherAreaMapView.swift - Shown when no map has been received, and why nothing fetches one by itself
-        public static let empty = L10n.tr("Weather", "weather.areaMap.empty", fallback: "No map yet. Nothing asks for one on its own — a map costs the shared channel several packets, so it waits for your tap.")
-        /// Location: WeatherAreaMapView.swift - What the held map covers when advisories were asked for too
-        public static let heldAll = L10n.tr("Weather", "weather.areaMap.heldAll", fallback: "Warnings, watches and advisories")
-        /// Location: WeatherAreaMapView.swift - What the held map covers when only warnings and watches were asked for
-        public static let heldWarnings = L10n.tr("Weather", "weather.areaMap.heldWarnings", fallback: "Warnings and watches")
-        /// Location: WeatherAreaMapView.swift - Header over the colors used on the map
+        /// Location: WeatherMapPanel.swift - Header over the colors used on the map
         public static let legend = L10n.tr("Weather", "weather.areaMap.legend", fallback: "What the colors mean")
-        /// Location: WeatherAreaMapView.swift - Header of the list of alert kinds the map is showing
-        public static let list = L10n.tr("Weather", "weather.areaMap.list", fallback: "What's in this map")
-        /// Location: WeatherAreaMapView.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names
+        /// Location: WeatherMapPanel.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names
         public static func listJoin(_ p1: Any, _ p2: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.listJoin", String(describing: p1), String(describing: p2), fallback: "%1$@, %2$@")
         }
-        /// Location: WeatherAreaMapView.swift - The last pair of states in a list. %1$@ and %2$@ are state names
+        /// Location: WeatherMapPanel.swift - The last pair of states in a list. %1$@ and %2$@ are state names
         public static func listJoinAnd(_ p1: Any, _ p2: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.listJoinAnd", String(describing: p1), String(describing: p2), fallback: "%1$@ and %2$@")
         }
-        /// Location: WeatherAreaMapView.swift - Accessibility label for the map itself
-        public static let mapLabel = L10n.tr("Weather", "weather.areaMap.mapLabel", fallback: "Map of the country, with the areas under an alert shaded")
-        /// Location: WeatherAlertsListView.swift - Row detail before any map has been received
-        public static let never = L10n.tr("Weather", "weather.areaMap.never", fallback: "Not asked for yet")
-        /// Location: WeatherAreaMapView.swift - Areas the map named that this app has no outline for, so they are not shaded. %lld is two or more
-        public static func noOutline(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.areaMap.noOutline", p1, fallback: "%lld of them have no outline in this app and aren't shaded")
-        }
-        /// Location: WeatherAreaMapView.swift - One area the map named that this app has no outline for
-        public static let noOutlineOne = L10n.tr("Weather", "weather.areaMap.noOutlineOne", fallback: "1 of them has no outline in this app and isn't shaded")
-        /// Location: WeatherAreaMapView.swift - Under that: an unshaded state outside the map is unknown, not calm
-        public static let notAsked = L10n.tr("Weather", "weather.areaMap.notAsked", fallback: "The rest of the country was not asked for. A state outside this map is unknown, not clear.")
-        /// Location: WeatherAreaMapView.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM"
+        /// Location: WeatherMapPanel.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM"
         public static func onMapAsOf(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.areaMap.onMapAsOf", String(describing: p1), fallback: "On the map as of %@. Details not received.")
         }
-        /// Location: WeatherAreaMapView.swift - Under the still map on the card; the full map zooms and answers a tap
-        public static let `open` = L10n.tr("Weather", "weather.areaMap.open", fallback: "Open the full map")
-        /// Location: WeatherAreaMapView.swift - What that button costs, %lld is two or more
+        /// Location: WeatherMapPanel.swift - What that button costs, %lld is two or more
         public static func packets(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.areaMap.packets", p1, fallback: "%lld packets")
         }
-        /// Location: WeatherAreaMapView.swift - What that button costs when it is one packet
+        /// Location: WeatherMapPanel.swift - What that button costs when it is one packet
         public static let packetsOne = L10n.tr("Weather", "weather.areaMap.packetsOne", fallback: "1 packet")
-        /// Location: WeatherAreaMapView.swift - When one part of the map was built, %@ is a time like "1:40 PM"
-        public static func partAsOf(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.partAsOf", String(describing: p1), fallback: "as of %@")
-        }
-        /// Location: WeatherAreaMapView.swift - Status card: a part every one of whose states a newer part now speaks for
-        public static let partReplaced = L10n.tr("Weather", "weather.areaMap.partReplaced", fallback: "A newer part above covers these states.")
-        /// Location: WeatherAreaMapView.swift - Packets of one part never arrived. %1$lld is how many arrived, %2$lld how many were sent
-        public static func partsArrived(_ p1: Int, _ p2: Int) -> String {
-          return L10n.tr("Weather", "weather.areaMap.partsArrived", p1, p2, fallback: "%1$lld of %2$lld parts arrived")
-        }
-        /// Location: WeatherAreaMapView.swift - Status card: a scoped part whose first packet, which carries the states, never arrived
-        public static let partStatesUnknown = L10n.tr("Weather", "weather.areaMap.partStatesUnknown", fallback: "Part of the country, states not known")
-        /// Location: WeatherAreaMapView.swift - Closes the state picker where it is presented rather than pushed (the web client)
+        /// Location: WeatherMapPanel.swift - Closes the state picker where it is presented rather than pushed (the web client)
         public static let pickerDone = L10n.tr("Weather", "weather.areaMap.pickerDone", fallback: "Done")
-        /// Location: WeatherAreaMapView.swift - Section header over the rest of the states
-        public static let pickerEveryState = L10n.tr("Weather", "weather.areaMap.pickerEveryState", fallback: "Every state")
-        /// Location: WeatherAreaMapView.swift - The search in the state picker found nothing
+        /// Location: WeatherMapPanel.swift - The search in the state picker found nothing
         public static let pickerNoMatches = L10n.tr("Weather", "weather.areaMap.pickerNoMatches", fallback: "No states match that search.")
-        /// Location: WeatherAreaMapView.swift - Search field prompt in the state picker
+        /// Location: WeatherMapPanel.swift - Search field prompt in the state picker
         public static let pickerSearch = L10n.tr("Weather", "weather.areaMap.pickerSearch", fallback: "Search states")
-        /// Location: WeatherAreaMapView.swift - How many states are chosen, %lld is one or more
-        public static func pickerSelected(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.areaMap.pickerSelected", p1, fallback: "%lld selected")
-        }
-        /// Location: WeatherAreaMapView.swift - First row of the state picker
+        /// Location: WeatherMapPanel.swift - First row of the state picker
         public static let pickerWholeCountry = L10n.tr("Weather", "weather.areaMap.pickerWholeCountry", fallback: "The whole country")
-        /// Location: WeatherAreaMapView.swift - Section header over the state the page's place is in
-        public static let pickerYourState = L10n.tr("Weather", "weather.areaMap.pickerYourState", fallback: "Where this page is")
-        /// Location: WeatherAreaMapView.swift - Status card: the national part, where a newer scoped part covers some states
-        public static let restOfCountry = L10n.tr("Weather", "weather.areaMap.restOfCountry", fallback: "The rest of the country")
-        /// Location: WeatherAreaMapView.swift - Picker label for how much weather the next map should cover
-        public static let scope = L10n.tr("Weather", "weather.areaMap.scope", fallback: "What to map")
-        /// Location: WeatherAreaMapView.swift - The wider scope, which costs more airtime
-        public static let scopeAll = L10n.tr("Weather", "weather.areaMap.scopeAll", fallback: "Also advisories")
-        /// Location: WeatherAreaMapView.swift - The narrower scope, which is the default
-        public static let scopeWarnings = L10n.tr("Weather", "weather.areaMap.scopeWarnings", fallback: "Warnings and watches")
-        /// Location: WeatherAreaMapView.swift - Too many states to name one by one, %lld is four or more
+        /// Location: WeatherMapPanel.swift - Too many states to name one by one, %lld is four or more
         public static func stateCount(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.areaMap.stateCount", p1, fallback: "%lld states")
         }
-        /// Location: WeatherAreaMapView.swift - How to ask about one shaded area, %@ is the radio's name
-        public static func tapHint(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.areaMap.tapHint", String(describing: p1), fallback: "Tap a shaded area to see what %@ has said about it.")
-        }
-        /// Location: WeatherAreaMapView.swift - Screen title, and the row in the alerts list that opens it
+        /// Location: WeatherMapPanel.swift - Screen title, and the row in the alerts list that opens it
         public static let title = L10n.tr("Weather", "weather.areaMap.title", fallback: "Alert map")
-        /// Location: WeatherAreaMapView.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit
+        /// Location: WeatherMapPanel.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit
         public static func tooManyStates(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.areaMap.tooManyStates", p1, fallback: "More than %lld states asks for the whole country.")
         }
-        /// Location: WeatherAreaMapView.swift - Status card: the national part, where nothing newer covers any state
+        /// Location: WeatherMapPanel.swift - Status card: the national part, where nothing newer covers any state
         public static let wholeCountry = L10n.tr("Weather", "weather.areaMap.wholeCountry", fallback: "The whole country")
       }
       public enum AskBar {
@@ -9799,6 +9723,14 @@ public enum L10n {
         public static let title = L10n.tr("Weather", "weather.cache.title", fallback: "Cached from the channel")
         /// Location: WeatherCachedView.swift - Group of warnings for places other than the one on screen
         public static let warningsElsewhere = L10n.tr("Weather", "weather.cache.warningsElsewhere", fallback: "Warnings for places elsewhere")
+      }
+      public enum Card {
+        /// Location: WeatherToolsCard.swift - On the weather card in Tools: no alert covers the place
+        public static let noAlerts = L10n.tr("Weather", "weather.card.noAlerts", fallback: "No alerts here")
+        /// Location: WeatherToolsCard.swift - The weather card in Tools. %1$@ is a town, %2$@ the sky ("clear")
+        public static func town(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.card.town", String(describing: p1), String(describing: p2), fallback: "%1$@, %2$@")
+        }
       }
       public enum Channel {
         /// Location: WeatherToolModel.swift - Error when every channel slot is taken
@@ -9903,7 +9835,7 @@ public enum L10n {
       public enum Empty {
         /// Location: WeatherCopy.swift - What to do about an empty place, %@ is the radio's name
         public static func ask(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.empty.ask", String(describing: p1), fallback: "Pull down, or tap Update, to ask %@.")
+          return L10n.tr("Weather", "weather.empty.ask", String(describing: p1), fallback: "Pull down, or tap the refresh button, to ask %@.")
         }
         /// Location: WeatherCopy.swift - Nothing near enough to ask about, %@ is the place
         public static func nothing(_ p1: Any) -> String {
@@ -9985,6 +9917,8 @@ public enum L10n {
         public static func rainTonight(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.forecast.rainTonight", p1, fallback: "%lld%% rain tonight")
         }
+        /// Location: WeatherWeekBandView.swift - The days ahead, drawn as one band of temperature
+        public static let thisWeek = L10n.tr("Weather", "weather.forecast.thisWeek", fallback: "This week")
         /// Location: WeatherForecastSection.swift - Forecast card title with no place
         public static let titleGeneric = L10n.tr("Weather", "weather.forecast.titleGeneric", fallback: "Forecast")
         public enum Accessibility {
@@ -10037,6 +9971,138 @@ public enum L10n {
         public static let readingsOne = L10n.tr("Weather", "weather.heard.readingsOne", fallback: "1 station reading")
         /// Location: WeatherRadioView.swift - A text reply whose subject has no name of its own
         public static let text = L10n.tr("Weather", "weather.heard.text", fallback: "Weather Service text")
+      }
+      public enum Hero {
+        /// Location: WeatherCopy.swift - The same line when the station did not report the sky, and on the card in Tools
+        public static func highLow(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.hero.highLow", String(describing: p1), String(describing: p2), fallback: "High %1$@, low %2$@")
+        }
+        /// Location: WeatherCopy.swift - Under the big temperature. %1$@ is the sky ("Clear"), %2$@ the high, %3$@ the low
+        public static func skyHighLow(_ p1: Any, _ p2: Any, _ p3: Any) -> String {
+          return L10n.tr("Weather", "weather.hero.skyHighLow", String(describing: p1), String(describing: p2), String(describing: p3), fallback: "%1$@, high %2$@, low %3$@")
+        }
+        /// Location: WeatherCopy.swift - The same line in the evening, when only tonight's low is left
+        public static func skyLow(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.hero.skyLow", String(describing: p1), String(describing: p2), fallback: "%1$@, low %2$@")
+        }
+        /// Location: WeatherCopy.swift - The wind. %1$@ is a compass direction like NNW
+        public static func wind(_ p1: Any, _ p2: Int) -> String {
+          return L10n.tr("Weather", "weather.hero.wind", String(describing: p1), p2, fallback: "%1$@ %2$lld mph")
+        }
+        /// Location: WeatherCopy.swift - The wind, then what it feels like. %1$@ is the wind, %2$@ a temperature
+        public static func windFeels(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.hero.windFeels", String(describing: p1), String(describing: p2), fallback: "%1$@. Feels like %2$@.")
+        }
+        /// Location: WeatherCopy.swift - The wind with its gusts
+        public static func windGusts(_ p1: Any, _ p2: Int, _ p3: Int) -> String {
+          return L10n.tr("Weather", "weather.hero.windGusts", String(describing: p1), p2, p3, fallback: "%1$@ %2$lld mph, gusts %3$lld")
+        }
+      }
+      public enum KeyPoint {
+        /// Location: WeatherKeyPointView.swift - Under the map, when it also draws the active alerts about the point
+        public static let alertArea = L10n.tr("Weather", "weather.keyPoint.alertArea", fallback: "Outlined: exactly where the alerts below are in force.")
+        /// Location: WeatherKeyPointView.swift - Heading over active alerts for the same kind of weather
+        public static let alerts = L10n.tr("Weather", "weather.keyPoint.alerts", fallback: "Alerts about this")
+        /// Location: WeatherKeyPointView.swift - Under the map. %@ is a Weather Service office
+        public static func area(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoint.area", String(describing: p1), fallback: "Shaded: everywhere %@ forecasts for. The forecaster gives places in words, not as an outline, so this point may be about only part of it.")
+        }
+        /// Location: WeatherKeyPointView.swift - The radio sends only the first part of a long discussion
+        public static let cut = L10n.tr("Weather", "weather.keyPoint.cut", fallback: "The radio sends only the start of a long discussion.")
+        /// Location: WeatherKeyPointView.swift - Heading over the parts of the discussion about the same weather
+        public static let more = L10n.tr("Weather", "weather.keyPoint.more", fallback: "More in the discussion")
+        /// Location: WeatherKeyPointView.swift - The counties or zones the point names, darker on the map. %@ is a list
+        public static func named(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoint.named", String(describing: p1), fallback: "Named, and darker on the map: %@")
+        }
+        /// Location: WeatherKeyPointView.swift - No active alert is about the point
+        public static let noAlerts = L10n.tr("Weather", "weather.keyPoint.noAlerts", fallback: "This phone has no active alert about this. An alert is what gives exact counties and times.")
+        /// Location: WeatherKeyPointView.swift - The point names no day
+        public static let noDay = L10n.tr("Weather", "weather.keyPoint.noDay", fallback: "The forecaster doesn't name a day.")
+        /// Location: WeatherKeyPointView.swift - Nothing else was found
+        public static let noMore = L10n.tr("Weather", "weather.keyPoint.noMore", fallback: "The app found nothing more about this in the discussion this phone has.")
+        /// Location: WeatherKeyPointView.swift - Beside a time the point names that is already over
+        public static let past = L10n.tr("Weather", "weather.keyPoint.past", fallback: "already past")
+        /// Location: WeatherKeyPointView.swift - Title of the screen about one key point
+        public static let title = L10n.tr("Weather", "weather.keyPoint.title", fallback: "Key point")
+        /// Location: WeatherKeyPointView.swift - Heading over the days a key point names
+        public static let when = L10n.tr("Weather", "weather.keyPoint.when", fallback: "When")
+        /// Location: WeatherKeyPointView.swift - Heading over the map of the area
+        public static let `where` = L10n.tr("Weather", "weather.keyPoint.where", fallback: "Where")
+      }
+      public enum KeyPoints {
+        /// Location: WeatherKeyPointsSection.swift - Under the key points: the region they are about, which is wider than the town. %1$@ is a Weather Service office, %2$@ "written 5:22 AM"
+        public static func area(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoints.area", String(describing: p1), String(describing: p2), fallback: "For the whole %1$@ area · %2$@")
+        }
+        /// Location: WeatherKeyPointsSection.swift - Asks the radio for the forecast discussion, whose key points then show here
+        public static let ask = L10n.tr("Weather", "weather.keyPoints.ask", fallback: "Get the forecaster's key points")
+        /// Location: WeatherKeyPointsSection.swift - What that request costs. %lld is a number of packets
+        public static func cost(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.keyPoints.cost", p1, fallback: "Up to %lld packets on the shared channel.")
+        }
+        /// Location: WeatherKeyPointsSection.swift - Asks the radio for the discussion again
+        public static let latest = L10n.tr("Weather", "weather.keyPoints.latest", fallback: "Get the latest")
+        /// Location: WeatherKeyPointsSection.swift - Points six hours old or more. %@ is like "7 h ago"
+        public static func older(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoints.older", String(describing: p1), fallback: "These are from %@. There may be a newer version.")
+        }
+        /// Location: WeatherKeyPointsSection.swift - Opens the whole forecast discussion
+        public static let readMore = L10n.tr("Weather", "weather.keyPoints.readMore", fallback: "Read the discussion")
+        /// Location: WeatherKeyPointsSection.swift - When the phone received them, for an office that does not say when it wrote them. %@ is a time
+        public static func received(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoints.received", String(describing: p1), fallback: "received %@")
+        }
+        /// Location: WeatherKeyPointsSection.swift - The forecaster's key points on a place page
+        public static let title = L10n.tr("Weather", "weather.keyPoints.title", fallback: "From the forecaster")
+        /// Location: WeatherKeyPointsSection.swift - When the forecaster wrote the points. %@ is a time
+        public static func written(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.keyPoints.written", String(describing: p1), fallback: "written %@")
+        }
+      }
+      public enum Map {
+        /// Location: WeatherMapPanel.swift - How many counties or zones an alert covers, %lld is two or more
+        public static func areas(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.map.areas", p1, fallback: "%lld areas")
+        }
+        /// Location: WeatherMapPanel.swift - Closes what the panel shows and brings the list back
+        public static let back = L10n.tr("Weather", "weather.map.back", fallback: "Back to the list")
+        /// Location: WeatherMapPanel.swift - Switch: notify about warnings for this place
+        public static let bell = L10n.tr("Weather", "weather.map.bell", fallback: "Tell me about warnings here")
+        /// Location: WeatherMapPanel.swift - Title of the state picker in the panel
+        public static let choose = L10n.tr("Weather", "weather.map.choose", fallback: "Show alerts in")
+        /// Location: WeatherMapPanel.swift - Under the title. %1$lld alerts, %2$@ the chosen states, %3$@ when the map was made
+        public static func count(_ p1: Int, _ p2: Any, _ p3: Any) -> String {
+          return L10n.tr("Weather", "weather.map.count", p1, String(describing: p2), String(describing: p3), fallback: "%1$lld in %2$@ · map as of %3$@")
+        }
+        /// Location: WeatherMapPanel.swift - The same with no map of those states. %1$lld alerts this phone knows of, %2$@ the chosen states
+        public static func countKnown(_ p1: Int, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.map.countKnown", p1, String(describing: p2), fallback: "%1$lld known in %2$@. No map of it yet.")
+        }
+        /// Location: WeatherMapPanel.swift - Title over the list: an alert covers the town. %1$@ is the alert, %2$@ the town
+        public static func covers(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.map.covers", String(describing: p1), String(describing: p2), fallback: "%1$@ covers %2$@")
+        }
+        /// Location: WeatherMapPanel.swift - Asks the radio about an alert known only from the map
+        public static let getDetails = L10n.tr("Weather", "weather.map.getDetails", fallback: "Get the details")
+        /// Location: WeatherMapPanel.swift - Asks the radio for the map of the chosen states. %@ names them
+        public static func getLatest(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.map.getLatest", String(describing: p1), fallback: "Get the latest for %@")
+        }
+        /// Location: WeatherMapPanel.swift - Under a state in the picker with no map of it
+        public static let noMap = L10n.tr("Weather", "weather.map.noMap", fallback: "No map yet")
+        /// Location: WeatherMapPanel.swift - Title over the list: nothing covers the town. %@ is a town
+        public static func `none`(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.map.none", String(describing: p1), fallback: "No alerts in %@")
+        }
+        /// Location: WeatherMapPanel.swift - The map is three hours old or more. %@ is like "5 h ago"
+        public static func old(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.map.old", String(describing: p1), fallback: "This map is from %@. Some of it may be over.")
+        }
+        /// Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down
+        public static let panel = L10n.tr("Weather", "weather.map.panel", fallback: "Panel size")
+        /// Location: WeatherMapPanel.swift - Opens the radar screen, with its loop and its wider pictures
+        public static let radarMore = L10n.tr("Weather", "weather.map.radarMore", fallback: "Loop and wider views")
       }
       public enum Notifications {
         /// Location: WeatherAlertNotificationsView.swift - Section header over the two opt-in toggles
@@ -10094,7 +10160,9 @@ public enum L10n {
         /// Location: WeatherAlertNotificationsView.swift - Toggle for tornado warnings that do not cover the place
         public static let tornadoNearby = L10n.tr("Weather", "weather.notifications.tornadoNearby", fallback: "Tornado warnings nearby")
         /// Location: WeatherAlertNotificationsView.swift - What the nearby-tornado toggle covers
-        public static let tornadoNearbyDetail = L10n.tr("Weather", "weather.notifications.tornadoNearbyDetail", fallback: "Within 50 km, even when they don't cover the place.")
+        public static func tornadoNearbyDetail(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.notifications.tornadoNearbyDetail", String(describing: p1), fallback: "Within %@, even when they don't cover the place.")
+        }
         /// Location: WeatherAlertNotificationCopy.swift - When a warning ends, in a notification. %@ is a time like "9:41 PM"
         public static func until(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.notifications.until", String(describing: p1), fallback: "until %@")
@@ -10114,10 +10182,6 @@ public enum L10n {
         /// Location: WeatherConditionsSection.swift - Apparent temperature, %@ is a temperature
         public static func feelsLike(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.now.feelsLike", String(describing: p1), fallback: "Feels like %@")
-        }
-        /// Location: WeatherConditionsSection.swift - Relative humidity, %lld is percent
-        public static func humidity(_ p1: Int) -> String {
-          return L10n.tr("Weather", "weather.now.humidity", p1, fallback: "Humidity %lld%%")
         }
         /// Location: WeatherConditionsSection.swift - Above the temperature when the reading is 25-40 km off: shown, but attributed to its station, never as the town's. %1$@ is the station's town, %2$@ a distance
         public static func nearbyReading(_ p1: Any, _ p2: Any) -> String {
@@ -10159,10 +10223,6 @@ public enum L10n {
         }
         /// Location: WeatherConditionsSection.swift - Accessibility label for the current conditions card, which has no visible title
         public static let summary = L10n.tr("Weather", "weather.now.summary", fallback: "Current conditions")
-        /// Location: WeatherConditionsSection.swift - Wind, %@ is like "SSE 12"
-        public static func wind(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.now.wind", String(describing: p1), fallback: "Wind %@")
-        }
       }
       public enum Picker {
         /// Location: WeatherPlacePickerView.swift - Your location row before permission is asked
@@ -10225,18 +10285,16 @@ public enum L10n {
         public static let useMyLocationPrompt = L10n.tr("Weather", "weather.place.useMyLocationPrompt", fallback: "See the weather where you are.")
       }
       public enum Radar {
-        /// Location: WeatherRadarSection.swift - The ask, %@ is the weather radio's name
-        public static func ask(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.radar.ask", String(describing: p1), fallback: "Ask %@ for the radar picture")
-        }
         /// Location: WeatherRadarSection.swift - The ask once a picture is already on screen
         public static let askNewer = L10n.tr("Weather", "weather.radar.askNewer", fallback: "Ask for a newer picture")
         /// Location: WeatherRadarView.swift - The radar screen's bottom-bar ask, for a width with no picture yet
         public static let askShort = L10n.tr("Weather", "weather.radar.askShort", fallback: "Ask for radar")
         /// Location: WeatherRadarView.swift - The radio halved the detail to fit the picture into one packet
         public static let coarse = L10n.tr("Weather", "weather.radar.coarse", fallback: "A busy picture, sent at half detail to fit one packet.")
-        /// Location: WeatherRadarSection.swift - No radar picture is held for the place
-        public static let empty = L10n.tr("Weather", "weather.radar.empty", fallback: "No radar picture yet.")
+        /// Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time
+        public static func last(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radar.last", String(describing: p1), fallback: "Last %@")
+        }
         /// Location: WeatherCopy.swift - Which of the Weather Service mosaics the tile was cut from, %@ is its name
         public static func mosaic(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.mosaic", String(describing: p1), fallback: "Cut from the %@ mosaic.")
@@ -10253,8 +10311,12 @@ public enum L10n {
         }
         /// Location: WeatherCopy.swift - Nothing at all on this picture
         public static let `none` = L10n.tr("Weather", "weather.radar.none", fallback: "No precipitation on this picture.")
+        /// Location: WeatherRadarSection.swift - The radar row when no recent picture is held
+        public static let noneRecent = L10n.tr("Weather", "weather.radar.noneRecent", fallback: "No recent radar")
         /// Location: WeatherRadarView.swift - Nothing held for the width on screen
         public static let notAsked = L10n.tr("Weather", "weather.radar.notAsked", fallback: "Not asked for yet.")
+        /// Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow
+        public static let nothing = L10n.tr("Weather", "weather.radar.nothing", fallback: "Nothing on radar")
         /// Location: WeatherRadarView.swift - Some cells are outside the radar picture and are drawn grey, never as dry
         public static let partial = L10n.tr("Weather", "weather.radar.partial", fallback: "Part of this area is outside the radar picture.")
         /// Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time
@@ -10648,6 +10710,14 @@ public enum L10n {
         /// Location: WeatherRadioView.swift - How a request ended: your own radio would not send it
         public static let refused = L10n.tr("Weather", "weather.requests.refused", fallback: "your radio couldn't send it")
       }
+      public enum Section {
+        /// Location: WeatherToolView.swift - What the Now / Map / Alerts switch chooses, for VoiceOver
+        public static let label = L10n.tr("Weather", "weather.section.label", fallback: "Weather view")
+        /// Location: WeatherToolView.swift - Second view: the alert map
+        public static let map = L10n.tr("Weather", "weather.section.map", fallback: "Map")
+        /// Location: WeatherToolView.swift - First view: the weather at a place now
+        public static let now = L10n.tr("Weather", "weather.section.now", fallback: "Now")
+      }
       public enum Sky {
         /// Location: WeatherFormatting.swift - Sky condition
         public static let broken = L10n.tr("Weather", "weather.sky.broken", fallback: "Mostly cloudy")
@@ -10985,6 +11055,10 @@ public enum L10n {
         public static func kilometres(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.unit.kilometres", p1, fallback: "%lld km")
         }
+        /// Location: WeatherFormatting.swift - Distance in miles, where the phone's region uses them
+        public static func miles(_ p1: Int) -> String {
+          return L10n.tr("Weather", "weather.unit.miles", p1, fallback: "%lld mi")
+        }
         /// Location: WeatherFormatting.swift - Duration in minutes
         public static func minutes(_ p1: Int) -> String {
           return L10n.tr("Weather", "weather.unit.minutes", p1, fallback: "%lld min")
@@ -10999,11 +11073,13 @@ public enum L10n {
         }
         /// Location: WeatherFormatting.swift - Distance under one kilometre
         public static let underOneKilometre = L10n.tr("Weather", "weather.unit.underOneKilometre", fallback: "under 1 km")
+        /// Location: WeatherFormatting.swift - Distance under one mile
+        public static let underOneMile = L10n.tr("Weather", "weather.unit.underOneMile", fallback: "under 1 mi")
       }
       public enum Update {
         /// Location: WeatherCopy.swift - What a pull or the Update button will ask for. %1$@ is the radio's name, %2$@ a list like "alert list, readings"
         public static func asks(_ p1: Any, _ p2: Any) -> String {
-          return L10n.tr("Weather", "weather.update.asks", String(describing: p1), String(describing: p2), fallback: "Asking %1$@ for: %2$@")
+          return L10n.tr("Weather", "weather.update.asks", String(describing: p1), String(describing: p2), fallback: "Update will ask %1$@ for: %2$@")
         }
         /// Location: WeatherUpdateControl.swift - The one request button on a place or station screen
         public static let button = L10n.tr("Weather", "weather.update.button", fallback: "Update")
@@ -11029,6 +11105,12 @@ public enum L10n {
           /// Location: WeatherCopy.swift - One thing Update asks for, in a list
           public static let readings = L10n.tr("Weather", "weather.update.item.readings", fallback: "readings")
         }
+      }
+      public enum Warning {
+        /// Location: WeatherPlacePageView.swift - On a warning card: the warning covers where the phone is
+        public static let coversYou = L10n.tr("Weather", "weather.warning.coversYou", fallback: "Covers you")
+        /// Location: WeatherPlacePageView.swift - Button on a warning card that opens the warning
+        public static let details = L10n.tr("Weather", "weather.warning.details", fallback: "See details")
       }
       public enum Wind {
         /// Location: WeatherFormatting.swift - Wind speed zero

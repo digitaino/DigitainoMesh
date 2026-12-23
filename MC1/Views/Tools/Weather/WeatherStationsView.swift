@@ -91,7 +91,7 @@ struct WeatherStationsView: View {
               .font(.headline)
             Text(meta.joined(separator: " · "))
               .font(.footnote)
-              .foregroundStyle(reading.isStale ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+              .foregroundStyle(reading.isStale ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
           }
         }
       } trailing: {
@@ -209,7 +209,7 @@ struct WeatherStationDetailView: View {
           if reading.isStale {
             Text(WeatherFormatting.age(reading.stored.observedAt, now: screen.now))
               .font(.footnote)
-              .foregroundStyle(.orange)
+              .foregroundStyle(Color.weatherCaution)
           }
           // Why it is as old as it is: the bot's hourly report does not carry this station, so
           // nothing refreshes it until somebody asks for it by name.

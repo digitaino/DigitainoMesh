@@ -51,6 +51,11 @@ public final class WeatherAlertNotificationTap {
       placeID: userInfo[WeatherAlertNotificationKeys.placeID] as? String ?? "")
   }
 
+  /// A tap on the warning strip inside the app, which opens the alert the way a notification does.
+  public func open(identity: MeshWXWarningIdentity, botID: UInt16, placeID: String) {
+    pending = Target(identity: identity, botID: botID, placeID: placeID)
+  }
+
   /// Takes the pending alert, leaving nothing behind: a tap opens one screen, once — and only
   /// while it is recent, so a tap the user never followed does not open an alert an hour later.
   public func take(now: Date = Date()) -> Target? {

@@ -51,7 +51,6 @@
 /* Location: WeatherCopy.swift - Banner when no weather radio is known */
 "weather.banner.noBot" = "尚未听到任何气象电台。它们显示为名称类似 WX-AUS 的节点。";
 
-
 /* Location: WeatherToolView.swift - Banner when every weather radio there is to ask shares its name or id with another radio (phase 2). %@ is the name, or the four hex digits */
 "weather.banner.botConflict" = "两台电台都使用 %@。请在“气象电台”中选择一台以询问天气。";
 /* Location: WeatherToolView.swift - Alert title before writing #meshwx to your radio */
@@ -126,7 +125,6 @@
 /* Location: WeatherCopy.swift - Row line for an alert here that just expired, %@ is a duration like "3 min" */
 "weather.alerts.expired" = "%@前已过期 · 未收到更新";
 
-
 /* Location: WeatherCopy.swift - Row line for an alert here that another weather radio cancelled, though a radio still sends it (phase 2). %1$@ is a duration like "3 h", %2$@ the radio that cancelled it, "WX-SAT 2B11" */
 "weather.alerts.ended" = "%2$@ 已于%1$@前取消";
 /* Location: WeatherCopy.swift - Row line while area outlines load */
@@ -135,10 +133,10 @@
 /* Location: WeatherPlacePageView.swift - Other alerts covering the place, beside the banner, %lld is how many */
 "weather.alerts.more" = "+%lld 条";
 
-/* Location: WeatherAlertsListView.swift - Source line under the alert status, %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Source line under the alert status, %@ is the radio's name */
 "weather.alerts.source" = "美国国家气象局预警，经由 %@";
 
-/* Location: WeatherAlertsListView.swift - Source line with no known radio */
+/* Location: WeatherMapPanel.swift - Source line with no known radio */
 "weather.alerts.sourceGeneric" = "美国国家气象局预警，经由气象电台";
 
 /* Location: WeatherFormatting.swift - One area. %1$@ is its name, %2$@ its state */
@@ -204,34 +202,13 @@
 
 // MARK: - Alerts list
 
-/* Location: WeatherAlertsListView.swift - Screen title, %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Screen title, %@ is the radio's name */
 "weather.alertsList.title" = "%@ 区域内的预警";
 
-/* Location: WeatherAlertsListView.swift - Accessibility label on the map header */
-"weather.alertsList.openMap" = "预警地图。打开完整地图。";
-
-/* Location: WeatherAlertsListView.swift - Section with no place, %@ is the radio's name */
-"weather.alertsList.all" = "%@ 区域内";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts covering the place */
-"weather.alertsList.here" = "此处";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts not yet placed against the place */
-"weather.alertsList.unsure" = "暂无法定位";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts within 50 km */
-"weather.alertsList.near" = "附近";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts farther away */
-"weather.alertsList.elsewhere" = "其他地方";
-
-/* Location: WeatherAlertsListView.swift - Section of alerts the list named that never arrived */
-"weather.alertsList.listedHeader" = "此手机缺少";
-
-/* Location: WeatherAlertsListView.swift - Row line for an alert the list named that never arrived */
+/* Location: WeatherMapPanel.swift - Row line for an alert the list named that never arrived */
 "weather.alertsList.notReceived" = "已列出，未收到";
 
-/* Location: WeatherAlertsListView.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name */
+/* Location: WeatherMapPanel.swift - Row line for an alert the list named that the radio said it didn't have when asked. %@ is the radio's name */
 "weather.alertsList.notAvailable" = "已列出，但请求时 %@ 没有该预警";
 
 // MARK: - Alert detail
@@ -256,7 +233,6 @@
 
 /* Location: WeatherAlertDetailView.swift - Issuing office, %@ is like "NWS Austin/San Antonio" */
 "weather.alertDetail.issuedBy" = "发布方：%@";
-
 
 /* Location: WeatherAlertDetailView.swift - Which weather radios hold the alert (phase 2). %@ is a list like "WX-AUS 1D04, WX-SAT 2B11" */
 "weather.alertDetail.from" = "来自 %@";
@@ -337,19 +313,13 @@
 "weather.empty.pointOnly" = "最近预报点 %@";
 
 /* Location: WeatherCopy.swift - What to do about an empty place, %@ is the radio's name */
-"weather.empty.ask" = "下拉或点按“更新”即可向 %@ 请求。";
+"weather.empty.ask" = "下拉或轻点刷新按钮即可询问 %@。";
 
 /* Location: WeatherCopy.swift - Nothing near enough to ask about, %@ is the place */
 "weather.empty.nothing" = "%@ 附近没有气象站或预报点。";
 
 /* Location: WeatherConditionsSection.swift - Apparent temperature, %@ is a temperature */
 "weather.now.feelsLike" = "体感 %@";
-
-/* Location: WeatherConditionsSection.swift - Wind, %@ is like "SSE 12" */
-"weather.now.wind" = "风 %@";
-
-/* Location: WeatherConditionsSection.swift - Relative humidity, %lld is percent */
-"weather.now.humidity" = "湿度 %lld%%";
 
 /* Location: WeatherCopy.swift - Which report a reading came in. %1$@ is the radio's name, %2$@ a time like "11:18 PM" */
 "weather.now.report" = "见 %1$@ %2$@ 的报告";
@@ -729,7 +699,6 @@
 /* Location: WeatherCopy.swift - In place of a request button for a weather radio heard without an advert */
 "weather.request.blocked.notAnnounced" = "它发送广播通告前无法询问";
 
-
 /* Location: WeatherAskControl.swift - In place of a request button while two radios share the only weather radio's name or id (phase 2) */
 "weather.request.blocked.botConflict" = "请选择一台气象电台再询问";
 /* Location: WeatherCopy.swift - The radio has no data, %@ is its name */
@@ -756,7 +725,7 @@
 "weather.update.button" = "更新";
 
 /* Location: WeatherCopy.swift - What a pull or the Update button will ask for. %1$@ is the radio's name, %2$@ a list like "alert list, readings" */
-"weather.update.asks" = "正在向 %1$@ 请求：%2$@";
+"weather.update.asks" = "更新时将向 %1$@ 请求：%2$@";
 
 /* Location: WeatherCopy.swift - One thing Update asks for, in a list */
 "weather.update.item.alerts" = "警报列表";
@@ -887,7 +856,6 @@
 /* Location: WeatherRadioView.swift - How it works, fourth line */
 "weather.about.line4" = "请求会占用大家共用的空中时间。";
 
-
 /* Location: WeatherRadioView.swift - How it works, fifth line: what a request carries about the asker (phase 2) */
 "weather.about.line5" = "请求还会附带你电台公钥的开头部分；对于“我的位置”，还会附带所询问的坐标。";
 /* Location: WeatherRadioView.swift - Section of weather radios */
@@ -922,7 +890,6 @@
 
 /* Location: WeatherRadioView.swift - The weather radio requests go to */
 "weather.about.inUse" = "使用中";
-
 
 /* Location: WeatherRadioView.swift - Detail on a weather radio row when two radios share its name or its four hex digits (phase 2). %@ is the name, or the digits */
 "weather.about.conflict" = "两台电台都使用 %@";
@@ -1012,7 +979,6 @@
 /* Location: WeatherCopy.swift - One thing Update asks for, in a list */
 "weather.update.item.coverage" = "覆盖范围";
 
-
 // MARK: - Your requests
 
 /* Location: WeatherRadioView.swift - Header of this phone's own requests; the newest three are listed */
@@ -1038,7 +1004,6 @@
 
 /* Location: WeatherRadioView.swift - A request still on the air */
 "weather.requests.pending" = "等待回答";
-
 
 // MARK: - Request names
 
@@ -1075,7 +1040,6 @@
 /* Location: WeatherCopy.swift - Name of a request asking the radio what it covers */
 "weather.requestName.coverage" = "覆盖范围";
 
-
 // MARK: - Heard on the channel
 
 /* Location: WeatherRadioView.swift - Footer under what the channel carried; it never says who asked */
@@ -1089,7 +1053,6 @@
 
 /* Location: WeatherRadioView.swift - A text reply whose subject has no name of its own */
 "weather.heard.text" = "气象局文本";
-
 
 // MARK: - Cached from the channel
 
@@ -1165,7 +1128,7 @@
 "weather.notifications.tornadoNearby" = "附近的龙卷风预警";
 
 /* Location: WeatherAlertNotificationsView.swift - What the nearby-tornado toggle covers */
-"weather.notifications.tornadoNearbyDetail" = "50 公里以内，即使没有覆盖该地点。";
+"weather.notifications.tornadoNearbyDetail" = "%@ 以内，即使没有覆盖该地点。";
 
 /* Location: WeatherAlertNotificationsView.swift - Footer saying what always notifies and what never does */
 "weather.notifications.stormsAlways" = "覆盖关注地点的龙卷风、极端大风、山洪和强雷暴预警始终会通知，并带提示音。观察、提示和声明则从不通知。";
@@ -1205,86 +1168,26 @@
 
 // MARK: - National alert map
 
-/* Location: WeatherAreaMapView.swift - Screen title, and the row in the alerts list that opens it */
+/* Location: WeatherMapPanel.swift - Screen title, and the row in the alerts list that opens it */
 "weather.areaMap.title" = "预警地图";
 
-/* Location: WeatherAreaMapView.swift - Under the still map on the card; the full map zooms and answers a tap */
-"weather.areaMap.open" = "打开完整地图";
-
-/* Location: WeatherAreaMapView.swift - Header of the list of alert kinds the map is showing */
-"weather.areaMap.list" = "这张地图上有什么";
-
-/* Location: WeatherAreaMapView.swift - Button: ask the radio about the tapped area */
-"weather.areaMap.askArea" = "查询这个区域";
-
-/* Location: WeatherAreaMapView.swift - The same button when the phone already holds an alert for it */
-"weather.areaMap.askAreaAgain" = "再问一次";
-
-/* Location: WeatherAreaMapView.swift - Under that button. %@ is the radio's name */
-"weather.areaMap.askAreaFootnote" = "向 %@ 发一个数据包，答复会发给所有在听的人。";
-
-/* Location: WeatherAreaMapView.swift - One area in that list. %1$@ is the area's name, %2$@ its state */
+/* Location: WeatherMapPanel.swift - One area in that list. %1$@ is the area's name, %2$@ its state */
 "weather.areaMap.areaIn" = "%1$@, %2$@";
 
-/* Location: WeatherAlertsListView.swift - Row detail before any map has been received */
-"weather.areaMap.never" = "尚未请求";
-
-/* Location: WeatherAreaMapView.swift - Shown when no map has been received, and why nothing fetches one by itself */
-"weather.areaMap.empty" = "还没有地图。没有任何东西会自己去请求：一张地图要占用共享频道好几个数据包，所以它等你来点。";
-
-/* Location: WeatherAreaMapView.swift - When the radio built the map, %@ is a time like "8:02 PM" */
+/* Location: WeatherMapPanel.swift - When the radio built the map, %@ is a time like "8:02 PM" */
 "weather.areaMap.asOf" = "%@ 的地图";
 
-/* Location: WeatherAreaMapView.swift - The radio dropped areas to make the map fit */
+/* Location: WeatherMapPanel.swift - The radio dropped areas to make the map fit */
 "weather.areaMap.cut" = "为放得下而被裁剪 — 这里没上色的区域仍可能处于预警之下";
 
-/* Location: WeatherAreaMapView.swift - How many areas the map shades, %lld is two or more */
-"weather.areaMap.areas" = "%lld 个区域处于预警之下";
-
-/* Location: WeatherAreaMapView.swift - The map shades one area */
-"weather.areaMap.areasOne" = "1 个区域处于预警之下";
-
-/* Location: WeatherAreaMapView.swift - A complete map that found nothing anywhere, %@ is the radio's name at the start of a sentence */
-"weather.areaMap.clear" = "%@ 在全国范围内没有找到任何处于预警之下的区域。";
-
-/* Location: WeatherAreaMapView.swift - Areas the map named that this app has no outline for, so they are not shaded. %lld is two or more */
-"weather.areaMap.noOutline" = "本应用没有其中 %lld 个的边界，因此未上色";
-
-/* Location: WeatherAreaMapView.swift - One area the map named that this app has no outline for */
-"weather.areaMap.noOutlineOne" = "本应用没有其中 1 个的边界，因此未上色";
-
-/* Location: WeatherAreaMapView.swift - What the held map covers when only warnings and watches were asked for */
-"weather.areaMap.heldWarnings" = "预警和观察";
-
-/* Location: WeatherAreaMapView.swift - What the held map covers when advisories were asked for too */
-"weather.areaMap.heldAll" = "预警、观察和提示";
-
-/* Location: WeatherAreaMapView.swift - Picker label for how much weather the next map should cover */
-"weather.areaMap.scope" = "地图涵盖什么";
-
-/* Location: WeatherAreaMapView.swift - The narrower scope, which is the default */
-"weather.areaMap.scopeWarnings" = "预警和观察";
-
-/* Location: WeatherAreaMapView.swift - The wider scope, which costs more airtime */
-"weather.areaMap.scopeAll" = "也包括提示";
-
-/* Location: WeatherAreaMapView.swift - Request button asking the radio for the map */
-"weather.areaMap.ask" = "请求地图";
-
-/* Location: WeatherAreaMapView.swift - What one tap costs, said before it is spent. %lld is a number of packets */
+/* Location: WeatherMapPanel.swift - What one tap costs, said before it is spent. %lld is a number of packets */
 "weather.areaMap.cost" = "共享频道上大约 %lld 个数据包。";
 
-/* Location: WeatherAreaMapView.swift - The same when one packet is all it costs */
+/* Location: WeatherMapPanel.swift - The same when one packet is all it costs */
 "weather.areaMap.costOne" = "共享频道上大约 1 个数据包。";
 
-/* Location: WeatherAreaMapView.swift - Header over the colors used on the map */
+/* Location: WeatherMapPanel.swift - Header over the colors used on the map */
 "weather.areaMap.legend" = "颜色的含义";
-
-/* Location: WeatherAreaMapView.swift - How to ask about one shaded area, %@ is the radio's name */
-"weather.areaMap.tapHint" = "点按上色的区域，查看 %@ 对那里说了什么。";
-
-/* Location: WeatherAreaMapView.swift - Accessibility label for the map itself */
-"weather.areaMap.mapLabel" = "全国地图，处于预警之下的区域已上色";
 
 /* Location: WeatherCopy.swift - The radio's rate limit refused the map (Not available, reason 4). %@ is the radio's name */
 "weather.areaMap.busy" = "刚刚有另一台电台向 %@ 请求过地图 — 请过几分钟再试。";
@@ -1297,85 +1200,46 @@
 
 // MARK: - Alert map, revision 10
 
-/* Location: WeatherAreaMapView.swift - Status card: the national part, where a newer scoped part covers some states */
-"weather.areaMap.restOfCountry" = "全国其余地区";
-
-/* Location: WeatherAreaMapView.swift - Status card: the national part, where nothing newer covers any state */
+/* Location: WeatherMapPanel.swift - Status card: the national part, where nothing newer covers any state */
 "weather.areaMap.wholeCountry" = "全国";
 
-/* Location: WeatherAreaMapView.swift - Status card: a scoped part whose first packet, which carries the states, never arrived */
-"weather.areaMap.partStatesUnknown" = "全国的一部分，州未知";
-
-/* Location: WeatherAreaMapView.swift - Status card: a part every one of whose states a newer part now speaks for */
-"weather.areaMap.partReplaced" = "上方更新的部分已覆盖这些州。";
-
-/* Location: WeatherAreaMapView.swift - When one part of the map was built, %@ is a time like "1:40 PM" */
-"weather.areaMap.partAsOf" = "截至 %@";
-
-/* Location: WeatherAreaMapView.swift - Packets of one part never arrived. %1$lld is how many arrived, %2$lld how many were sent */
-"weather.areaMap.partsArrived" = "%2$lld 个部分中收到 %1$lld 个";
-
-/* Location: WeatherAreaMapView.swift - Button asking the radio to send the packets that never arrived, %lld is two or more */
+/* Location: WeatherMapPanel.swift - Button asking the radio to send the packets that never arrived, %lld is two or more */
 "weather.areaMap.askParts" = "请求缺失的 %lld 个部分";
 
-/* Location: WeatherAreaMapView.swift - The same button when one packet is missing */
+/* Location: WeatherMapPanel.swift - The same button when one packet is missing */
 "weather.areaMap.askPartsOne" = "请求缺失的部分";
 
-/* Location: WeatherAreaMapView.swift - What that button costs, %lld is two or more */
+/* Location: WeatherMapPanel.swift - What that button costs, %lld is two or more */
 "weather.areaMap.packets" = "%lld 个数据包";
 
-/* Location: WeatherAreaMapView.swift - What that button costs when it is one packet */
+/* Location: WeatherMapPanel.swift - What that button costs when it is one packet */
 "weather.areaMap.packetsOne" = "1 个数据包";
 
-/* Location: WeatherAreaMapView.swift - Too many states to name one by one, %lld is four or more */
+/* Location: WeatherMapPanel.swift - Too many states to name one by one, %lld is four or more */
 "weather.areaMap.stateCount" = "%lld 个州";
 
-/* Location: WeatherAreaMapView.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names */
+/* Location: WeatherMapPanel.swift - Two states in a list, all but the last pair. %1$@ and %2$@ are state names */
 "weather.areaMap.listJoin" = "%1$@、%2$@";
 
-/* Location: WeatherAreaMapView.swift - The last pair of states in a list. %1$@ and %2$@ are state names */
+/* Location: WeatherMapPanel.swift - The last pair of states in a list. %1$@ and %2$@ are state names */
 "weather.areaMap.listJoinAnd" = "%1$@和%2$@";
 
-/* Location: WeatherAreaMapView.swift - What the held map covers when no part of it is national. %@ is a list of states */
-"weather.areaMap.covers" = "这张地图覆盖 %@。";
-
-/* Location: WeatherAreaMapView.swift - Under that: an unshaded state outside the map is unknown, not calm */
-"weather.areaMap.notAsked" = "没有请求全国其余地区。这张地图之外的州是未知的，而不是没有预警。";
-
-/* Location: WeatherAreaMapView.swift - Row opening the state picker, with what is chosen beside it */
-"weather.areaMap.areasToAsk" = "要请求的区域";
-
-/* Location: WeatherAreaMapView.swift - The ask button when states are chosen. %@ is a list of state names */
-"weather.areaMap.askStates" = "请求 %@";
-
-/* Location: WeatherAreaMapView.swift - The ask button when the whole country is chosen */
-"weather.areaMap.askWholeCountry" = "请求全国";
-
-/* Location: WeatherAreaMapView.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit */
+/* Location: WeatherMapPanel.swift - Said before the tap when the selection is wider than one request can name. %lld is the limit */
 "weather.areaMap.tooManyStates" = "超过 %lld 个州将请求全国。";
 
-/* Location: WeatherAreaMapView.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM" */
+/* Location: WeatherMapPanel.swift - The tapped area is on the map but no alert for it has arrived. %@ is a time like "1:20 PM" */
 "weather.areaMap.onMapAsOf" = "在地图上，截至 %@。未收到详情。";
 
-/* Location: WeatherAreaMapView.swift - First row of the state picker */
+/* Location: WeatherMapPanel.swift - First row of the state picker */
 "weather.areaMap.pickerWholeCountry" = "全国";
 
-/* Location: WeatherAreaMapView.swift - Section header over the state the page's place is in */
-"weather.areaMap.pickerYourState" = "此页面所在的州";
-
-/* Location: WeatherAreaMapView.swift - Section header over the rest of the states */
-"weather.areaMap.pickerEveryState" = "所有州";
-
-/* Location: WeatherAreaMapView.swift - Search field prompt in the state picker */
+/* Location: WeatherMapPanel.swift - Search field prompt in the state picker */
 "weather.areaMap.pickerSearch" = "搜索州";
 
-/* Location: WeatherAreaMapView.swift - How many states are chosen, %lld is one or more */
-"weather.areaMap.pickerSelected" = "已选 %lld 个";
-
-/* Location: WeatherAreaMapView.swift - The search in the state picker found nothing */
+/* Location: WeatherMapPanel.swift - The search in the state picker found nothing */
 "weather.areaMap.pickerNoMatches" = "没有符合该搜索的州。";
 
-/* Location: WeatherAreaMapView.swift - Closes the state picker where it is presented rather than pushed (the web client) */
+/* Location: WeatherMapPanel.swift - Closes the state picker where it is presented rather than pushed (the web client) */
 "weather.areaMap.pickerDone" = "完成";
 
 // MARK: - Text reports: the missing chunks
@@ -1624,12 +1488,6 @@
 /* Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar screen's title */
 "weather.radar.title" = "雷达";
 
-/* Location: WeatherRadarSection.swift - No radar picture is held for the place */
-"weather.radar.empty" = "暂无雷达图。";
-
-/* Location: WeatherRadarSection.swift - The ask, %@ is the weather radio's name */
-"weather.radar.ask" = "向 %@ 请求雷达图";
-
 /* Location: WeatherRadarSection.swift - The ask once a picture is already on screen */
 "weather.radar.askNewer" = "请求更新的图";
 
@@ -1760,3 +1618,189 @@
 
 /* Location: WeatherToolView.swift - The title menu's way to the alerts list for the radio's area */
 "weather.titleMenu.alerts" = "预警";
+
+/* Location: WeatherToolView.swift - What the Now / Map / Alerts switch chooses, for VoiceOver */
+"weather.section.label" = "天气视图";
+
+/* Location: WeatherToolView.swift - First view: the weather at a place now */
+"weather.section.now" = "当前";
+
+/* Location: WeatherToolView.swift - Second view: the alert map */
+"weather.section.map" = "地图";
+
+/* Location: WeatherKeyPointsSection.swift - The forecaster's key points on a place page */
+"weather.keyPoints.title" = "预报员提示";
+
+/* Location: WeatherKeyPointsSection.swift - Opens the whole forecast discussion */
+"weather.keyPoints.readMore" = "阅读讨论";
+
+/* Location: WeatherKeyPointsSection.swift - Asks the radio for the forecast discussion, whose key points then show here */
+"weather.keyPoints.ask" = "获取预报员要点";
+
+/* Location: WeatherKeyPointsSection.swift - What that request costs. %lld is a number of packets */
+"weather.keyPoints.cost" = "共享频道上最多 %lld 个数据包。";
+
+/* Location: WeatherPlacePageView.swift - No alert covers the place. %@ is when the alert list was made */
+"weather.alertsLine.none" = "截至 %@，此处没有预警";
+
+/* Location: WeatherPlacePageView.swift - One alert in force that does not cover the place */
+"weather.alertsLine.elsewhereOne" = "周边地区有 1 条预警";
+
+/* Location: WeatherPlacePageView.swift - Alerts in force that do not cover the place. %lld is how many */
+"weather.alertsLine.elsewhere" = "周边地区有 %lld 条预警";
+
+/* Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers where the phone is */
+"weather.appWarning.coversYou" = "覆盖你所在的位置";
+
+/* Location: WeatherWarningMonitor.swift - The warning strip on every screen: it covers a place with its bell on. %@ is the place */
+"weather.appWarning.covers" = "覆盖 %@";
+
+/* Location: WeatherWarningMonitor.swift - Closes the warning strip until the warning gets worse */
+"weather.appWarning.hide" = "隐藏此预警";
+
+/* Location: WeatherFormatting.swift - Distance in miles, where the phone's region uses them */
+"weather.unit.miles" = "%lld mi";
+
+/* Location: WeatherFormatting.swift - Distance under one mile */
+"weather.unit.underOneMile" = "不到 1 mi";
+
+/* Location: WeatherWeekBandView.swift - The days ahead, drawn as one band of temperature */
+"weather.forecast.thisWeek" = "本周";
+
+/* Location: WeatherToolsCard.swift - On the weather card in Tools: no alert covers the place */
+"weather.card.noAlerts" = "此处没有预警";
+
+/* Location: WeatherCopy.swift - Under the big temperature. %1$@ is the sky ("Clear"), %2$@ the high, %3$@ the low */
+"weather.hero.skyHighLow" = "%1$@，最高 %2$@，最低 %3$@";
+
+/* Location: WeatherCopy.swift - The same line in the evening, when only tonight's low is left */
+"weather.hero.skyLow" = "%1$@，最低 %2$@";
+
+/* Location: WeatherCopy.swift - The same line when the station did not report the sky, and on the card in Tools */
+"weather.hero.highLow" = "最高 %1$@，最低 %2$@";
+
+/* Location: WeatherCopy.swift - The wind. %1$@ is a compass direction like NNW */
+"weather.hero.wind" = "%1$@ %2$lld 英里/时";
+
+/* Location: WeatherCopy.swift - The wind with its gusts */
+"weather.hero.windGusts" = "%1$@ %2$lld 英里/时，阵风 %3$lld";
+
+/* Location: WeatherCopy.swift - The wind, then what it feels like. %1$@ is the wind, %2$@ a temperature */
+"weather.hero.windFeels" = "%1$@。体感 %2$@。";
+
+/* Location: WeatherToolsCard.swift - The weather card in Tools. %1$@ is a town, %2$@ the sky ("clear") */
+"weather.card.town" = "%1$@，%2$@";
+
+/* Location: WeatherPlacePageView.swift - Beside "No alerts here": how many alerts are nearby or in the wider area */
+"weather.alertsLine.nearby" = "附近 %lld 条";
+
+/* Location: WeatherRadarSection.swift - The radar row when no recent picture is held */
+"weather.radar.noneRecent" = "没有最新雷达图";
+
+/* Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow */
+"weather.radar.nothing" = "雷达上没有降水";
+
+/* Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time */
+"weather.radar.last" = "上次 %@";
+
+/* Location: WeatherPlacePageView.swift - On a warning card: the warning covers where the phone is */
+"weather.warning.coversYou" = "覆盖你所在位置";
+
+/* Location: WeatherPlacePageView.swift - Button on a warning card that opens the warning */
+"weather.warning.details" = "查看详情";
+
+/* Location: WeatherKeyPointsSection.swift - Under the key points: the region they are about, which is wider than the town. %1$@ is a Weather Service office, %2$@ "written 5:22 AM" */
+"weather.keyPoints.area" = "适用于 %1$@ 整个区域 · %2$@";
+
+/* Location: WeatherKeyPointsSection.swift - When the forecaster wrote the points. %@ is a time */
+"weather.keyPoints.written" = "撰写于 %@";
+
+/* Location: WeatherKeyPointsSection.swift - When the phone received them, for an office that does not say when it wrote them. %@ is a time */
+"weather.keyPoints.received" = "接收于 %@";
+
+/* Location: WeatherKeyPointsSection.swift - Points six hours old or more. %@ is like "7 h ago" */
+"weather.keyPoints.older" = "这些内容来自 %@，可能已有更新版本。";
+
+/* Location: WeatherKeyPointsSection.swift - Asks the radio for the discussion again */
+"weather.keyPoints.latest" = "获取最新内容";
+
+/* Location: WeatherKeyPointView.swift - Title of the screen about one key point */
+"weather.keyPoint.title" = "要点";
+
+/* Location: WeatherKeyPointView.swift - Heading over the days a key point names */
+"weather.keyPoint.when" = "时间";
+
+/* Location: WeatherKeyPointView.swift - Beside a time the point names that is already over */
+"weather.keyPoint.past" = "已过";
+
+/* Location: WeatherKeyPointView.swift - The point names no day */
+"weather.keyPoint.noDay" = "预报员没有指明日期。";
+
+/* Location: WeatherKeyPointView.swift - Heading over the map of the area */
+"weather.keyPoint.where" = "地点";
+
+/* Location: WeatherKeyPointView.swift - Under the map. %@ is a Weather Service office */
+"weather.keyPoint.area" = "阴影部分为 %@ 的全部预报区域。预报员用文字描述地点而不提供轮廓，因此此要点可能只涉及其中一部分。";
+
+/* Location: WeatherKeyPointView.swift - The counties or zones the point names, darker on the map. %@ is a list */
+"weather.keyPoint.named" = "提及并在地图上加深显示：%@";
+
+/* Location: WeatherKeyPointView.swift - Heading over active alerts for the same kind of weather */
+"weather.keyPoint.alerts" = "相关预警";
+
+/* Location: WeatherKeyPointView.swift - No active alert is about the point */
+"weather.keyPoint.noAlerts" = "此手机没有与此相关的有效预警。确切的县和时间以预警为准。";
+
+/* Location: WeatherKeyPointView.swift - Heading over the parts of the discussion about the same weather */
+"weather.keyPoint.more" = "讨论中的更多内容";
+
+/* Location: WeatherKeyPointView.swift - Nothing else was found */
+"weather.keyPoint.noMore" = "此手机上的讨论中没有找到更多相关内容。";
+
+/* Location: WeatherKeyPointView.swift - The radio sends only the first part of a long discussion */
+"weather.keyPoint.cut" = "电台只发送长篇讨论的开头部分。";
+
+/* Location: WeatherKeyPointView.swift - Under the map, when it also draws the active alerts about the point */
+"weather.keyPoint.alertArea" = "轮廓线：下方预警的确切生效范围。";
+
+/* Location: WeatherMapPanel.swift - Title over the list: nothing covers the town. %@ is a town */
+"weather.map.none" = "%@ 没有预警";
+
+/* Location: WeatherMapPanel.swift - Title over the list: an alert covers the town. %1$@ is the alert, %2$@ the town */
+"weather.map.covers" = "%1$@ 覆盖 %2$@";
+
+/* Location: WeatherMapPanel.swift - Under the title. %1$lld alerts, %2$@ the chosen states, %3$@ when the map was made */
+"weather.map.count" = "%2$@ 共 %1$lld 条 · 地图：%3$@";
+
+/* Location: WeatherMapPanel.swift - The same with no map of those states. %1$lld alerts this phone knows of, %2$@ the chosen states */
+"weather.map.countKnown" = "%2$@ 已知 %1$lld 条，尚无地图。";
+
+/* Location: WeatherMapPanel.swift - How many counties or zones an alert covers, %lld is two or more */
+"weather.map.areas" = "%lld 个地区";
+
+/* Location: WeatherMapPanel.swift - Asks the radio for the map of the chosen states. %@ names them */
+"weather.map.getLatest" = "获取 %@ 的最新信息";
+
+/* Location: WeatherMapPanel.swift - The map is three hours old or more. %@ is like "5 h ago" */
+"weather.map.old" = "此地图来自 %@，部分预警可能已结束。";
+
+/* Location: WeatherMapPanel.swift - Switch: notify about warnings for this place */
+"weather.map.bell" = "此处有警告时通知我";
+
+/* Location: WeatherMapPanel.swift - Title of the state picker in the panel */
+"weather.map.choose" = "显示以下地区的预警";
+
+/* Location: WeatherMapPanel.swift - Closes what the panel shows and brings the list back */
+"weather.map.back" = "返回列表";
+
+/* Location: WeatherMapPanel.swift - Asks the radio about an alert known only from the map */
+"weather.map.getDetails" = "获取详情";
+
+/* Location: WeatherMapPanel.swift - Under a state in the picker with no map of it */
+"weather.map.noMap" = "尚无地图";
+
+/* Location: WeatherMapPanel.swift - Opens the radar screen, with its loop and its wider pictures */
+"weather.map.radarMore" = "动画和更大范围";
+
+/* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
+"weather.map.panel" = "面板大小";

@@ -7,13 +7,15 @@ import Foundation
 /// this file is the mirror of the `.accessibilityIdentifier(…)` calls in
 /// `MC1/Views/Tools/Weather/`. Change one and change the other.
 enum WeatherID {
-  // The pager and its bar (WeatherToolView.swift).
-  //
-  // The bar itself carries no identifier: an identifier on a SwiftUI container is handed down to
-  // every child that has one of its own, so naming the bar erased the names of the two buttons
-  // inside it. The bar *is* those two buttons — see `WeatherDriver.hasBottomBar`.
+  // The weather card in Tools (WeatherToolsCard.swift); a plain "Weather" row without a reading.
+  static let toolsCard = "tools.weatherCard"
+
+  // The pager, its title and the switch under it (WeatherToolView.swift).
   static let pager = "weather.pager"
   static let pageDots = "weather.pageDots"
+  /// The place's name, which is a menu of the places.
+  static let title = "weather.title"
+  /// "Add or edit places…", inside that menu.
   static let placesButton = "weather.places.button"
 
   // Update (WeatherUpdateControl.swift, WeatherPlacePageView.swift)
@@ -21,8 +23,8 @@ enum WeatherID {
   /// The caption under a station screen's Update button; hidden from accessibility unless it is
   /// carrying a blocking reason.
   static let updateCaption = "weather.update.caption"
-  /// The one caption at the top of a place page: what Update would ask for, and what the last
-  /// run did ask for.
+  /// The line under a place page's weather while an Update runs and after it, or when nothing can
+  /// be asked. What Update *would* ask for is the Update button's value.
   static let pageCaption = "weather.page.caption"
 
   // Rows on a place page (WeatherPlacePageView.swift, WeatherConditionsSection.swift)
@@ -30,7 +32,10 @@ enum WeatherID {
   static let honestyLine = "weather.honestyLine"
   static let radioRow = "weather.radioRow"
 
-  // The five text-report rows (WeatherReportsView.swift)
+  /// The way to every text report (WeatherPlacePageView.swift)
+  static let reports = "weather.reports"
+
+  // The five text-report rows, on their own screen (WeatherReportsView.swift)
   static let reportDiscussion = "weather.report.discussion"
   static let reportOutlook = "weather.report.outlook"
   static let reportStormReports = "weather.report.stormReports"
@@ -48,6 +53,21 @@ enum WeatherID {
   static func placesStation(_ icao: String) -> String { "weather.places.station.\(icao)" }
   static func placesBell(_ placeName: String) -> String { "weather.places.bell.\(placeName)" }
 
+  /// The Now / Map switch (WeatherToolView.swift), and the map and its panel (WeatherMapView.swift,
+  /// WeatherMapPanel.swift)
+  static let section = "weather.section"
+  static let alertsLine = "weather.alertsLine"
+  static let map = "weather.map"
+  static let mapPanel = "weather.map.panel"
+  static let mapHandle = "weather.map.handle"
+  static let mapBack = "weather.map.back"
+  static let mapStates = "weather.map.states"
+  static let mapStateSearch = "weather.map.states.search"
+  static let mapAlerts = "weather.map.alerts"
+  static let mapRadar = "weather.map.radar"
+  static let mapRefresh = "weather.map.refresh"
+  static let mapBell = "weather.map.bell"
+
   // The radio page (WeatherRadioView.swift, WeatherAlertNotificationsView.swift)
   static let radioAlerts = "weather.radio.alerts"
   static let radioStations = "weather.radio.stations"
@@ -64,6 +84,8 @@ enum WeatherLabel {
   static let done = "Done"
   static let remove = "Remove"
   static let places = "Places"
+  static let now = "Now"
+  static let map = "Map"
   static let alertNotifications = "Alert notifications"
   static let forecastDiscussion = "Forecast discussion"
   static let myLocation = "My location"

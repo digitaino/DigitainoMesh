@@ -79,10 +79,10 @@ final class WeatherDriver {
     // The Tools stack remembers the tool it was left on, so Weather may already be on screen —
     // or some other tool may be, in which case the stack has to be popped first.
     if !exists(WeatherID.pager, timeout: 2) {
-      var weather = app.buttons[WeatherLabel.weatherTool].firstMatch
+      var weather = weatherEntry
       if !weather.waitForExistence(timeout: 3), goBack() {
         log("popped another tool off the Tools stack")
-        weather = app.buttons[WeatherLabel.weatherTool].firstMatch
+        weather = weatherEntry
       }
       if waitFor(weather, WeatherTimeout.screen, "the Weather row in Tools") {
         tapCentre(weather)
@@ -93,6 +93,12 @@ final class WeatherDriver {
     dismissPlacesIfOpen()
     settle(1.5)
     return opened
+  }
+
+  /// Weather in Tools: the card, or the plain row when the phone holds no good reading.
+  private var weatherEntry: XCUIElement {
+    let card = element(WeatherID.toolsCard)
+    return card.waitForExistence(timeout: 3) ? card : app.buttons[WeatherLabel.weatherTool].firstMatch
   }
 
   /// Closes the Places sheet if it opened itself. Done only dismisses — every change in Places
@@ -148,20 +154,20 @@ final class WeatherDriver {
     return false
   }
 
-  /// The tool's bar is its two buttons: Update at one end, Places at the other, in the same two
-  /// places on every page (docs/MESHWX_UI.md §4). The bar has no element of its own to ask for.
-  var hasBottomBar: Bool {
-    element(WeatherID.updateButton).exists && element(WeatherID.placesButton).exists
+  /// The tool's own controls: the place's name and Update, in the same two places on every page
+  /// (docs/MESHWX_UI.md §21).
+  var hasControls: Bool {
+    element(WeatherID.updateButton).exists && element(WeatherID.title).exists
   }
 
   @discardableResult
-  func waitForBottomBar(_ timeout: TimeInterval) -> Bool {
+  func waitForControls(_ timeout: TimeInterval) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
-      if hasBottomBar { return true }
+      if hasControls { return true }
       settle(0.5)
     }
-    log("MISSING after \(Int(timeout)) s: the tool's bottom bar (Update and Places)")
+    log("MISSING after \(Int(timeout)) s: the tool's controls (the title and Update)")
     return false
   }
 
@@ -312,16 +318,19 @@ final class WeatherDriver {
   }
 
   func openPlaces() -> Bool {
-    guard tap(element(WeatherID.placesButton), "the Places button") else { return false }
+    guard tap(element(WeatherID.title), "the place's name"),
+          tap(element(WeatherID.placesButton), "Add or edit places") else { return false }
     return waitFor(element(WeatherID.placesDone), WeatherTimeout.screen, "the Places sheet")
   }
 
   // MARK: - The Update caption
 
-  /// The one caption at the top of the page on screen.
+  /// What the page on screen says about Update: the line under the weather when there is one, else
+  /// the button's own value, which is what a tap would ask for.
   var pageCaption: String {
     let caption = element(WeatherID.pageCaption)
-    return caption.exists ? caption.label : ""
+    if caption.exists { return caption.label }
+    return element(WeatherID.updateButton).value as? String ?? ""
   }
 
   /// Polls the caption until the run it describes is over, or `timeout` passes.

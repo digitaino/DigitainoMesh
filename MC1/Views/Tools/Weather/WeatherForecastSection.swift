@@ -141,7 +141,7 @@ struct WeatherForecastRowView: View, Equatable {
           if let hazards = WeatherCopy.hazards(row) {
             Text(hazards)
               .font(.footnote)
-              .foregroundStyle(.orange)
+              .foregroundStyle(Color.weatherCaution)
           }
         }
       }

@@ -173,9 +173,11 @@ struct WeatherAlertNotificationsView: View {
       )) {
         VStack(alignment: .leading, spacing: 2) {
           Text(L10n.Weather.Weather.Notifications.tornadoNearby)
-          Text(L10n.Weather.Weather.Notifications.tornadoNearbyDetail)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+          Text(L10n.Weather.Weather.Notifications.tornadoNearbyDetail(
+            WeatherFormatting.kilometres(WeatherAlertPlacement.nearKilometres)
+          ))
+          .font(.footnote)
+          .foregroundStyle(.secondary)
         }
       }
     } footer: {

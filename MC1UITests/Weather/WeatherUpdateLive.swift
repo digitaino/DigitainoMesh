@@ -21,8 +21,8 @@ final class WeatherUpdateLive: XCTestCase {
     driver.log("my location page: \"\(place)\" (page \(driver.pageIndex) of \(driver.pageCount))")
 
     XCTAssertTrue(
-      driver.exists(WeatherID.pageCaption, timeout: WeatherTimeout.screen),
-      "the page has no Update caption; it should always say what a tap would ask for")
+      driver.exists(WeatherID.updateButton, timeout: WeatherTimeout.screen),
+      "the page has no Update button")
     let before = driver.pageCaption
     driver.log("caption before: \(before)")
     XCTAssertFalse(before.isEmpty, "the Update caption is empty")

@@ -42,6 +42,10 @@ final class WeatherDrillInsStayOnPage: XCTestCase {
   // MARK: - The forecast discussion
 
   private func openForecastDiscussion(_ driver: WeatherDriver, place: String) throws {
+    // The reports are a screen of their own, one row down the page.
+    guard driver.tap(driver.element(WeatherID.reports), "the text reports row") else {
+      return XCTFail("the text reports row is not on \"\(place)\"")
+    }
     let row = driver.element(WeatherID.reportDiscussion)
     guard driver.tap(row, "the Forecast discussion row") else {
       return XCTFail("the Forecast discussion row is not on \"\(place)\"")
@@ -51,6 +55,7 @@ final class WeatherDrillInsStayOnPage: XCTestCase {
       "the row opened something else")
     driver.snap("discussion")
     XCTAssertTrue(driver.goBack(), "could not leave the forecast discussion")
+    XCTAssertTrue(driver.goBack(), "could not leave the text reports")
     XCTAssertEqual(
       driver.pageTitle, place,
       "the pager moved while the forecast discussion was open")

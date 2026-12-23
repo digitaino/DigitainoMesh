@@ -48,7 +48,7 @@ struct WeatherAlertRow: View, Equatable {
         if let qualifier {
           Text(qualifier)
             .font(.subheadline)
-            .foregroundStyle(item.kind == .active ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+            .foregroundStyle(item.kind == .active ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.weatherCaution))
         }
         if let location {
           Text(location)
@@ -73,45 +73,5 @@ struct WeatherAlertRow: View, Equatable {
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
-  }
-}
-
-/// The §7.4 line, with its action and the alerts' source under it. It is on the alerts list, on
-/// the radio page, and nowhere else: a place page says nothing about alerts on a quiet day (§13).
-struct WeatherAlertStatusRow: View {
-  let screen: WeatherPageScreen
-  let line: WeatherCopy.AlertStatusLine
-  let source: String
-  /// The request the bar's Ask sends for this line.
-  let request: WeatherRequest?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(line.text)
-        .font(.subheadline)
-      if let caption = line.caption {
-        Text(caption)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      }
-      switch line.action {
-      case .askForAlerts:
-        // The tap is the bar's (docs/MESHWX_UI.md §3.1 U-51); what it is doing is said here.
-        if let request {
-          WeatherAskStatusRow(screen: screen, request: request)
-        }
-      case .updateLocation:
-        Button(L10n.Weather.Weather.Place.updateLocation) {
-          screen.model.updateLocation()
-        }
-        .buttonStyle(.borderless)
-      case nil:
-        EmptyView()
-      }
-      Text(source)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-    .padding(.vertical, 2)
   }
 }

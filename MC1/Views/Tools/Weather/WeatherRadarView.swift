@@ -337,7 +337,7 @@ struct WeatherRadarView: View {
         if picture.isPartial {
           Text(L10n.Weather.Weather.Radar.partial)
             .font(.footnote)
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.weatherCaution)
             .fixedSize(horizontal: false, vertical: true)
         }
         // Quiet: half the detail is still the whole square, and the picture is not wrong — it is
@@ -375,14 +375,14 @@ struct WeatherRadarView: View {
         index + 1, loop.frames.count))
         .font(.footnote)
         .monospacedDigit()
-        .foregroundStyle(age.isOld ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+        .foregroundStyle(age.isOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("weather.radar.loop.frame")
     } else {
       Text(WeatherCopy.radarTime(
         picture, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent))
         .font(.footnote)
-        .foregroundStyle(picture.age.isOld ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+        .foregroundStyle(picture.age.isOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
         .fixedSize(horizontal: false, vertical: true)
     }
   }
