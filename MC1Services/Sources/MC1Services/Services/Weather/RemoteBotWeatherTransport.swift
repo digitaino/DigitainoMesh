@@ -155,26 +155,37 @@ public actor RemoteBotWeatherTransport: WeatherTransport {
   /// The same POST, for a request the app would have flooded on `#meshwx` (spec §11).
   ///
   /// The bridge is an HTTP connection to one bot: there is no channel between here and it and
-  /// nothing to address, so `botID` and `seq` ride along only in the log, and the answer comes
+  /// nothing to address, so `botID` and `seq` go nowhere but the log, and the answer comes
   /// back on the feed exactly as it does for a DM. Nothing is confirmed either way — a datagram
   /// has no acknowledgement — so unlike ``sendRequest(to:text:timestamp:attempt:)`` this one
   /// pushes no stand-in code.
   ///
-  /// Returns nil for the same reason: no datagram goes on any channel, so there are no bytes and
-  /// no slot for the channel traffic log to show (docs/MESHWX_UI.md §12).
+  /// The Request it returns names the stand-in key as its sender, and with `readsPackedText` the
+  /// bridge is told that sender and time, so a Packed text answer carries the tag this phone looks
+  /// for (spec §8.1). It has no slot: nothing went on any channel, so there is nothing for the
+  /// channel traffic log to show (docs/MESHWX_UI.md §12).
   @discardableResult
   public func sendChannelRequest(
-    text: String, botID: UInt16, timestamp: Date, seq: UInt8
-  ) async throws -> WeatherChannelRequestSent? {
-    let accepted = try await post(text)
+    text: String, botID: UInt16, timestamp: Date, seq: UInt8, readsPackedText: Bool
+  ) async throws -> WeatherChannelRequestSent {
+    let request = MeshWXRequest(
+      seq: seq,
+      botID: botID,
+      senderPrefix: Self.syntheticSenderKey.prefix(MeshWXWire.requestSenderPrefixSize),
+      timestamp: UInt32(truncatingIfNeeded: Int64(timestamp.timeIntervalSince1970)),
+      text: text,
+      readsPackedText: readsPackedText)
+    let accepted = try await post(text, as: request)
     logger.info("Bridge took channel request \(text) for bot \(botID) seq \(seq): accepted=\(accepted)")
-    return nil
+    return WeatherChannelRequestSent(channelIndex: nil, request: request, payload: try request.encode())
   }
 
   /// Posts one `>` request through the bridge. Returns whether the bot accepted it; a refusal
   /// (its per-sender spacing, or its hourly budget) is not an error — on the air it is silence,
   /// and the app must time out exactly as it would there.
-  private func post(_ text: String) async throws -> Bool {
+  ///
+  /// - Parameter datagram: the Request this stands in for; nil for a DM, which always gets Text.
+  private func post(_ text: String, as datagram: MeshWXRequest? = nil) async throws -> Bool {
     var request = URLRequest(url: endpoint("bridge/request"))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -182,7 +193,7 @@ public actor RemoteBotWeatherTransport: WeatherTransport {
     request.setValue(token, forHTTPHeaderField: "X-Bridge-Token")
     request.setValue(clientID, forHTTPHeaderField: "X-Bridge-Client")
     request.httpBody = try JSONSerialization.data(
-      withJSONObject: ["text": text, "client": clientID])
+      withJSONObject: Self.requestBody(text, client: clientID, datagram: datagram))
 
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse else {
@@ -201,6 +212,18 @@ public actor RemoteBotWeatherTransport: WeatherTransport {
     }
     logger.info("Bridge accepted \(text) (\(body["packets"] as? Int ?? 0) packet(s))")
     return true
+  }
+
+  /// The bridge's JSON for one request. `packed`, `sender` and `ts` say what a Request datagram
+  /// with flags bit 0 says; a bridge that does not know them ignores them and answers with Text.
+  static func requestBody(_ text: String, client: String, datagram: MeshWXRequest?) -> [String: Any] {
+    var body: [String: Any] = ["text": text, "client": client]
+    if let datagram, datagram.readsPackedText {
+      body["packed"] = true
+      body["sender"] = datagram.senderPrefix.map { String(format: "%02x", $0) }.joined()
+      body["ts"] = Int(datagram.timestamp)
+    }
+    return body
   }
 
   /// The bridge's own slot carries `#meshwx`; nothing else is known, and nil means "unreadable",

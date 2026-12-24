@@ -330,7 +330,7 @@ public struct WeatherTrafficSummary: Sendable, Hashable {
         // `0xFFFF` is not a point, it is "the bot picked one this bundle cannot name" (spec §7,
         // §14.3), so the row says *that* rather than naming a sentinel.
         detail: forecast.isUnbundledPoint ? [.botPoint] : [.point(forecast.pointIndex)])
-    case let .text(chunk):
+    case let .text(chunk), let .unreadableText(chunk):
       var detail: [WeatherTrafficDetail] = [.chunk(index: chunk.index, of: chunk.total)]
       if chunk.wasCut { detail.append(.cut) }
       return WeatherTrafficSummary(title: .text(subject: chunk.subject), detail: detail)

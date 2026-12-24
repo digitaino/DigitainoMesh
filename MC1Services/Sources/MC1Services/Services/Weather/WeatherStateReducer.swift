@@ -117,6 +117,9 @@ public enum WeatherStateReducer {
   /// How recently a held warning must have arrived for its `seq` to be compared with a late one:
   /// `seq` wraps, so an old copy's number says nothing about order.
   static let reorderRecency: TimeInterval = 10 * 60
+  /// How long after its first chunk a text reply still takes chunks (spec §17.4): the bot's own
+  /// `>part` window, and a minute for the answer to a `>part` sent at the end of it.
+  static let textAssemblyLifetime = TimeInterval(MeshWXWire.partsCacheSeconds + 60)
 
   private enum Position {
     case next
@@ -231,6 +234,10 @@ public enum WeatherStateReducer {
       changes.append(store(radar, in: &state, receivedAt: receivedAt, source: source))
     case let .notAvailable(notAvailable):
       changes.append(.notAvailable(notAvailable))
+    case .unreadableText:
+      // Written with a code table this app does not have: nothing to show or to keep (spec §8.1).
+      // The service asks again when it was this phone's answer.
+      changes.append(.unknownType(rawType: message.header.rawType))
     case .request:
       // Another phone's `>` request, heard because requests are flooded on `#meshwx` now (spec
       // §11). `WeatherService.ingest` drops one before it ever reaches here: it is somebody
@@ -852,17 +859,23 @@ public enum WeatherStateReducer {
     var assembly: WeatherTextAssembly
     if let held = state.texts[chunk.group],
        held.subject == chunk.subject,
-       held.total == chunk.total {
+       held.total == chunk.total,
+       held.table == chunk.packed?.table,
+       held.tag == chunk.packed?.tag,
+       receivedAt.timeIntervalSince(held.firstReceivedAt) <= textAssemblyLifetime {
       assembly = held
     } else {
-      // A different subject or chunk count under the same group byte is a new reply that
-      // happens to reuse the byte (it wraps with `seq`); start over.
+      // Under the same group byte, anything else is a new reply that happens to reuse the byte (it
+      // wraps with `seq`): another subject or chunk count, a Text after a Packed text, another
+      // table or request, or simply hours later (spec §17.4). Start over.
       assembly = WeatherTextAssembly(
         subject: chunk.subject,
         group: chunk.group,
         total: chunk.total,
         firstReceivedAt: receivedAt,
-        lastReceivedAt: receivedAt
+        lastReceivedAt: receivedAt,
+        table: chunk.packed?.table,
+        tag: chunk.packed?.tag
       )
     }
     assembly.chunks[chunk.index] = chunk.text

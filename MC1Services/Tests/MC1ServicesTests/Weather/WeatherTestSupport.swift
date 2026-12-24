@@ -169,6 +169,32 @@ enum WeatherFixture {
     )
   }
 
+  /// A Packed text chunk (spec §8.1) as the decoder hands it on: the words, and the tag of the
+  /// Request it answers. The body only has to differ where the words do.
+  static func packedText(
+    seq: UInt8,
+    subject: MeshWXTextSubject = .warningNarrative,
+    group: UInt8,
+    index: UInt8 = 0,
+    total: UInt8 = 1,
+    text: String = "",
+    tag: MeshWXRequestTag,
+    table: UInt8 = 1,
+    bot: UInt16 = botID
+  ) -> MeshWXMessage {
+    let chunk = MeshWXText(
+      subject: subject, group: group, index: index, total: total, text: table == 1 ? text : "",
+      packed: MeshWXPackedText(table: table, tag: tag, body: Data(text.utf8)))
+    return MeshWXMessage(
+      header: header(seq: seq, type: .packedText, bot: bot),
+      payload: table == 1 ? .text(chunk) : .unreadableText(chunk))
+  }
+
+  /// The tag of a Request this phone (``phonePublicKey``) sent at that time.
+  static func tag(at timestamp: Date) -> MeshWXRequestTag {
+    MeshWXRequestTag(asker: 0x0201, ask: UInt8(truncatingIfNeeded: Int64(timestamp.timeIntervalSince1970)))
+  }
+
   /// One packet of an area sweep (spec §12). The flags nibble is built by hand here, so the
   /// header and the body cannot disagree about the cut and the breadth.
   ///
@@ -336,7 +362,7 @@ enum WeatherFixture {
 actor FakeWeatherTransport: WeatherTransport {
   private(set) var sent: [(publicKey: Data, text: String, timestamp: Date, attempt: UInt8, ackCode: Data)] = []
   /// The Request datagrams the service flooded on `#meshwx`, in order (spec §11).
-  private(set) var channelSent: [(text: String, botID: UInt16, timestamp: Date, seq: UInt8)] = []
+  private(set) var channelSent: [(text: String, botID: UInt16, timestamp: Date, seq: UInt8, readsPackedText: Bool)] = []
   /// Whether this radio can send a channel datagram at all. False is the old firmware, or a
   /// radio with no `#meshwx` slot: `sendChannelRequest` then refuses and the service falls back
   /// to the DM ladder.
@@ -431,8 +457,8 @@ actor FakeWeatherTransport: WeatherTransport {
 
   @discardableResult
   func sendChannelRequest(
-    text: String, botID: UInt16, timestamp: Date, seq: UInt8
-  ) async throws -> WeatherChannelRequestSent? {
+    text: String, botID: UInt16, timestamp: Date, seq: UInt8, readsPackedText: Bool
+  ) async throws -> WeatherChannelRequestSent {
     guard channelRequestsSupported else {
       channelRequestsRefused += 1
       throw WeatherTransportError.channelRequestsUnavailable("the fake radio has no #meshwx slot")
@@ -441,7 +467,7 @@ actor FakeWeatherTransport: WeatherTransport {
       failNextSend = false
       throw MeshCoreError.deviceError(code: 1)
     }
-    channelSent.append((text, botID, timestamp, seq))
+    channelSent.append((text, botID, timestamp, seq, readsPackedText))
     // The bytes the radio would have taken, on slot 3 — the slot fixture datagrams arrive on —
     // so the channel traffic log gets a real Request datagram to show (spec §11).
     let request = MeshWXRequest(
@@ -449,8 +475,9 @@ actor FakeWeatherTransport: WeatherTransport {
       botID: botID,
       senderPrefix: WeatherFixture.phonePublicKey.prefix(MeshWXWire.requestSenderPrefixSize),
       timestamp: UInt32(truncatingIfNeeded: Int64(timestamp.timeIntervalSince1970)),
-      text: text)
-    return WeatherChannelRequestSent(channelIndex: 3, payload: try request.encode())
+      text: text,
+      readsPackedText: readsPackedText)
+    return WeatherChannelRequestSent(channelIndex: 3, request: request, payload: try request.encode())
   }
 
   func setChannelRequestsSupported(_ supported: Bool) {

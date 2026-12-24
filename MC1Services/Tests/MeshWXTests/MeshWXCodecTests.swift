@@ -21,19 +21,19 @@ struct MeshWXCodecTests {
   }
 
   @Test func unknownTypeKeepsTheHeaderAndDropsTheBody() throws {
-    // Nibble 13 is in the third-party experimental range (spec §2.2): the bot never
+    // Nibble 14 is in the third-party experimental range (spec §2.2): the bot never
     // sends it, so it must be ignored — but `(bot, seq)` tracking still needs it, which
     // is why this is a decode, not an error.
-    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xD3, 0xAA, 0xBB]))
+    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xE3, 0xAA, 0xBB]))
     #expect(message.header.seq == 5)
-    #expect(message.header.rawType == 13)
+    #expect(message.header.rawType == 14)
     #expect(message.header.type == nil)
     #expect(message.header.flags == 3)
     #expect(message.payload == .unknown)
   }
 
   @Test func unknownTypeHasNoEncoding() throws {
-    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xD3]))
+    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xE3]))
     #expect(throws: MeshWXEncodeError.self) {
       _ = try MeshWXEncoder.encode(message)
     }
@@ -1241,6 +1241,39 @@ struct MeshWXCodecTests {
     #expect(sweep.scope.isEmpty, "the scope rides on packet 0 only")
     #expect(sweep.entries == [Self.oklahomaCounties])
     #expect(try MeshWXEncoder.encode(try MeshWXDecoder.decode(data)) == data)
+  }
+
+  /// Spec §12.3: event 0 names a state only in the leading run of packet 0 of a scoped sweep.
+  /// Anywhere else it is malformed, and neither scope nor an area under an alert.
+  @Test func anEventZeroEntryOutsideTheLeadingRunIsIgnored() throws {
+    let scopeEntry = Data([0, 42 << 1, 0, 0])
+    let first = try MeshWXEncoder.areaSweep(
+      seq: 1, bot: 0x4C7A, builtMinutes: 100, group: 1, index: 0, total: 2,
+      entries: [Self.texasZones], isScoped: true, scope: [35])
+    let afterAnAlert = try #require(try sweepBody(first + scopeEntry))
+    #expect(afterAnAlert.scope == [35])
+    #expect(afterAnAlert.entries == [Self.texasZones])
+
+    let later = try MeshWXEncoder.areaSweep(
+      seq: 2, bot: 0x4C7A, builtMinutes: 100, group: 1, index: 1, total: 2,
+      entries: [], isScoped: true)
+    let laterSweep = try #require(try sweepBody(later + scopeEntry))
+    #expect(laterSweep.scope.isEmpty && laterSweep.entries.isEmpty)
+
+    let national = try MeshWXEncoder.areaSweep(
+      seq: 3, bot: 0x4C7A, builtMinutes: 100, group: 1, index: 0, total: 1, entries: [])
+    let nationalSweep = try #require(try sweepBody(national + scopeEntry))
+    #expect(!nationalSweep.isScoped && nationalSweep.scope.isEmpty && nationalSweep.entries.isEmpty)
+  }
+
+  /// Fewer than three vertices enclose nothing: refused, as the bot's own decoder does (spec §2.5).
+  @Test(arguments: [0, 1, 2]) func aPolygonOfFewerThanThreeVerticesIsRefused(count: Int) throws {
+    let header = try MeshWXEncoder.header(seq: 0, bot: 1, type: .warning)
+    let fixed = Data([3, 35, 42, 0, 0, 0, 0, 0, 0x02, 0, 0])
+    let data = header + fixed + Data([UInt8(count)]) + Data(repeating: 0, count: 6 + 4 * count)
+    #expect(throws: MeshWXDecodeError.polygonTooShort(vertices: count)) {
+      _ = try MeshWXDecoder.decode(data)
+    }
   }
 
   /// The scope costs entries, because it *is* entries: fifteen states and 24 runs fill a packet.

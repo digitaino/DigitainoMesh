@@ -28,8 +28,9 @@ public struct WeatherPendingRequest: Sendable, Hashable, Identifiable {
   public var attempt: Int
   /// The timestamp on the wire, the same for every transmission: with attempt 0 then 1 the
   /// retry is one message sent again to the bot's radio, and the same request to the bot. A
-  /// Request datagram carries it as its `ts`, which is exactly what makes a resend a copy.
-  public let timestamp: Date
+  /// Request datagram carries it as its `ts`, which is exactly what makes a resend a copy. A new
+  /// one when the request is asked again for a Text (spec §19.5), which must not be a copy.
+  public var timestamp: Date
   /// The sender's own sequence number, on a channel request only (spec §11): the latest
   /// transmission's, since a resend goes under the next one (spec §20, phase 2). 0 and
   /// meaningless for a DM.

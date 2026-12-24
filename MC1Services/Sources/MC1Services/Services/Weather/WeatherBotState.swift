@@ -302,6 +302,10 @@ public struct WeatherTextAssembly: Sendable, Hashable, Codable {
   /// sentence boundary, so the screen says so rather than leaving the reader to wonder whether
   /// their radio missed something.
   public var wasCut: Bool
+  /// The code table and the request tag of a reply that came as Packed text (spec §8.1); nil for a
+  /// Text. Part of what makes a chunk belong to this reply (spec §17.4), and nothing on screen.
+  public var table: UInt8?
+  public var tag: MeshWXRequestTag?
 
   public init(
     subject: MeshWXTextSubject,
@@ -312,7 +316,9 @@ public struct WeatherTextAssembly: Sendable, Hashable, Codable {
     lastReceivedAt: Date,
     request: WeatherRequest? = nil,
     source: MeshWXDataSource = .unstated,
-    wasCut: Bool = false
+    wasCut: Bool = false,
+    table: UInt8? = nil,
+    tag: MeshWXRequestTag? = nil
   ) {
     self.subject = subject
     self.group = group
@@ -323,10 +329,12 @@ public struct WeatherTextAssembly: Sendable, Hashable, Codable {
     self.request = request
     self.source = source
     self.wasCut = wasCut
+    self.table = table
+    self.tag = tag
   }
 
   private enum CodingKeys: String, CodingKey {
-    case subject, group, total, chunks, firstReceivedAt, lastReceivedAt, request, source, wasCut
+    case subject, group, total, chunks, firstReceivedAt, lastReceivedAt, request, source, wasCut, table, tag
   }
 
   public init(from decoder: any Decoder) throws {
@@ -342,6 +350,9 @@ public struct WeatherTextAssembly: Sendable, Hashable, Codable {
     // received; it just says nothing about where it came from or whether it was cut.
     source = try container.decodeIfPresent(MeshWXDataSource.self, forKey: .source) ?? .unstated
     wasCut = try container.decodeIfPresent(Bool.self, forKey: .wasCut) ?? false
+    // Absent for a Text, which is also every reply saved before the app could read Packed text.
+    table = try container.decodeIfPresent(UInt8.self, forKey: .table)
+    tag = try container.decodeIfPresent(MeshWXRequestTag.self, forKey: .tag)
   }
 
   public var missingIndexes: [UInt8] {

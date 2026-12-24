@@ -41,6 +41,9 @@ struct MeshWXVectorTests {
     #expect(MeshWXVectors.all.contains { $0.name == "warning_upcoming_watch" })
     // Revision 13's one: the request for the last hour of a tile.
     #expect(MeshWXVectors.all.contains { $0.name == "request_radar_loop" })
+    // Packed text: the flag that asks for it, a whole reply, and the ways a body can end.
+    #expect(MeshWXVectors.all.contains { $0.name == "request_reads_packed_text" })
+    #expect(MeshWXVectors.all.filter { $0.decoded.type == 13 }.count == 9)
   }
 
   /// Spec revision 11, §13, against the publisher's own bytes: the Dallas tile of 20 September
@@ -226,7 +229,7 @@ struct MeshWXVectorTests {
       #expect(want.name == "forecast")
       try expectForecast(forecast, matches: want)
     case .text(let text):
-      #expect(want.name == "text")
+      #expect(want.name == (text.packed == nil ? "text" : "packed_text"))
       expectText(text, matches: want)
     case .notAvailable(let notAvailable):
       #expect(want.name == "not_available")
@@ -243,7 +246,7 @@ struct MeshWXVectorTests {
     case .radar(let radar):
       #expect(want.name == "radar")
       try expectRadar(radar, matches: want)
-    case .unknown:
+    case .unreadableText, .unknown:
       Issue.record("vector \(vector.name) decoded as an unknown type")
     }
   }
@@ -525,6 +528,7 @@ struct MeshWXVectorTests {
     #expect(request.senderPrefix.map { String(format: "%02x", $0) }.joined() == want.sender)
     #expect(request.botID == want.bot)
     #expect(request.seq == want.seq)
+    #expect(request.readsPackedText == (want.flags & 1 != 0))
   }
 
   private func expectAreaSweep(_ sweep: MeshWXAreaSweep, matches want: MeshWXVectors.Decoded) throws {
@@ -613,6 +617,10 @@ struct MeshWXVectorTests {
     #expect(text.index == want.idx)
     #expect(text.total == want.total)
     #expect(text.text == want.text)
+    #expect(text.wasCut == want.cut ?? text.wasCut)
+    #expect(text.packed?.table == want.table)
+    #expect(text.packed?.tag.asker == want.asker)
+    #expect(text.packed?.tag.ask == want.ask)
   }
 
   private func expectCoverage(_ coverage: MeshWXCoverage, matches want: MeshWXVectors.Decoded)

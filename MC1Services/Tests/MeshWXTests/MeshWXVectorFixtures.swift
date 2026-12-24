@@ -134,6 +134,11 @@ enum MeshWXVectors {
     let total: UInt8?
     let text: String?
 
+    // Packed text (spec §8.1), beside Text's own
+    let table: UInt8?
+    let asker: UInt16?
+    let ask: UInt8?
+
     // Not available
     let request: String?
     let requestCode: UInt8?

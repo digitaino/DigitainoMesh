@@ -750,6 +750,9 @@ public struct MeshWXText: Sendable, Hashable, Codable {
   /// something the air ate and asking again may fix, while this is the whole reply the bot will
   /// ever send for that request.
   public var wasCut: Bool
+  /// How the chunk came when it was a Packed text (type 13, spec §8.1); nil for a Text. ``text`` is
+  /// decoded either way, so nothing that shows, assembles or stores a reply has to ask.
+  public var packed: MeshWXPackedText?
 
   public init(
     subject: MeshWXTextSubject,
@@ -757,7 +760,8 @@ public struct MeshWXText: Sendable, Hashable, Codable {
     index: UInt8,
     total: UInt8,
     text: String,
-    wasCut: Bool = false
+    wasCut: Bool = false,
+    packed: MeshWXPackedText? = nil
   ) {
     self.subject = subject
     self.group = group
@@ -765,6 +769,40 @@ public struct MeshWXText: Sendable, Hashable, Codable {
     self.total = total
     self.text = text
     self.wasCut = wasCut
+    self.packed = packed
+  }
+}
+
+/// Which Request a Packed text answers (spec §8.1): enough for the phone that asked to know the
+/// answer is its own without reading the words.
+public struct MeshWXRequestTag: Sendable, Hashable, Codable {
+  /// The first two bytes of the asking phone's public key, little-endian like ``MeshWXHeader/bot``.
+  public var asker: UInt16
+  /// The low byte of that Request's `ts`.
+  public var ask: UInt8
+
+  /// No Request is behind the answer, which happens only on a bot's debug bridge.
+  public static let none = MeshWXRequestTag(asker: 0, ask: 0)
+
+  public init(asker: UInt16, ask: UInt8) {
+    self.asker = asker
+    self.ask = ask
+  }
+}
+
+/// What a Packed text chunk carries beside the fields of a Text (type 13, spec §8.1).
+public struct MeshWXPackedText: Sendable, Hashable, Codable {
+  /// The number of the code table the body is written with (``MeshWXTextTables``).
+  public var table: UInt8
+  public var tag: MeshWXRequestTag
+  /// The codes as they came. Kept so the message re-encodes to its own bytes, which is what tells
+  /// a copy from a new message; the app has no encoder for the words.
+  public var body: Data
+
+  public init(table: UInt8, tag: MeshWXRequestTag, body: Data) {
+    self.table = table
+    self.tag = tag
+    self.body = body
   }
 }
 
@@ -947,16 +985,31 @@ public struct MeshWXRequest: Sendable, Hashable, Codable {
   public var timestamp: UInt32
   /// The request exactly as spec §14 writes it, starting with `>`.
   public var text: String
+  /// Flags bit 0: the sending app reads Packed text (type 13), so a text answer may come as one.
+  public var readsPackedText: Bool
 
   /// Every bot on the channel, for an app that has not chosen one (spec §11, §20).
   public static let anyBot: UInt16 = 0xFFFF
 
-  public init(seq: UInt8, botID: UInt16, senderPrefix: Data, timestamp: UInt32, text: String) {
+  public init(
+    seq: UInt8, botID: UInt16, senderPrefix: Data, timestamp: UInt32, text: String,
+    readsPackedText: Bool = false
+  ) {
     self.seq = seq
     self.botID = botID
     self.senderPrefix = senderPrefix
     self.timestamp = timestamp
     self.text = text
+    self.readsPackedText = readsPackedText
+  }
+
+  /// The tag a Packed text answer to this Request carries (spec §8.1): bytes 4, 5 and 10 of the
+  /// datagram.
+  public var tag: MeshWXRequestTag {
+    let key = Array(senderPrefix.prefix(2))
+    guard key.count == 2 else { return .none }
+    return MeshWXRequestTag(
+      asker: UInt16(key[0]) | UInt16(key[1]) << 8, ask: UInt8(truncatingIfNeeded: timestamp))
   }
 
   /// The datagram's bytes, header and all.
@@ -1367,7 +1420,12 @@ public enum MeshWXPayload: Sendable, Hashable {
   case digest(MeshWXDigest)
   case observations(MeshWXObservations)
   case forecast(MeshWXForecast)
+  /// A chunk of a narrative reply, whether it came as Text or as Packed text (spec §8, §8.1).
   case text(MeshWXText)
+  /// A Packed text chunk written with a code table this app does not have (spec §8.1). Its
+  /// ``MeshWXText/text`` is empty and says nothing: the chunk is never shown or stored, and the
+  /// rest of it is only for recognising the answer to this phone's own request.
+  case unreadableText(MeshWXText)
   case notAvailable(MeshWXNotAvailable)
   case coverage(MeshWXCoverage)
   /// An app's request (spec §11). Only ever *heard* from another phone on the channel: this
@@ -1377,7 +1435,7 @@ public enum MeshWXPayload: Sendable, Hashable {
   case areaSweep(MeshWXAreaSweep)
   /// One tile of a radar picture (spec revision 11, §13).
   case radar(MeshWXRadar)
-  /// A reserved or third-party type (spec §2.2, nibbles 12-15). Receivers ignore these,
+  /// A reserved or third-party type (spec §2.2, nibbles 12, 14 and 15). Receivers ignore these,
   /// but the header still decoded, so `(bot, seq)` tracking keeps working.
   case unknown
 }

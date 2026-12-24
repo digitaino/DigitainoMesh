@@ -43,18 +43,22 @@ public enum WeatherTransportError: Error, Sendable, Hashable {
 
 /// A Request datagram that went on the air: the bytes and the slot they went out on (spec §11).
 ///
-/// Returned by ``WeatherTransport/sendChannelRequest(text:botID:timestamp:seq:)`` so the channel
-/// traffic log can show this phone's own requests beside everything it heard, in the form they
-/// were actually sent (docs/MESHWX_UI.md §12).
+/// Returned by ``WeatherTransport/sendChannelRequest(text:botID:timestamp:seq:readsPackedText:)`` so
+/// the channel traffic log can show this phone's own requests beside everything it heard, in the
+/// form they were actually sent (docs/MESHWX_UI.md §12), and so the service knows the tag a Packed
+/// text answer will carry, which names the key the request went out under.
 public struct WeatherChannelRequestSent: Sendable, Hashable {
   /// The slot carrying `#meshwx` on this radio — not a fixed number, and not one the service
-  /// knows on its own.
-  public var channelIndex: UInt8
-  /// The `data` field of the datagram: an encoded ``MeshWXRequest``.
+  /// knows on its own. Nil from a transport that puts no datagram on any channel, which is the
+  /// DEBUG bridge: there is nothing on the air to log.
+  public var channelIndex: UInt8?
+  /// The Request, and its bytes: the `data` field of the datagram.
+  public var request: MeshWXRequest
   public var payload: Data
 
-  public init(channelIndex: UInt8, payload: Data) {
+  public init(channelIndex: UInt8?, request: MeshWXRequest, payload: Data) {
     self.channelIndex = channelIndex
+    self.request = request
     self.payload = payload
   }
 }
@@ -84,17 +88,16 @@ public protocol WeatherTransport: Sendable {
   ///   - botID: the bot asked, the first two bytes of its public key.
   ///   - timestamp: the request's own time, repeated byte for byte on the one resend; it is
   ///     what makes the resend a copy to the bot rather than a second request.
-  ///   - seq: the **sender's** counter, likewise repeated on the resend.
-  /// - Returns: the bytes that went out and the slot they went out on, for the channel traffic
-  ///   log (docs/MESHWX_UI.md §12) — so the row shows what was sent rather than a reconstruction
-  ///   of it. Nil from a transport that puts no datagram on any channel, which is the DEBUG
-  ///   bridge: there is nothing on the air to log.
+  ///   - seq: the **sender's** counter, one more on the resend.
+  ///   - readsPackedText: flags bit 0 (spec §11), so a narrative answer may come as Packed text.
+  /// - Returns: what went out and the slot it went out on, for the channel traffic log
+  ///   (docs/MESHWX_UI.md §12) and for recognising the answer.
   /// - Throws: ``WeatherTransportError/channelRequestsUnavailable(_:)`` when this radio cannot
   ///   send one at all, which is the service's cue to fall back to the DM ladder.
   @discardableResult
   func sendChannelRequest(
-    text: String, botID: UInt16, timestamp: Date, seq: UInt8
-  ) async throws -> WeatherChannelRequestSent?
+    text: String, botID: UInt16, timestamp: Date, seq: UInt8, readsPackedText: Bool
+  ) async throws -> WeatherChannelRequestSent
   /// Forgets the route the radio holds to a public key, so the next DM to it goes out by flood
   /// — every repeater forwards it once — rather than hop by hop along a route that may be
   /// stale. The chat rule (docs/guides/Messaging.md, D5), applied to a weather request after
@@ -192,8 +195,8 @@ public struct SessionWeatherTransport: WeatherTransport {
   /// them missing is `channelRequestsUnavailable`, and the service sends the DM instead.
   @discardableResult
   public func sendChannelRequest(
-    text: String, botID: UInt16, timestamp: Date, seq: UInt8
-  ) async throws -> WeatherChannelRequestSent? {
+    text: String, botID: UInt16, timestamp: Date, seq: UInt8, readsPackedText: Bool
+  ) async throws -> WeatherChannelRequestSent {
     guard await channelDataSupported() else {
       throw WeatherTransportError.channelRequestsUnavailable(
         "the radio's firmware is older than v1.15.0 and has no send-channel-data command")
@@ -211,7 +214,8 @@ public struct SessionWeatherTransport: WeatherTransport {
       botID: botID,
       senderPrefix: Data(key.prefix(MeshWXWire.requestSenderPrefixSize)),
       timestamp: UInt32(truncatingIfNeeded: Int64(timestamp.timeIntervalSince1970)),
-      text: text)
+      text: text,
+      readsPackedText: readsPackedText)
     // Flooded: every repeater in reach forwards it once, and no stored route can lose it —
     // which is the whole reason the datagram replaced the DM (spec §11).
     let payload = try request.encode()
@@ -221,7 +225,7 @@ public struct SessionWeatherTransport: WeatherTransport {
       payload: payload,
       pathLength: PacketBuilder.floodPathSentinel,
       pathBytes: Data())
-    return WeatherChannelRequestSent(channelIndex: slot, payload: payload)
+    return WeatherChannelRequestSent(channelIndex: slot, request: request, payload: payload)
   }
 
   /// The slot carrying `#meshwx`, by secret, cached for the session once found.
@@ -290,6 +294,9 @@ public actor WeatherService {
   /// this distance of it that has one, as a batch of one under that station's own index (spec §6,
   /// revision 8): Dayton's nearest bundled station, Wright-Patterson AFB, never reports.
   static let observationSubstituteKilometres = 40.0
+  /// Spec §11 / §19.3: a request asked again under a new `ts` within two minutes is a copy to the
+  /// bot, which may have sent its only answer under the earlier one.
+  static let copyWindow: TimeInterval = 2 * 60
   /// Retention for finished text replies and forecasts per bot, newest kept.
   static let maxTextsPerBot = 24
   static let maxForecastsPerBot = 24
@@ -327,6 +334,9 @@ public actor WeatherService {
   private let channelAnswerTimeout: Duration
   private let stationIndex: @Sendable (String) -> UInt16?
   private let tables: MeshWXTables
+  /// The code tables Packed text is read with (spec §16.4). Holding one is what flags bit 0 of a
+  /// Request says.
+  private let textTables: MeshWXTextTables
   /// The bundle's centre of a county or zone, for what a digest speaks for (spec §5).
   private let areaCentre: WeatherAreaCentre
   /// The bots whose state the cap may never evict (phase 2): the bot the user picked and any
@@ -364,7 +374,34 @@ public actor WeatherService {
   private struct PendingEntry {
     var request: WeatherPendingRequest
     var timer: Task<Void, Never>?
+    /// Names the wait the entry is in. A timer that wakes, or a send that returns, for an earlier
+    /// wait finds another value here and does nothing.
+    var wait = UUID()
+    /// Flags bit 0 of its Request datagrams, resends included.
+    var readsPackedText = false
+    /// The tags that mark a Packed text as this request's answer (spec §19.3): its own, and those
+    /// of the same request sent to the same bot in the two minutes before it. Empty for a DM, for
+    /// a request sent without the flag's promise, and between an answer in an unknown code table
+    /// and the request for a Text.
+    var replyTags: Set<MeshWXRequestTag> = []
+    /// Asked again without flags bit 0, because the answer used a code table this app lacks. Once
+    /// per request (spec §19.5).
+    var isAskingForText = false
   }
+
+  /// A Request datagram sent with flags bit 0: what a later one with the same words needs to know,
+  /// whether or not this one is still waiting (spec §19.3).
+  private struct SentRequest {
+    var botID: UInt16
+    var request: WeatherRequest
+    /// The request's text as the bot compares it: case and runs of spaces do not count.
+    var words: String
+    var tag: MeshWXRequestTag
+    var sentAt: Date
+  }
+
+  /// The last two minutes of them, oldest first.
+  private var sentRequests: [SentRequest] = []
 
   private var pending: [UUID: PendingEntry] = [:]
   private var lastSendAt: Date?
@@ -454,6 +491,7 @@ public actor WeatherService {
   ///   - stationIndex: ICAO → wire station index, for matching a one-station answer to
   ///     its request. Defaults to the bundled tables.
   ///   - tables: For reading warning identities and text replies against requests.
+  ///   - textTables: the code tables Packed text is read with; the bundle's by default.
   ///   - protectedBotIDs: the bots whose state the cap on states never evicts, given every
   ///     bot's state and the time (phase 2). None by default.
   public init(
@@ -465,6 +503,7 @@ public actor WeatherService {
     channelAnswerTimeout: Duration = WeatherService.channelAnswerTimeout,
     stationIndex: @escaping @Sendable (String) -> UInt16? = { MeshWXTables.shared.stationIndex(forICAO: $0) },
     tables: MeshWXTables = .shared,
+    textTables: MeshWXTextTables = .shared,
     protectedBotIDs: @escaping @Sendable ([UInt16: WeatherBotState], Date) -> Set<UInt16> = { _, _ in [] }
   ) {
     self.transport = transport
@@ -475,6 +514,7 @@ public actor WeatherService {
     self.channelAnswerTimeout = channelAnswerTimeout
     self.stationIndex = stationIndex
     self.tables = tables
+    self.textTables = textTables
     self.protectedBotIDs = protectedBotIDs
     areaCentre = Self.areaCentres(tables)
   }
@@ -631,10 +671,10 @@ public actor WeatherService {
   /// Logs a Request datagram this phone put on the air (spec §11). Nothing for a transport that
   /// sends no datagram — the DEBUG bridge — and nothing for the DM fallback, which is not a
   /// datagram on the channel and is not what the screen is about.
-  private func recordSent(_ sent: WeatherChannelRequestSent?, botID: UInt16) async {
-    guard let sent else { return }
+  private func recordSent(_ sent: WeatherChannelRequestSent, botID: UInt16) async {
+    guard let channelIndex = sent.channelIndex else { return }
     await record(WeatherTrafficEntry.sent(
-      sent.payload, channelIndex: sent.channelIndex, botID: botID, at: now()))
+      sent.payload, channelIndex: channelIndex, botID: botID, at: now()))
   }
 
   private func persistTraffic() async {
@@ -745,7 +785,7 @@ public actor WeatherService {
 
     let message: MeshWXMessage
     do {
-      message = try MeshWXDecoder.decode(datagram.data)
+      message = try MeshWXDecoder.decode(datagram.data, textTables: textTables)
     } catch {
       logger.warning("Undecodable MeshWX datagram (\(datagram.data.count) bytes): \(error)")
       await log(isDuplicate: false)
@@ -831,6 +871,7 @@ public actor WeatherService {
     }
 
     let settled = settlePending(with: message, from: botID)
+    claimLateReply(message.payload, from: botID, at: receivedAt)
     if !isBacklog {
       recordAnswer(message.payload, changes: changes, settled: settled, from: botID, at: receivedAt)
     }
@@ -991,16 +1032,20 @@ public actor WeatherService {
     // (`handleTimeout`), which is what makes it a copy rather than a second request (the bot keys
     // copies on sender, `ts` and text). The resend takes the next `seq` (spec §20).
     let seq = nextRequestSeq
+    let readsPackedText = textTables.canReadPackedText
     do {
       let sent = try await transport.sendChannelRequest(
-        text: request.wireText, botID: bot.botID, timestamp: sentAt, seq: seq)
+        text: request.wireText, botID: bot.botID, timestamp: sentAt, seq: seq,
+        readsPackedText: readsPackedText)
       await recordSent(sent, botID: bot.botID)
       nextRequestSeq &+= 1
       let entry = WeatherPendingRequest(
         request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt,
         transportKind: .channel, timestamp: sentAt, seq: seq
       )
-      pending[entry.id] = PendingEntry(request: entry, timer: nil)
+      pending[entry.id] = PendingEntry(
+        request: entry, timer: nil, readsPackedText: readsPackedText,
+        replyTags: readsPackedText ? replyTags(for: sent.request, asking: request, at: sentAt) : [])
       armTimer(for: entry.id)
       eventBroadcaster.yield(.requestSent(entry))
       return pending[entry.id]?.request ?? entry
@@ -1141,20 +1186,53 @@ public actor WeatherService {
     }
   }
 
+  /// Notes a Request sent with flags bit 0, and returns the tags its Packed text answer may carry:
+  /// its own, and that of any earlier one with the same words to the same bot inside
+  /// ``copyWindow``. The bot takes the later one for a copy and, while the first answer is going out
+  /// or has just gone out, sends nothing more: the only answer then carries the earlier `ts`.
+  private func replyTags(
+    for request: MeshWXRequest, asking asked: WeatherRequest, at sentAt: Date
+  ) -> Set<MeshWXRequestTag> {
+    let words = request.text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    sentRequests.removeAll { abs(sentAt.timeIntervalSince($0.sentAt)) > Self.copyWindow }
+    sentRequests.append(SentRequest(
+      botID: request.botID, request: asked, words: words, tag: request.tag, sentAt: sentAt))
+    return Set(sentRequests.filter { $0.botID == request.botID && $0.words == words }.map(\.tag))
+  }
+
+  /// Marks a Packed text that came after its request had stopped waiting as this phone's: the tag
+  /// says whose it is, so its page shows it as the answer and the five-minute rule counts it. Settles
+  /// nothing. A request that already has a reply keeps that one, so a second answer from the bot,
+  /// perhaps with a chunk lost, does not take its place on the page.
+  private func claimLateReply(_ payload: MeshWXPayload, from botID: UInt16, at receivedAt: Date) {
+    guard case let .text(chunk) = payload, let tag = chunk.packed?.tag, tag != .none,
+          let texts = states[botID]?.texts, let held = texts[chunk.group], held.request == nil,
+          let sent = sentRequests.last(where: {
+            $0.botID == botID && $0.tag == tag
+              && $0.request.expectedReply == .text(subject: chunk.subject.rawValue)
+              && abs(receivedAt.timeIntervalSince($0.sentAt)) <= Self.copyWindow
+          }),
+          !texts.values.contains(where: { $0.request == sent.request && $0.firstReceivedAt >= sent.sentAt })
+    else { return }
+    states[botID]?.texts[chunk.group]?.request = sent.request
+  }
+
   private func armTimer(for id: UUID) {
     pending[id]?.timer?.cancel()
+    let wait = UUID()
+    pending[id]?.wait = wait
     // A flood is answered in one to three seconds or not at all; a DM may still be finding its
     // way along a route (spec §19: 10 s for a datagram, 15 s for a DM).
     let timeout = pending[id]?.request.transportKind == .channel ? channelAnswerTimeout : answerTimeout
     pending[id]?.timer = Task { [weak self] in
       try? await Task.sleep(for: timeout)
       guard !Task.isCancelled else { return }
-      await self?.handleTimeout(id: id)
+      await self?.handleTimeout(id: id, wait: wait)
     }
   }
 
-  private func handleTimeout(id: UUID) async {
-    guard var entry = pending[id] else { return }
+  private func handleTimeout(id: UUID, wait: UUID) async {
+    guard var entry = pending[id], entry.wait == wait else { return }
     // Heard since the **first** send (the wire timestamp is the first send's time): a bot that
     // answered somebody else while this request was on its second or third try was in range for
     // the whole of it, and "heard but didn't answer" is the honest label for that.
@@ -1246,19 +1324,90 @@ public actor WeatherService {
       lastSendAt = entry.request.sentAt
       let sent = try await transport.sendChannelRequest(
         text: entry.request.request.wireText, botID: entry.request.botID,
-        timestamp: entry.request.timestamp, seq: entry.request.seq)
+        timestamp: entry.request.timestamp, seq: entry.request.seq,
+        readsPackedText: entry.readsPackedText)
       // The resend is its own row: a second transmission went on the air, and a screen about
       // airtime must show both.
       await recordSent(sent, botID: entry.request.botID)
     } catch {
+      guard pending[id]?.wait == entry.wait else { return }
       settle(id: id, outcome: .failed(error.localizedDescription))
       return
     }
-    // Answered while the resend was going out.
-    guard pending[id] != nil else { return }
+    // Answered while the resend was going out, or about to be asked again for a Text.
+    guard pending[id]?.wait == entry.wait else { return }
     if let request = pending[id]?.request {
       eventBroadcaster.yield(.requestSent(request))
     }
+    armTimer(for: id)
+  }
+
+  /// A Packed text this app has no code table for (spec §19.5). When it is the answer to a request
+  /// of this phone's, the request goes out again without flags bit 0, so that the bot sends the
+  /// words as Text. Once per request, whichever chunk brought the news; the rest of the chunks, and
+  /// the bot's own resend of them, then match nothing.
+  private func askForText(insteadOf chunk: MeshWXText, from botID: UInt16) {
+    guard let tag = chunk.packed?.tag, tag != .none else { return }
+    let answered = pending.values.filter {
+      $0.request.botID == botID && $0.replyTags.contains(tag)
+        && $0.request.request.expectedReply == .text(subject: chunk.subject.rawValue)
+    }
+    for entry in answered {
+      let id = entry.request.id
+      if entry.isAskingForText {
+        // The bot answered the request for a Text in the same unreadable form: only an app with
+        // the table can read it, so there is nothing left to wait for.
+        logger.warning("Bot \(botID) answers \(entry.request.request.wireText) only in code table \(chunk.packed?.table ?? 0), which this app does not have; the app needs an update")
+        settle(id: id, outcome: .timedOut(botWasHeard: true))
+        continue
+      }
+      logger.notice("Answer to \(entry.request.request.wireText) uses code table \(chunk.packed?.table ?? 0), which this app does not have; asking for a Text")
+      let wait = UUID()
+      pending[id]?.isAskingForText = true
+      pending[id]?.readsPackedText = false
+      pending[id]?.replyTags = []
+      pending[id]?.wait = wait
+      // The timer it replaces is left to wake and find another wait: it may be in the middle of
+      // handing the radio a resend.
+      pending[id]?.timer = Task { [weak self] in
+        await self?.sendForText(id: id, wait: wait)
+      }
+    }
+  }
+
+  /// Sends a pending request again as a new one for a Text: a new `ts`, the next `seq` and flags bit
+  /// 0 clear, five seconds after the last send like any other request. It is then waited on, and
+  /// resent once, as every datagram is.
+  private func sendForText(id: UUID, wait: UUID) async {
+    while let lastSendAt {
+      let remaining = Self.requestSpacing - now().timeIntervalSince(lastSendAt)
+      // Longer than the spacing itself is a clock set back, not a send just made.
+      guard remaining > 0, remaining <= Self.requestSpacing else { break }
+      try? await Task.sleep(for: .seconds(remaining))
+      guard !Task.isCancelled, pending[id]?.wait == wait else { return }
+    }
+    guard pending[id]?.wait == wait, var request = pending[id]?.request else { return }
+    let sentAt = now()
+    request.attempt = 0
+    request.sentAt = sentAt
+    request.timestamp = sentAt
+    request.seq = nextRequestSeq
+    nextRequestSeq &+= 1
+    lastSendAt = sentAt
+    pending[id]?.request = request
+    do {
+      let sent = try await transport.sendChannelRequest(
+        text: request.request.wireText, botID: request.botID, timestamp: sentAt, seq: request.seq,
+        readsPackedText: false)
+      // Only to recognise a bot that answers this one in an unreadable form as well.
+      pending[id]?.replyTags = [sent.request.tag]
+      await recordSent(sent, botID: request.botID)
+    } catch {
+      settle(id: id, outcome: .failed(error.localizedDescription))
+      return
+    }
+    guard pending[id]?.wait == wait else { return }
+    eventBroadcaster.yield(.requestSent(request))
     armTimer(for: id)
   }
 
@@ -1324,6 +1473,11 @@ public actor WeatherService {
       return []
     }
 
+    if case let .unreadableText(chunk) = message.payload {
+      askForText(insteadOf: chunk, from: botID)
+      return []
+    }
+
     var answered: [WeatherRequest] = []
     for request in waiting where answers(message.payload, request: request, from: botID) {
       markAnswered(request, by: message.payload, from: botID)
@@ -1334,7 +1488,8 @@ public actor WeatherService {
   }
 
   /// Whether a message answers a request: its kind and what it names, and for a text reply, its
-  /// words (`WeatherTextMatch`) read over every chunk of the reply received so far.
+  /// words (`WeatherTextMatch`) read over every chunk of the reply received so far. A Packed text
+  /// says which Request it answers, so its words are not read (spec §19.3).
   private func answers(_ payload: MeshWXPayload, request: WeatherPendingRequest, from botID: UInt16) -> Bool {
     guard Self.reply(
       payload, satisfies: request.request.expectedReply, fromAddressedBot: request.botID == botID,
@@ -1361,6 +1516,9 @@ public actor WeatherService {
       break
     }
     guard case let .text(chunk) = payload else { return true }
+    if let tag = chunk.packed?.tag, tag != .none {
+      return request.botID == botID && pending[request.id]?.replyTags.contains(tag) == true
+    }
     guard let assembly = states[botID]?.texts[chunk.group] else { return false }
     return WeatherTextMatch.matches(request.request, assembly: assembly, states: states, tables: tables)
   }
@@ -1420,6 +1578,10 @@ public actor WeatherService {
         }
       }
     case let .text(chunk):
+      // A `>part` repairs a reply and does not change whose it is: a report's page looks its reply
+      // up by the request it answered, and takes one with none for overheard
+      // (`WeatherReportSelection`).
+      if case .parts = request.request { return }
       states[botID]?.texts[chunk.group]?.request = request.request
     case let .areaSweep(sweep):
       // Only if the sweep is still held as this one: the reducer may have set this packet aside

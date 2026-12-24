@@ -11,6 +11,10 @@ public enum MeshWXDecodeError: Error, Sendable, Hashable {
   /// A Text chunk's body was not valid UTF-8 (a chunk boundary in the wrong place, or
   /// a corrupted packet that still passed the frame MAC).
   case badUTF8
+  /// A Packed text body ended inside the 8 bits after an ESCAPE (spec §8.1).
+  case packedTextTruncated
+  /// A Warning's polygon had fewer than 3 vertices, which encloses nothing (spec §2.5, §3).
+  case polygonTooShort(vertices: Int)
   /// A Radar tile's quadtree asked for more bits than the packet had (spec revision 11, §13).
   /// The tree is self-describing, so a packet that ends early describes a grid nobody can draw —
   /// half of it would be silently dry, which on a radar picture is the worst possible lie.
@@ -24,7 +28,7 @@ public enum MeshWXDecodeError: Error, Sendable, Hashable {
 /// Decodes one v5 datagram (spec §3-§8).
 ///
 /// A decoder is the one place in a radio app that must never trap: the bytes come off
-/// the air, a neighbour's firmware may be older or newer, and the type nibble has eight
+/// the air, a neighbour's firmware may be older or newer, and the type nibble has
 /// values reserved for products that do not exist yet. So every length is checked
 /// before it is read, an unknown type yields ``MeshWXPayload/unknown`` rather than an
 /// error (the header still decoded, and `(bot, seq)` tracking depends on it), and
@@ -33,7 +37,11 @@ public enum MeshWXDecoder {
 
   /// Decode one datagram — the `data` field of a `GRP_DATA` packet with
   /// `data_type == MeshWXWire.dataType`.
-  public static func decode(_ data: Data) throws -> MeshWXMessage {
+  ///
+  /// - Parameter textTables: the code tables Packed text is read with; the bundle's by default.
+  public static func decode(
+    _ data: Data, textTables: MeshWXTextTables = .shared
+  ) throws -> MeshWXMessage {
     // Copy into a zero-based array: `Data` sliced off a receive buffer keeps its parent
     // indices, and reading it as if it started at 0 is a classic out-of-bounds trap.
     //
@@ -55,6 +63,7 @@ public enum MeshWXDecoder {
       case .request: .request(try decodeRequest(bytes, header: header))
       case .areaSweep: .areaSweep(try decodeAreaSweep(bytes, header: header))
       case .radar: .radar(try decodeRadar(bytes, header: header))
+      case .packedText: try decodePackedText(bytes, header: header, tables: textTables)
       case nil: .unknown
       }
     return MeshWXMessage(header: header, payload: payload)
@@ -142,7 +151,10 @@ public enum MeshWXDecoder {
     try need(bytes, offset + 1, "polygon count")
     let count = Int(bytes[offset])
     offset += 1
-    let deltaCount = max(0, count - 1)
+    guard count >= MeshWXWire.minPolygonVertices else {
+      throw MeshWXDecodeError.polygonTooShort(vertices: count)
+    }
+    let deltaCount = count - 1
     try need(bytes, offset + 6 + 4 * deltaCount, "polygon")
 
     var latUnits = i24(bytes, offset)
@@ -334,6 +346,35 @@ public enum MeshWXDecoder {
     )
   }
 
+  // MARK: - Packed text (type 13, spec §8.1)
+
+  /// The same chunk as a Text with its words as codes: bytes 4 to 7 are a Text's, then the table's
+  /// number and the request tag. Decoded here, once, so everything behind the decoder holds text.
+  ///
+  /// A chunk written with a table this app lacks is ``MeshWXPayload/unreadableText(_:)``: decoding
+  /// it with another table would give readable nonsense.
+  static func decodePackedText(
+    _ bytes: [UInt8], header: MeshWXHeader, tables: MeshWXTextTables
+  ) throws -> MeshWXPayload {
+    try need(bytes, MeshWXWire.packedTextFixedSize, "packed text")
+    let body = bytes[MeshWXWire.packedTextFixedSize...]
+    var chunk = MeshWXText(
+      subject: MeshWXTextSubject(rawValue: bytes[4]),
+      group: bytes[5],
+      index: bytes[6],
+      total: bytes[7],
+      text: "",
+      wasCut: header.flags & MeshWXWire.flagTextCut != 0,
+      packed: MeshWXPackedText(
+        table: bytes[8],
+        tag: MeshWXRequestTag(asker: u16(bytes, 9), ask: bytes[11]),
+        body: Data(body))
+    )
+    guard let table = tables.table(bytes[8]) else { return .unreadableText(chunk) }
+    chunk.text = try table.decode(body)
+    return .text(chunk)
+  }
+
   // MARK: - Not available (type 7, spec §9)
 
   static func decodeNotAvailable(_ bytes: [UInt8]) throws -> MeshWXNotAvailable {
@@ -386,7 +427,8 @@ public enum MeshWXDecoder {
       botID: header.bot,
       senderPrefix: Data(bytes[MeshWXWire.headerSize..<senderEnd]),
       timestamp: u32(bytes, senderEnd),
-      text: text
+      text: text,
+      readsPackedText: header.flags & MeshWXWire.flagRequestReadsPackedText != 0
     )
   }
 
@@ -405,10 +447,10 @@ public enum MeshWXDecoder {
   /// - The `total` byte's **bit 7** is the scope flag and its low nibble the packet count. A
   ///   revision 9 decoder reading a scoped sweep would see `total = 0x83` and believe the sweep
   ///   runs to 131 packets, which is why the app it ships in never went to anyone.
-  /// - An entry whose **event is 0** is a scope entry, not an area under an alert. It is lifted
-  ///   into ``MeshWXAreaSweep/scope`` wherever it appears, not only at the head of packet 0: no
-  ///   real event has code 0, so event 0 can only ever mean this, and reading it as an alert
-  ///   would shade a whole state with an event the tables cannot name.
+  /// - An entry whose **event is 0** is a scope entry, not an area under an alert: the leading run
+  ///   of them in packet 0 of a scoped sweep is lifted into ``MeshWXAreaSweep/scope``. One
+  ///   anywhere else is malformed and ignored (spec §12.3): no event has code 0, so it is no alert,
+  ///   and taken for scope it would claim a state nobody asked about.
   static func decodeAreaSweep(_ bytes: [UInt8], header: MeshWXHeader) throws -> MeshWXAreaSweep {
     try need(bytes, MeshWXWire.areaSweepFixedSize, "area sweep")
     let count = (bytes.count - MeshWXWire.areaSweepFixedSize) / MeshWXWire.areaSweepEntrySize
@@ -417,6 +459,10 @@ public enum MeshWXDecoder {
     var scope: [UInt8] = []
     entries.reserveCapacity(count)
     var offset = MeshWXWire.areaSweepFixedSize
+    let total = bytes[10]
+    let isScoped = total & MeshWXWire.sweepScopedBit != 0
+    /// Still in the leading run of packet 0, where an event 0 entry names a state asked for.
+    var isReadingScope = isScoped && bytes[9] == 0
     for _ in 0..<count {
       let stateByte = bytes[offset + 1]
       let packed = u16(bytes, offset + 2)
@@ -430,13 +476,13 @@ public enum MeshWXDecoder {
         run: UInt8(packed >> MeshWXWire.sweepRunShift) + 1
       )
       offset += MeshWXWire.areaSweepEntrySize
-      if entry.event == MeshWXWire.sweepScopeEvent {
-        scope.append(entry.stateIndex)
-      } else {
+      if entry.event != MeshWXWire.sweepScopeEvent {
+        isReadingScope = false
         entries.append(entry)
+      } else if isReadingScope {
+        scope.append(entry.stateIndex)
       }
     }
-    let total = bytes[10]
     return MeshWXAreaSweep(
       builtMinutes: u32(bytes, 4),
       group: bytes[8],
@@ -444,7 +490,7 @@ public enum MeshWXDecoder {
       total: total & MeshWXWire.sweepTotalMask,
       wasCut: header.flags & MeshWXWire.flagSweepCut != 0,
       includesAdvisories: header.flags & MeshWXWire.flagSweepAdvisories != 0,
-      isScoped: total & MeshWXWire.sweepScopedBit != 0,
+      isScoped: isScoped,
       scope: scope,
       entries: entries
     )

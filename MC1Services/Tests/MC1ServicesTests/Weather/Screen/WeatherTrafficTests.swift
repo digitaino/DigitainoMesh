@@ -149,9 +149,21 @@ struct WeatherTrafficTests {
   /// A reserved or third-party nibble (spec §2.2) shows as itself rather than as nothing.
   @Test
   func `an unknown type shows its own nibble`() {
-    // Type 13, flags 0, four bytes: a header and nothing this build knows behind it.
+    // Type 14, flags 0, four bytes: a header and nothing this build knows behind it.
     let row = WeatherTrafficEntry(
-      at: F.t0, direction: .received, channelIndex: 3, length: 4, hex: "017a4cd0")
-    #expect(WeatherTrafficSummary.make(entry: row, tables: tables).title == .unknownType(rawType: 13))
+      at: F.t0, direction: .received, channelIndex: 3, length: 4, hex: "017a4ce0")
+    #expect(WeatherTrafficSummary.make(entry: row, tables: tables).title == .unknownType(rawType: 14))
+  }
+
+  /// A Packed text is a text on this screen, and one in a table the app lacks still says its part.
+  @Test
+  func `a Packed text reads as a text chunk`() {
+    for table in ["01", "07"] {
+      let row = WeatherTrafficEntry(
+        at: F.t0, direction: .received, channelIndex: 3, length: 12, hex: "327a4cd501320104\(table)010228")
+      let summary = WeatherTrafficSummary.make(entry: row, tables: tables)
+      #expect(summary.title == .text(subject: .forecastDiscussion))
+      #expect(summary.detail == [.chunk(index: 1, of: 4), .cut])
+    }
   }
 }

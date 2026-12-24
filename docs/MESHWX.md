@@ -63,9 +63,19 @@ other place's. The header reads "Searched ZIP 78701". `MeshWXZipTests` hashes al
 
 Conformance: `MeshWXTests` decodes every vector in the bot's `meshwx_v5_vectors.json` (a copy is
 `Tests/MeshWXTests/Fixtures/meshwx_v5_vectors.json`; the count is read from the file, not fixed)
-to its `decoded` JSON and re-encodes to the same hex, except the two longer than a bot sends,
-which an encoder refuses. That suite is the tie-breaker when a screen looks wrong.
-`PreloadBundle/protocol.json` is the bot's own file too, at `version` 17.
+to its `decoded` JSON and re-encodes to the same hex. That suite is the tie-breaker when a screen looks wrong.
+`PreloadBundle/protocol.json` is the bot's own file too, at `version` 18.
+
+**Packed text** (type 13, spec §8.1) is a Text whose words are codes of a table both ends hold.
+`MeshWXDecoder` turns it into the same `MeshWXText` a Text chunk gives, with `packed` beside it (the
+table's number, the request tag, and the body as it came, so the message re-encodes to its own
+bytes and a copy is recognised as one). Everything behind the decoder holds plain text and does not
+know the difference. The table is `PreloadBundle/text_table_1.json`, the bot's file byte for byte;
+`MeshWXTextTables` reads it on the first Request or Packed text and only uses it when it matches the
+SHA-256 in `protocol.json`. A chunk in a table the app lacks decodes to
+`MeshWXPayload.unreadableText`: its header, table and tag, and no words. There is no encoder for the
+words. `MeshWXPackedTextTests` compares the decoder with the bot's on a sample of real chunks, and on
+any file of them named by `MESHWX_PACKED_CORPUS`.
 
 ### Transport
 
@@ -123,7 +133,10 @@ One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced 
   fields the report did not carry arrive as
   unknown and are not shown, sky 15 has no icon, visibility 0 reads "under 1 mi".
   Forecasts: keyed by `point`; whole days, entry `i` dated the issue date plus `first / 2 + i`.
-- Text: reassembled by `(bot, group)` in `idx` order; a group with a missing chunk renders with a
+- Text and Packed text: reassembled by `(bot, group)` in `idx` order. A chunk starts a new reply when
+  its subject, total, table or request tag differs from the one held, when one is a Text and the
+  other a Packed text, or 11 minutes after the held reply's first chunk (the bot's ten-minute
+  `>part` window and a minute for its answer). A group with a missing chunk renders with a
   "missing part" marker, and `>part` for the missing chunks is offered (`WeatherPartsOffer`: from
   15 s after the newest chunk, within 10 min of the first; docs/MESHWX_UI.md §3.1 U-35).
 - Area sweeps: `areaSweeps`, newest first, at most 8 (docs/MESHWX_UI.md §17.4).
@@ -276,7 +289,8 @@ hop and fails silently once that route has gone stale. A flood needs no route. `
 takes the first six bytes of this radio's own public key as the sender, and floods the
 datagram with `CMD_SEND_CHANNEL_DATA`; the header carries the bot asked and this phone's own
 `seq` — a wrapping counter of the sender's, one per new request — and the body the request's
-`ts` in Unix seconds. There
+`ts` in Unix seconds. Flags bit 0 says the app reads Packed text; it is set on every Request while the
+app holds a code table, and a resend keeps it. There
 is **no acknowledgement** for a datagram — the answer on the channel is the acknowledgement —
 so `botRadioReceived` is never set for one. Unanswered after **10 s**, it goes out once more
 with the first send's `ts` and text under the **next** `seq`: repeaters drop a packet whose hash
@@ -312,7 +326,8 @@ identity, `>w <area>` by the warning's own area list (no digest follows either),
 any batch from the bot asked, `>f <point>` by that point, or from the bot asked a nearby point
 within 80 km or `0xFFFF`; a text
 reply settles and is owned only when its words match the request's argument
-(`WeatherTextMatch`, docs/MESHWX_UI.md §12); `>cov` is settled by a statement from the bot asked
+(`WeatherTextMatch`, docs/MESHWX_UI.md §12), unless it is a Packed text, whose tag says which request it
+answers (below); `>cov` is settled by a statement from the bot asked
 and by nothing else, since a statement describes whichever bot sent it, and it fills its slot with
 no content time because the message carries none. `>wmap [all] [states]` is settled only by the
 bot asked, and its five-minute slot is keyed by the states the sweep's own scope entries name; a
@@ -327,6 +342,22 @@ frame off somebody's loop never answers for the five-minute rule. `>radar … lo
 is settled by its first frame. A `NotAvailable` carries the request's letter (spec §9): radar is
 refused under `x`, `>part` under `p`. Silence has three causes the app cannot tell apart: range, the bot's
 per-sender limit, and its hourly packet budget (spec §14, §9).
+
+**The tag of a Packed text** (spec §19.3) is the first two bytes of the asking phone's key and the low
+byte of its Request's `ts`. From the bot asked, on the subject asked, this phone's tag settles the
+request whatever the words say, and any other tag settles nothing: that reply is kept as overheard,
+like somebody else's Text. The service keeps the tags of the last two minutes' Requests, because the
+bot takes a second ask of the same words for a copy and may send its only answer under the first
+one's `ts`. A reply with such a tag that comes after its request timed out settles nothing, but it is
+kept as this phone's, unless that request already has a reply. The tag 0, 0 (no Request behind the
+answer) and every Text go by their words. A `>part` settles by group and index as ever, and leaves the
+reply belonging to whoever asked for it.
+
+**A code table the app lacks** (spec §19.5): the chunk is neither shown nor stored. When its tag is
+this phone's, the request goes out once more as a new one, with a new `ts` and flags bit 0 clear, five
+seconds after the last send, and is then waited on and resent like any other. Meanwhile the first
+answer's other chunks match nothing. If the bot answers that one in an unreadable table too, the
+request ends as unanswered and the log says the app needs an update.
 
 Only the bot named answers, either way (spec §20): every bot on the channel decrypts a Request
 datagram and only the one its `bot` field names replies, and only the addressed bot can decrypt

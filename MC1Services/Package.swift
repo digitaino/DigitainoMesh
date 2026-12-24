@@ -39,7 +39,7 @@ let package = Package(
     // Dependency-free on purpose. It is a spec-driven binary format with nine official
     // wire vectors, and the only way to keep it honest is to run those vectors on every
     // build — which means `swift test` on macOS, with no radio, no BLE stack and no
-    // CoreBluetooth entitlement in the way. Foundation (and OSLog) only; nothing here
+    // CoreBluetooth entitlement in the way. Foundation, CryptoKit and OSLog only; nothing here
     // imports SwiftUI, MapKit or MeshCore.
     //
     // Resources are the eleven files of the spec §9 preload bundle: the wire carries

@@ -448,6 +448,26 @@ public enum MeshWXEncoder {
       total: message.total, text: message.text, wasCut: message.wasCut, source: source)
   }
 
+  /// A Packed text chunk (type 13, spec §8.1), its body written back as it was heard. Only a bot
+  /// turns words into codes.
+  static func packedText(
+    seq: UInt8, bot: UInt16, _ message: MeshWXText, _ packed: MeshWXPackedText,
+    source: MeshWXDataSource = .unstated
+  ) throws -> Data {
+    var out = try header(
+      seq: seq, bot: bot, type: .packedText,
+      flags: (message.wasCut ? MeshWXWire.flagTextCut : 0) | source.flagBits)
+    out.append(message.subject.rawValue)
+    out.append(message.group)
+    out.append(message.index)
+    out.append(message.total)
+    out.append(packed.table)
+    out.appendU16(packed.tag.asker)
+    out.append(packed.tag.ask)
+    out.append(packed.body)
+    return try checkSize(out, "packed text")
+  }
+
   /// Split a reply into Text chunks.
   ///
   /// Chunks never split a UTF-8 code point — an accented place name cut in half is two
@@ -592,8 +612,10 @@ public enum MeshWXEncoder {
   ///   - senderPrefix: the first six bytes of this phone's public key, in key order.
   ///   - timestamp: Unix seconds on the sender's clock; a resend repeats it.
   ///   - text: the §14 request, starting with `>`.
+  ///   - readsPackedText: flags bit 0, this app reads Packed text (type 13).
   public static func request(
-    seq: UInt8, bot: UInt16, senderPrefix: Data, timestamp: UInt32, text: String
+    seq: UInt8, bot: UInt16, senderPrefix: Data, timestamp: UInt32, text: String,
+    readsPackedText: Bool = false
   ) throws -> Data {
     guard senderPrefix.count == MeshWXWire.requestSenderPrefixSize else {
       throw MeshWXEncodeError.badCount(
@@ -605,7 +627,9 @@ public enum MeshWXEncoder {
     guard bytes.count <= MeshWXWire.maxRequestTextBytes else {
       throw MeshWXEncodeError.oversize(what: "request text", bytes: bytes.count)
     }
-    var out = try header(seq: seq, bot: bot, type: .request)
+    var out = try header(
+      seq: seq, bot: bot, type: .request,
+      flags: readsPackedText ? MeshWXWire.flagRequestReadsPackedText : 0)
     out.append(senderPrefix)
     out.appendU32(timestamp)
     out.append(contentsOf: bytes)
@@ -617,7 +641,7 @@ public enum MeshWXEncoder {
   public static func request(seq: UInt8, bot: UInt16, _ request: MeshWXRequest) throws -> Data {
     try self.request(
       seq: seq, bot: bot, senderPrefix: request.senderPrefix, timestamp: request.timestamp,
-      text: request.text)
+      text: request.text, readsPackedText: request.readsPackedText)
   }
 
   // MARK: - Area sweep (type 10, spec §12)
@@ -906,7 +930,11 @@ public enum MeshWXEncoder {
     case .digest(let digest): return try self.digest(seq: seq, bot: bot, digest, source: source)
     case .observations(let obs): return try observations(seq: seq, bot: bot, obs, source: source)
     case .forecast(let forecast): return try self.forecast(seq: seq, bot: bot, forecast, source: source)
-    case .text(let text): return try self.text(seq: seq, bot: bot, text, source: source)
+    case .text(let text), .unreadableText(let text):
+      if let packed = text.packed {
+        return try packedText(seq: seq, bot: bot, text, packed, source: source)
+      }
+      return try self.text(seq: seq, bot: bot, text, source: source)
     case .notAvailable(let na): return try notAvailable(seq: seq, bot: bot, na)
     case .coverage(let coverage): return try self.coverage(seq: seq, bot: bot, coverage)
     case .request(let request): return try self.request(seq: seq, bot: bot, request)

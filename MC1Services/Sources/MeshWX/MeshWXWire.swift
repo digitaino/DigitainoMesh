@@ -49,6 +49,8 @@ public enum MeshWXWire {
   static let forecastFixedSize = 12
   static let forecastPeriodSize = 5
   static let textFixedSize = 8
+  /// A Text's eight bytes, the code table's number and the request tag, before the codes (spec §8.1).
+  static let packedTextFixedSize = 12
   static let notAvailableSize = 6
   /// Header, centre, radius, station cap and the office count, before the offices themselves
   /// and the counted run list (spec §10).
@@ -223,6 +225,11 @@ public enum MeshWXWire {
   /// cannot tell a reply with a hole in it from one that ends early on purpose.
   static let flagTextCut: UInt8 = 0x1
 
+  // MARK: Request flags nibble (spec §11)
+
+  /// Bit 0: this app reads Packed text, so a narrative answer may come as type 13.
+  static let flagRequestReadsPackedText: UInt8 = 0x1
+
   // MARK: Data source (spec §2.2, revision 7)
   //
   // Bits 3-2 of the flags nibble, on every type that carries weather. The one exception is a
@@ -302,9 +309,9 @@ public enum MeshWXWire {
   static let radarProductShift: UInt8 = 2
 }
 
-/// The eleven structured message types (spec §2.2, high nibble of the type byte).
+/// The structured message types (spec §2.2, high nibble of the type byte).
 ///
-/// Nibbles 12-15 are free for third-party experiments, so this is deliberately not
+/// Nibbles 12, 14 and 15 are free for third-party experiments, so this is deliberately not
 /// exhaustive over the nibble: ``MeshWXHeader/rawType`` keeps the byte and receivers
 /// ignore what they do not know.
 public enum MeshWXMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable {
@@ -326,6 +333,9 @@ public enum MeshWXMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable 
   /// Spec revision 11, §13: one tile of a radar picture, as a quadtree of two-bit levels. The
   /// number revision 2 reserved "for a future structured product".
   case radar = 11
+  /// Spec §8.1: a Text whose words are codes of a table both ends hold. Sent only in answer to a
+  /// Request whose flags bit 0 is set.
+  case packedText = 13
 }
 
 /// Where the weather in a message came from (spec §2.2, revision 7: flags bits 3-2).

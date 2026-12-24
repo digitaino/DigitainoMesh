@@ -871,7 +871,8 @@ struct WeatherServiceTests {
     let transport = SessionWeatherTransport(session: session)
 
     try await transport.sendChannelRequest(
-      text: ">d", botID: 0x041D, timestamp: Date(timeIntervalSince1970: 1_789_660_000), seq: 1)
+      text: ">d", botID: 0x041D, timestamp: Date(timeIntervalSince1970: 1_789_660_000), seq: 1,
+      readsPackedText: false)
 
     let sent = try #require(await session.sendChannelDataInvocations.first)
     #expect(await session.sendChannelDataInvocations.count == 1)
@@ -886,7 +887,8 @@ struct WeatherServiceTests {
 
     // The slot is found once and remembered; nothing goes out as a DM.
     try await transport.sendChannelRequest(
-      text: ">d", botID: 0x041D, timestamp: Date(timeIntervalSince1970: 1_789_660_000), seq: 1)
+      text: ">d", botID: 0x041D, timestamp: Date(timeIntervalSince1970: 1_789_660_000), seq: 1,
+      readsPackedText: false)
     #expect(await session.getChannelIndices == [0, 1, 2])
     #expect(await session.sendMessageInvocations.isEmpty)
   }
@@ -902,12 +904,12 @@ struct WeatherServiceTests {
       ChannelInfo(index: 31, name: WeatherChannel.name, secret: WeatherChannel.secret), at: 31)
 
     let fromTable = SessionWeatherTransport(session: session, storedWeatherSlot: { 31 })
-    try await fromTable.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0)
+    try await fromTable.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0, readsPackedText: false)
     #expect(await session.sendChannelDataInvocations.last?.channelIndex == 31)
     #expect(await session.getChannelIndices.isEmpty, "the table answered; the radio was not asked")
 
     let scanning = SessionWeatherTransport(session: session)
-    try await scanning.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0)
+    try await scanning.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0, readsPackedText: false)
     #expect(await session.sendChannelDataInvocations.last?.channelIndex == 31)
     #expect(await session.getChannelIndices.contains(31))
     #expect(await session.sendMessageInvocations.isEmpty, "nothing went out as a DM")
@@ -920,7 +922,7 @@ struct WeatherServiceTests {
     await noChannel.setCurrentSelfInfo(F.selfInfo())
     await #expect(throws: WeatherTransportError.self) {
       try await SessionWeatherTransport(session: noChannel)
-        .sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0)
+        .sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0, readsPackedText: false)
     }
 
     // The radio has the channel but has not said who it is, so no sender prefix can be named.
@@ -929,7 +931,7 @@ struct WeatherServiceTests {
       ChannelInfo(index: 1, name: WeatherChannel.name, secret: WeatherChannel.secret), at: 1)
     await #expect(throws: WeatherTransportError.self) {
       try await SessionWeatherTransport(session: noKey)
-        .sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0)
+        .sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0, readsPackedText: false)
     }
 
     // Firmware older than v1.15.0: the command does not exist, and the gate says so before
@@ -940,7 +942,7 @@ struct WeatherServiceTests {
       ChannelInfo(index: 1, name: WeatherChannel.name, secret: WeatherChannel.secret), at: 1)
     let gated = SessionWeatherTransport(session: old, supportsChannelData: { false })
     await #expect(throws: WeatherTransportError.self) {
-      try await gated.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0)
+      try await gated.sendChannelRequest(text: ">d", botID: F.botID, timestamp: F.t0, seq: 0, readsPackedText: false)
     }
     #expect(await old.sendChannelDataInvocations.isEmpty)
     #expect(await old.getChannelIndices.isEmpty)
