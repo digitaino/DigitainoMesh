@@ -160,10 +160,19 @@ struct WeatherConditionsSection: View {
         }
         // How old the number is, always. It was a tap away for one build, and the owner missed it on
         // the first look: a temperature with no time on it is not a reading.
-        Text(age(reading, attributed: attributed))
-          .font(.footnote)
-          .foregroundStyle(reading.isStale ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-          .padding(.top, 2)
+        // The line ends in the arrow every row that opens something carries: it is the one sign on
+        // the page that the block opens the station.
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(age(reading, attributed: attributed))
+            .font(.footnote)
+            .foregroundStyle(reading.isStale ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
+          Spacer(minLength: 0)
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+        .padding(.top, 2)
       }
       .fixedSize(horizontal: false, vertical: true)
       .contentShape(.rect)
