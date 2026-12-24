@@ -742,8 +742,8 @@ public struct MeshWXText: Sendable, Hashable, Codable {
   public var index: UInt8
   public var total: UInt8
   public var text: String
-  /// Flags bit 0 (spec §8, revision 7): the product ran past ``MeshWXWire/maxTextChunks``
-  /// chunks and the bot dropped the tail, cutting at a sentence boundary.
+  /// Flags bit 0 (spec §8, revision 7): the product was longer than one reply can hold (8 packets
+  /// as Text, 4 as Packed text) and the bot dropped the tail, cutting at a sentence boundary.
   ///
   /// Set on every chunk of a cut reply, so a phone that never received the last one still knows
   /// the reply is short of the product. It is not the same claim as a missing chunk: a hole is
@@ -1313,8 +1313,10 @@ public struct MeshWXRadarTile: Sendable, Hashable, Codable {
 /// it pulled a four-megabyte composite off the internet for every answer; revision 11 brings it
 /// back cut from the mosaics the dish already receives, as a quadtree of two-bit levels that fits
 /// a 165-byte datagram — 131 bytes for Dallas under a squall line, 13 for a clear tile. When the
-/// fine picture does not fit, the same tile goes out at half the detail (``isCoarse``) rather than
-/// in two packets: there is no `>part` for radar and never will be.
+/// fine picture does not fit, the bot merges squares of cells until it does and sends an ordinary
+/// 32 × 32 tile, never two packets: there is no `>part` for radar and never will be. A bot from
+/// before 24 December 2026 sends the tile at half the detail instead (``isCoarse``), which is
+/// still decoded.
 public struct MeshWXRadar: Sendable, Hashable, Codable {
   /// Unix minutes: the time **printed on the radar picture**. Not when the bot received the
   /// mosaic, not when it sent the packet. The age on screen is measured from this, so a tile
@@ -1390,7 +1392,8 @@ public struct MeshWXRadar: Sendable, Hashable, Codable {
   }
 
   /// A 32 × 32 grid as 16 × 16, each coarse cell the **highest** of the four it replaces — the
-  /// reference's `radar_coarsen`, and what a bot does when the fine tile does not fit.
+  /// reference's `radar_coarsen`, and how a bot from before 24 December 2026 fits a busy tile into
+  /// one packet.
   ///
   /// Here rather than on the bot's side alone because the app's own tests fabricate tiles, and a
   /// coarsening that disagreed with the bot's would make every coarse vector fail for the wrong

@@ -26,7 +26,13 @@ Reactions. Sent reactions keep the emoji first, as before. Reactions in the old 
 
 Background battery check. From MeshCore One 1.9: iOS may wake the app now and then to refresh battery readings.
 
-What to try. Change radios with pinned channels and check the pins, levels and regions. Search for an old message and open it. Open each map. Hold a message and try its route screens. React to a message, a picture and a tune. Tap a weather alert while the app is closed.
+Weather. The tool is now two views, Now and Map, and opens from a card at the top of Tools. The weather radio's page says in plain words whether it is working, or what is wrong.
+
+Longer weather reports. A long report such as the forecast discussion now carries more of the text, about 2,000 characters where about 1,200 fit before, in at most four packets instead of eight. This needs this build and a weather radio updated on or after 24 December 2026. With an older weather radio or an older build, the reports arrive as before.
+
+Weather radar. The heaviest rain, from 50 dBZ, now shows as heavy; much of it used to show as moderate. A busy picture is sharper. Both come from the updated weather radio and need no new build. The same update marks the days with snow or ice in the forecast, which were mostly missed before.
+
+What to try. Change radios with pinned channels and check the pins, levels and regions. Search for an old message and open it. Open each map. Hold a message and try its route screens. React to a message, a picture and a tune. Tap a weather alert while the app is closed. In Weather, ask for the forecast discussion and see how far the text goes. Tap the last row on Now and check that what it says about the weather radio is right.
 
 Unchanged: everything in the 1.7.1 build below. New text is in all 12 languages.
 

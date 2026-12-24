@@ -15,7 +15,8 @@ import MeshWX
 public enum WeatherRequest: Sendable, Hashable, Codable {
   /// `>d` — the active-warning digest.
   case digest
-  /// `>w` — every active warning in coverage (at most 6, newest first), then a digest.
+  /// `>w` — every active warning in coverage (at most 6, the most severe first, then the soonest
+  /// to expire), then a digest.
   case activeWarnings
   /// `>w SV.W.EWX.42` — one warning by identity (`event.office.etn`), or Not available. No
   /// digest follows.

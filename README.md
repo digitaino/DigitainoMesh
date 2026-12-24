@@ -21,8 +21,9 @@ This branch (`v2`) is a rebuild on top of upstream v1.3.0. The fork's own featur
 - Message search
 - Reactions
 - Chat gestures
+- MeshWX weather (alerts, conditions, forecast and radar over the mesh)
 
-Signal Survey, weather, and route sharing from the previous fork line are **dropped for now** and will be reconsidered as separate, redesigned features. See [BETA_CHANGES.md](BETA_CHANGES.md) for the running beta log.
+Signal Survey and route sharing from the previous fork line are **dropped for now** and will be reconsidered as separate, redesigned features. See [BETA_CHANGES.md](BETA_CHANGES.md) for the running beta log.
 
 ## Beta and feedback
 

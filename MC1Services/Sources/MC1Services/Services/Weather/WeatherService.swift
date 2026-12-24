@@ -1303,8 +1303,9 @@ public actor WeatherService {
   ///
   /// The resend repeats the first send's `ts` and text, so to the bot it is a copy of one request
   /// and not a second one — the bot keys copies on sender, `ts` and text, never on `seq` — and it
-  /// is answered again only once its last answer is 12 s gone, so a resend can never double the
-  /// airtime of an answer. It goes out under the **next `seq`** (phase 2, 18 October 2026): the
+  /// is answered again only once its last answer is 7 s gone (12 s for a DM). A quicker copy costs
+  /// no airtime, and this resend at 10 s, sent only when no answer was heard, is normally
+  /// answered. It goes out under the **next `seq`** (phase 2, 18 October 2026): the
   /// same bytes again have the same packet hash, and every repeater that carried the first send
   /// drops the second as already seen, so the retry that was meant to get through a lost hop never
   /// left the first repeater. Nothing here waits on a confirmation: a datagram has none, which is

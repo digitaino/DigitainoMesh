@@ -244,7 +244,7 @@ public struct WeatherKeyPoints: Sendable, Hashable {
   /// A discussion is rewritten two to four times a day, and its points name weekdays.
   public static let freshFor: TimeInterval = 24 * 60 * 60
   /// From here the page says how old they are and offers to ask again. Nothing refreshes them by
-  /// itself: a discussion is eight packets on a shared channel.
+  /// itself: a discussion is up to four packets on a shared channel, or eight as plain Text.
   public static let olderFrom: TimeInterval = 6 * 60 * 60
 
   public func isOlder(now: Date) -> Bool { now.timeIntervalSince(writtenAt) >= Self.olderFrom }

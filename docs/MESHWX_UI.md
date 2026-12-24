@@ -220,7 +220,7 @@ the screen half, and §18 is the screens.
 | # | Finding | Decision |
 |---|---|---|
 | U-41 | 2026-09-20, the owner, after the map work: *can you take a look at what comes down over the GOES satellite that we could use to provide some type of radar coverage on the app?* The dish had been receiving the Weather Service's radar mosaics all along — one national and fourteen regional GIFs, a new one of each every 15 minutes — and the bot opened none of them, because it only opens `.TXT`. Radar had been in the v4 protocol and was cut on 14 September for pulling a 4 MB composite off the internet, about 11 GB a day | **Adopted, and request-only** (the owner, on the findings: *yes, write up revision 11 and build it, request-only to start*). A **Radar section on the place page** after the forecast, and a **radar screen** under it (§18). Nothing asks on its own: no request on appear, none on a pull, none on a timer, and **Update never plans one** (spec §13: request only). The only thing that sends is a tap on a button, the way the alert map has worked since U-37 — the difference being that this button costs one packet and that one costs eight. A scheduled radar broadcast is deliberately not in this cut |
-| U-42 | An answer that could be several packets would need `>part`, a progress line, a partial-picture state and a repair button — the whole of §17's machinery for a product a reader glances at | **Adopted: one packet, always.** A tile is a 32 × 32 quadtree of two-bit levels, 131 bytes for Dallas under a squall line and 13 for a clear square. When the fine picture does not fit, the radio sends the **same square at half the detail** (16 × 16, each coarse cell the highest of the four it replaces) rather than a second packet: there is no `>part` for radar and never will be. So the cost line on every radar ask is the constant "1 packet", at every width, held or not — and the screen says the coarse picture is coarse in one quiet line rather than hiding it |
+| U-42 | An answer that could be several packets would need `>part`, a progress line, a partial-picture state and a repair button — the whole of §17's machinery for a product a reader glances at | **Adopted: one packet, always.** A tile is a 32 × 32 quadtree of two-bit levels, 131 bytes for Dallas under a squall line and 13 for a clear square. When the fine picture does not fit, the radio sends the **same square at half the detail** (16 × 16, each coarse cell the highest of the four it replaces) rather than a second packet: there is no `>part` for radar and never will be. So the cost line on every radar ask is the constant "1 packet", at every width, held or not — and the screen says the coarse picture is coarse in one quiet line rather than hiding it. *Since 24 December 2026 the bot simplifies such a picture instead, merging squares of cells until it fits, and sends it as an ordinary 32 × 32 tile (spec §13.2).* |
 | U-43 | "Rain" was the obvious word for every sentence on the card | **Rejected.** Radar sees **snow**, and sleet, and a January picture captioned "Nearest rain 45 km NW" would be wrong in the one season it matters most. Every sentence says **precipitation**: "Heavy precipitation at Austin.", "Dry at Austin. Nearest precipitation 45 km NW." It is a longer word and it is the true one. The forecast's own rows keep "rain", where the wire does say rain |
 | U-44 | The width control wanted a number: 2°, 4°, 8°, or the kilometres a reader would actually recognise | **Adopted: names, not kilometres.** The control reads **Local · Regional · Wide** (zoom 0, 1, 2). A tile is two degrees, which is 222 km tall everywhere and a different width at every latitude — 214 km across at Austin, 125 km at Anchorage — so a number on the segment would be right on one parallel and wrong on all the others. Zoom 3 exists on the wire and is **not offered**: a 16° square drawn 50 km to a cell is a picture of eight states and answers nothing anybody opens a radar screen to ask |
 | U-45 | A radar picture with a time on it is read as *now* far more often than it is read as old, and this one comes over a mesh that can hold a packet in a queue for an hour | **Adopted: two ages, and they say different things.** From **30 minutes** the time line takes the caution tone and adds "Precipitation has moved since." — two mosaics have been made since, so either the radio missed them or the phone did, and the picture is still drawn because where a storm was half an hour ago beats nothing. Past **120 minutes** the tile is not drawn at all (`WeatherRadarPick`): two hours of weather is not this weather. Both are measured from the time **printed on the picture** and never from when the packet arrived — a tile drained out of the radio's queue an hour late is an hour older than it looks |
@@ -1107,7 +1107,10 @@ so the text ends where a sentence does.
    discussion has no key at all, and a `>wt` narrative carries no office or tracking number.
    Could the bot echo the request's argument in the first chunk (`STORM TX`, `AFD EWX`,
    `SV.W.EWX.42`)? *In part: since revision 3 `>metar` and `>taf` replies open `METAR <ICAO>` /
-   `TAF <ICAO>` and never carry another station's report; the others are still open.*
+   `TAF <ICAO>` and never carry another station's report. Since 24 December 2026 every chunk of a
+   Packed text carries a tag that names the Request it answers (spec §8.1, §19.3), and the app
+   matches on that. Plain Text, from an older bot or in answer to a DM, is still matched by its
+   words.*
 
 ## 15. Not in this cut
 
@@ -1475,8 +1478,10 @@ the legend, then the width control and the ask.
   A width nothing is held for is still a map of the square the ask would fill.
 - **What it says.** The summary sentences, then the time line, then the honest lines: "Part of
   this area is outside the radar picture." in orange when the picture is partial, and
-  "A busy picture, sent at half detail to fit one packet." quietly when it is coarse. Last, where
-  it came from: "Cut from the Southern Plains mosaic. · Via GOES satellite" (§12.1).
+  "A busy picture, sent at half detail to fit one packet." quietly when it is coarse, which only a
+  bot from before 24 December 2026 sends. A current bot simplifies a busy picture until it fits,
+  still at 32 × 32, and nothing on the wire says so. Last, where it came from: "Cut from the
+  Southern Plains mosaic. · Via GOES satellite" (§12.1).
 - **The legend.** Three swatches — Light, Moderate, Heavy — in the picture's own colours. They are
   never an alert tint, in either theme and in either client.
 - **The width.** A segmented control: **Local · Regional · Wide**, zoom 0, 1 and 2. Each width
@@ -1561,10 +1566,12 @@ tried it (U-61); type 12 is free again.
 
 ## 19. Reading a report
 
-The bot joins every line of a product with single spaces and cuts it to eight chunks, about 1,190
-characters. The app showed that run of text in typewriter type: on 23 December the line "Hard and
-light freezes are in store for Thursday and Friday mornings" was in the middle of 1,133 characters
-of grey. The office's own marks survive the joining, and `WeatherReportReading` reads them back:
+The bot joins every line of a product with single spaces and cuts it to what the reply can hold:
+about 2,000 characters in four packets as Packed text, which is what this app asks for, or about
+1,190 in eight as plain Text, from an older bot or when the request goes by DM. The app showed that
+run of text in typewriter type: on 23 December the line "Hard and light freezes are in store for
+Thursday and Friday mornings" was in the middle of 1,133 characters of grey. The office's own marks
+survive the joining, and `WeatherReportReading` reads them back:
 
 - `.SHORT TERM...` opens a section, `&&` and `$$` close one, "(Tonight through Thursday night)" is
   its period and "Issued at 1055 PM CST …" when it was written, in the office's zone;
@@ -1672,8 +1679,9 @@ checked against weather.gov and are the forecaster's own. What was around them w
 - The card read as if it were about the town. It is titled **From the forecaster** and says whose area
   it is for and when it was written, or received when the office does not say.
 - A point stays in the list after its time has passed, because the office leaves it there.
-- Update does not ask for the discussion, which is up to eight packets. From **six hours**
-  (`WeatherKeyPoints.olderFrom`) the time turns orange and **Get the latest** is offered under the points.
+- Update does not ask for the discussion, which is up to four packets, or eight from a bot that answers
+  in plain Text. From **six hours** (`WeatherKeyPoints.olderFrom`) the time turns orange and **Get the
+  latest** is offered under the points.
 
 Each point opens `WeatherKeyPointView`. It reads the forecaster's words and never adds to them
 (`WeatherKeyPointDetail`):

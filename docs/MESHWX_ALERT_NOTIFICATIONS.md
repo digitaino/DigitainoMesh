@@ -48,7 +48,7 @@ APNs is not part of the plan.
 | Step | What happens | Where |
 |---|---|---|
 | 1 | The bot replays NWS products into per-zone VTEC state. An event is "active" while any zone's end time is ahead, **including zones whose start is days away**, so a watch for Wednesday is broadcast on Tuesday at issuance | `meshwx/meshcore_weather/protocol/vtec_events.py:50-51, 61-63, 117-119` |
-| 2 | Each warnings run sends a Warning (type 1) for every new or materially changed identity (expiry to the minute, tags, zone set, vertex count; revision 12 adds the start). Wording-only reissues (NWS `CON` statements) send nothing, and nothing is sent when a watch's start time arrives | `schedule/executor.py:47-90`, `protocol/v5_builders.py:345-360` |
+| 2 | Each warnings run sends a Warning (type 1) for every new or materially changed identity (expiry to the minute, tags, zone set, vertex count; revision 12 adds the start). Wording-only reissues (NWS `CON` statements) send nothing, and nothing is sent when a watch's start time arrives. Since 24 December 2026 a moved polygon is also sent again, and a start that has passed is left out of the comparison (spec §3.6) | `schedule/executor.py:47-90`, `protocol/v5_builders.py:345-360` |
 | 3 | New `TO.W`, `SV.W`, `FF.W`, `EW.W` go out once more, same content, new `seq`, 90 s later in code (the spec says "about two minutes"). A watch gets no repeat | `executor.py:24, 62-67, 76`; `v5_builders.py:30`; spec §3 |
 | 4 | Every packet the bot hears no repeater echo for is resent once, byte for byte, same `seq` | spec §2.4 |
 | 5 | A Cancel (type 2) only when an identity ends more than 5 minutes before its stored expiry; a Digest (type 3) every 3 hours and one minute after any cancel | `executor.py:79-88`; spec §4, §5 |

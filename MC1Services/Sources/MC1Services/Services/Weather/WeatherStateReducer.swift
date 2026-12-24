@@ -1076,8 +1076,8 @@ public enum WeatherStateReducer {
 
   /// Spec revision 13, "State": one **frame** per `(tile, taken)`, newest `taken` first.
   ///
-  /// There is no assembly here and never will be — a radar answer is one packet, or the same tile
-  /// at half the detail — so the whole rule is which pictures to keep. Three parts:
+  /// There is no assembly here and never will be — a radar answer is one packet — so the
+  /// whole rule is which pictures to keep. Three parts:
   ///
   /// - A **different** `taken` is another frame, older or newer, and is kept beside the others:
   ///   the loop plays them (§13.5). Until revision 13 an older one changed nothing.

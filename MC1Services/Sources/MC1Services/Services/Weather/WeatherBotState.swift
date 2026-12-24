@@ -294,8 +294,8 @@ public struct WeatherTextAssembly: Sendable, Hashable, Codable {
   /// chunks. They agree — one reply is built from one product — so this is the newest stated
   /// value, and a chunk that states nothing never erases one that did.
   public var source: MeshWXDataSource
-  /// Any chunk said the product was longer than 8 packets and the bot dropped the tail (spec
-  /// §8, revision 7).
+  /// Any chunk said the product was longer than one reply can hold (8 packets as Text, 4 as
+  /// Packed text) and the bot dropped the tail (spec §8, revision 7).
   ///
   /// Not the same claim as a hole in ``orderedChunks``: a hole is a chunk the air ate, and asking
   /// again may fill it. This is the whole reply the bot will ever send for that request, cut at a
