@@ -114,8 +114,8 @@ struct WeatherScreenContext: Sendable {
   var gapState: WeatherBotState?
   /// Every bot's radar tiles in one list (spec revision 11, §13). Not the source bot's alone: the
   /// lattice is shared, so a tile of this square from the radio next door is a picture of the same
-  /// storm, and the radar screen's width control has to see all of them to say what is held for a
-  /// width. The snapshot's own card is built from exactly this list.
+  /// storm, and the Map's radar page has to see all of them to say what is held of a
+  /// square. The snapshot's own card is built from exactly this list.
   var radarTiles: [WeatherStoredRadarTile] = []
   /// A held warning is placed by areas whose outlines have not loaded.
   var needsGeometry = false

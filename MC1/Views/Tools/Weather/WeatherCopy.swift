@@ -876,17 +876,17 @@ enum WeatherCopy {
       return L10n.Weather.Weather.RequestName.forecastAt(
         WeatherRequest.coordinateKey(latitude: latitude, longitude: longitude))
     case let .radar(latitude, longitude, _):
-      // The coordinate, which is what the request carries; the lattice turns it into the tile
+      // The coordinate as the request writes it, "30,-98"; the lattice turns it into the tile
       // (revision 11, §13).
       return withSubject(
         L10n.Weather.Weather.Radar.Request.title,
-        WeatherRequest.coordinateKey(latitude: latitude, longitude: longitude))
+        WeatherRequest.radarKey(latitude: latitude, longitude: longitude))
     case let .radarLoop(latitude, longitude, _, _):
-      // "Radar, last hour · 30.267,-97.743" (revision 13, §13.5). The pictures it listed as held
-      // are the wire's business, not the row's.
+      // "Radar, last hour · 30,-98" (revision 13, §13.5). The pictures it listed as held are the
+      // wire's business, not the row's.
       return withSubject(
         L10n.Weather.Weather.Radar.Loop.Request.title,
-        WeatherRequest.coordinateKey(latitude: latitude, longitude: longitude))
+        WeatherRequest.radarKey(latitude: latitude, longitude: longitude))
     }
   }
 
@@ -954,7 +954,7 @@ enum WeatherCopy {
     case .coverage:
       return L10n.Weather.Weather.RequestName.coverage
     case let .radar(tile, frames):
-      // The square of earth, named the way the radar screen names it: the width, then the centre
+      // The square of earth, named the way Channel traffic names it: the width, then the centre
       // in degrees. Nothing on the wire says who asked for a tile and the lattice means several
       // people may have, so the row names the picture and claims nothing about the question
       // (spec revision 11, §13). Several frames of it held: "5 pictures" (revision 13).
@@ -1004,12 +1004,11 @@ enum WeatherCopy {
 
   // MARK: - Radar (§18)
 
-  /// "Local", "Regional", "Wide" — and **nil** for zoom 3, which exists on the wire and is not
-  /// offered (docs/MESHWX_UI.md §3.1 U-44).
+  /// "Local", "Regional", "Wide": what Channel traffic and Saved weather call a packet's size. **Nil** for
+  /// zoom 3, which exists on the wire and is never asked for (docs/MESHWX_UI.md §3.1 U-44).
   ///
-  /// Not kilometres, which is the whole of the owner's decision: a tile is two degrees, 222 km
-  /// tall everywhere and a different width at every latitude, so a number on the control would be
-  /// wrong everywhere but one parallel.
+  /// Not kilometres: a tile is two degrees, 222 km tall everywhere and a different width at every
+  /// latitude, so a number would be wrong everywhere but one parallel.
   static func radarWidthName(_ zoom: Int) -> String? {
     switch zoom {
     case 0: L10n.Weather.Weather.Radar.Width.local
@@ -1019,14 +1018,15 @@ enum WeatherCopy {
     }
   }
 
-  /// The tile's centre, in the same three decimals a request is written in — a square of earth has
+  /// The tile's centre, in three decimals — a square of earth has
   /// no name, and its middle is the one thing about it a reader can place on a map.
   static func radarCentre(_ tile: MeshWXRadarTile) -> String {
     let half = tile.spanDegrees / 2
     return WeatherRequest.coordinateKey(latitude: tile.south + half, longitude: tile.west + half)
   }
 
-  /// "Picture from 6:38 PM · 12 min old", and from 30 minutes "· Precipitation has moved since."
+  /// "Picture from 6:38 PM · 12 min old". That the precipitation has moved since is a line of its own on
+  /// the screens with room for it (`Radar.moved`).
   ///
   /// The age is the **picture's** own, measured from the time printed on it (``WeatherRadarAge``)
   /// and never from when the packet arrived: a tile drained from the radio's queue an hour late is
@@ -1041,10 +1041,80 @@ enum WeatherCopy {
       parts.append(L10n.Weather.Weather.Time.old(
         WeatherFormatting.duration(seconds: Double(picture.age.minutes) * 60)))
     }
-    // The caution the tone alone cannot carry: half an hour is two mosaics, and a reader looking
-    // at where a storm was two mosaics ago has to be told that is what they are looking at.
-    if picture.age.isOld { parts.append(L10n.Weather.Weather.Radar.moved) }
     return parts.joined(separator: " · ")
+  }
+
+  /// The line under "Radar" in the map's panel, at every height: which picture is on the map and how
+  /// old it is, in the caution tone from half an hour. Nothing about a request goes here.
+  ///
+  /// While the loop plays, or is paused on an older picture, that picture's time and its place among the
+  /// ones held: "6:08 PM · 2 of 4".
+  ///
+  /// - Parameter shown: `WeatherRadarPlayer.position(in:)`.
+  static func radarHeader(
+    page: WeatherRadarPage?, shown: UInt32? = nil, isPlaying: Bool = false, now: Date, calendar: Calendar,
+    locale: Locale
+  ) -> (text: String, isCaution: Bool) {
+    guard let page, let picture = page.picture else { return (L10n.Weather.Weather.Radar.noneRecent, false) }
+    let frames = page.loop.frames
+    if let index = frames.firstIndex(where: { $0.takenMinutes == shown }), isPlaying || index < frames.count - 1 {
+      let time = WeatherFormatting.clockTime(frames[index].takenAt, now: now, calendar: calendar, locale: locale)
+      return (
+        L10n.Weather.Weather.Radar.Loop.frame(time, index + 1, frames.count),
+        WeatherRadarAge.make(takenMinutes: frames[index].takenMinutes, now: now).isOld
+      )
+    }
+    return (radarTime(picture, now: now, calendar: calendar, locale: locale), picture.age.isOld)
+  }
+
+  /// At the right of "See further out" and "See closer": when the picture held of that square was taken,
+  /// in the caution tone from half an hour. Nil when none is held.
+  static func radarStepTime(
+    _ step: WeatherRadarPage.Step, now: Date, calendar: Calendar, locale: Locale
+  ) -> (text: String, isCaution: Bool)? {
+    step.takenAt.map {
+      (WeatherFormatting.clockTime($0, now: now, calendar: calendar, locale: locale), step.isOld)
+    }
+  }
+
+  /// "Up to 4 packets", or "1 packet" when only one can be missing. The figure is
+  /// `WeatherRadarLoop.packetCost`, an estimate.
+  static func radarLoopCost(_ packets: Int) -> String {
+    packets == 1 ? WeatherAreaMapCopy.packets(1) : L10n.Weather.Weather.Radar.Loop.cost(packets)
+  }
+
+  /// What the Radar button over the map says: the time of the picture on the map while there is one,
+  /// else "Radar".
+  ///
+  /// - Parameter shown: `WeatherRadarPlayer.position(in:)`.
+  static func radarButton(
+    isOn: Bool, page: WeatherRadarPage?, shown: UInt32? = nil, now: Date, calendar: Calendar, locale: Locale
+  ) -> (text: String, isTime: Bool, isCaution: Bool) {
+    guard isOn, let page, let picture = page.picture else {
+      return (L10n.Weather.Weather.Radar.title, false, false)
+    }
+    let stored = page.loop.frames.first { $0.takenMinutes == shown } ?? picture.stored
+    return (
+      WeatherFormatting.timeOfDay(stored.takenAt, calendar: calendar, locale: locale), true,
+      WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now).isOld
+    )
+  }
+
+  /// A color's name in the key: "Light", "Moderate", "Heavy".
+  static func radarLevel(_ level: MeshWXRadarLevel) -> String {
+    switch level {
+    case .heavy: L10n.Weather.Weather.Radar.Level.heavy
+    case .moderate: L10n.Weather.Weather.Radar.Level.moderate
+    // A dry cell has no color, so the key never names it.
+    case .light, .none: L10n.Weather.Weather.Radar.Level.light
+    }
+  }
+
+  /// "Cut from the Southern Plains mosaic. · Via GOES satellite": which of the Weather Service's
+  /// pictures the square came out of, and how the radio got it (§12.1). Nil when neither is known.
+  static func radarOrigin(_ picture: WeatherRadarPicture) -> String? {
+    let parts = [radarMosaic(picture.stored.radar.product), dataSource(picture.stored.source)].compactMap(\.self)
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   /// What the picture says about the place, in the sentences of docs/MESHWX_UI.md §18.3.

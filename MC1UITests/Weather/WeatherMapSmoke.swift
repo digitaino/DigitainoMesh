@@ -29,7 +29,8 @@ final class WeatherMapSmoke: XCTestCase {
     driver.snap("states")
     closePage(driver, "the state picker")
 
-    // The radar, and back. The layer stays on when its page is closed, so it is turned off after.
+    // The radar, and back. Closing its page leaves the layer on: one tap opens the page again, and a tap
+    // with the page open turns the layer off.
     let radar = driver.element(WeatherID.mapRadar)
     if radar.exists, !radar.isSelected {
       radar.tap()
@@ -37,6 +38,11 @@ final class WeatherMapSmoke: XCTestCase {
       XCTAssertTrue(radar.isSelected, "the radar button did not turn on")
       driver.snap("radar")
       closePage(driver, "the radar")
+      XCTAssertTrue(radar.isSelected, "closing the radar page turned the radar off")
+      radar.tap()
+      driver.settle(1)
+      XCTAssertTrue(radar.isSelected, "one tap turned the radar off instead of opening its page")
+      XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "one tap did not open the radar page again")
       radar.tap()
       driver.settle(0.5)
       XCTAssertFalse(radar.isSelected, "the radar button did not turn off")

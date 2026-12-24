@@ -7,8 +7,8 @@ import SwiftUI
 /// showed, which was mostly nothing.
 ///
 /// A place with no coordinate has no section at all, because a tile is decided by a coordinate and
-/// by nothing else. The map here is a **still**: the whole row opens the radar screen, where it
-/// zooms, carries the alert outlines and the width control, and asks for a new picture.
+/// by nothing else. The map here is a **still**: the whole row opens the Map's radar page on the same
+/// picture, where it zooms and carries the alert outlines. The ask renews the square in the still.
 struct WeatherRadarSection: View {
   @Environment(\.appTheme) private var theme
 
@@ -21,10 +21,6 @@ struct WeatherRadarSection: View {
   @State private var drawing = WeatherMapDrawing()
   /// Compact height is a landscape iPhone, where a full-width square is twice the screen.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-  /// The page's own ask is the narrowest width: the one that is actually about the place. The
-  /// radar screen offers the others.
-  private var request: WeatherRequest? { screen.radarRequest(zoom: WeatherRadarCard.pageZoom) }
 
   var body: some View {
     switch screen.radar {
@@ -93,19 +89,8 @@ struct WeatherRadarSection: View {
 
   private func heldSection(_ picture: WeatherRadarPicture) -> some View {
     Section {
-      // The width, quietly, and only when it is not the one this card's ask would fetch: a tile
-      // somebody else asked for at another width is a picture of a bigger square than the button
-      // below offers, and the card says which rather than letting the reader assume.
-      WeatherValueRow(alignment: .firstTextBaseline) {
-        WeatherCardHeading(title: L10n.Weather.Weather.Radar.title)
-      } trailing: {
-        if picture.isWiderThanAsked, let width = WeatherCopy.radarWidthName(picture.stored.tile.zoom) {
-          Text(width)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-      }
-      .listRowSeparator(.hidden)
+      WeatherCardHeading(title: L10n.Weather.Weather.Radar.title)
+        .listRowSeparator(.hidden)
 
       Button(action: onOpen) {
         VStack(alignment: .leading, spacing: 8) {
@@ -130,10 +115,16 @@ struct WeatherRadarSection: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityIdentifier("weather.radar.open")
 
-      ask(title: L10n.Weather.Weather.Radar.askNewer)
+      // One line under the button at most: a weather radio that has been quiet is said in orange, and how
+      // often pictures are made is on the Map's radar page (docs/MESHWX_UI.md §3.1 U-56, U-57).
+      WeatherRadarAskRow(
+        screen: screen, title: L10n.Weather.Weather.Radar.askNewer, request: picture.ask.request, showsFootnotes: true)
     }
     .themedRowBackground(theme)
   }
+
+  /// Keeps the outline of the square clear of the still's own edge.
+  private static let outlineRoom = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
 
   /// A square of the tile, which is the shape the tile is: two degrees by two degrees. The outer
   /// frame is a floor and not the layout — a map has no size of its own, so if the aspect ratio is
@@ -144,7 +135,7 @@ struct WeatherRadarSection: View {
   /// the `Section` itself would be a modifier between the list and its rows, and this is a plain
   /// view inside one.
   private func map(_ picture: WeatherRadarPicture) -> some View {
-    WeatherAlertMapView(drawing: drawing, isInteractive: false)
+    WeatherAlertMapView(drawing: drawing, isInteractive: false, fitPadding: Self.outlineRoom)
       // Wider than the tile, which stays whole inside it: a full-width square was most of a
       // screen now that the card stands above the forecast.
       .aspectRatio(4 / 3, contentMode: .fit)
@@ -157,19 +148,20 @@ struct WeatherRadarSection: View {
       .accessibilityHidden(true)
       .task(id: drawingKey(picture)) {
         let key = drawingKey(picture)
-        drawing = await Task.detached(priority: .userInitiated) {
-          WeatherRadarDrawing.make(key, tables: .shared, geometry: .shared)
+        let made = await Task.detached(priority: .userInitiated) {
+          WeatherRadarDrawing.make(key)
         }.value
+        guard !Task.isCancelled else { return }
+        drawing = made
       }
   }
 
   /// No alerts on this map: the card is a picture of the precipitation, and the page already
-  /// carries the one alert that covers the place in the banner above it (§7.3). The radar screen
-  /// is where the two are drawn together.
+  /// carries the one alert that covers the place in the banner above it (§7.3). The Map draws
+  /// the two together.
   private func drawingKey(_ picture: WeatherRadarPicture) -> WeatherRadarMapKey {
     WeatherRadarMapKey(
-      radar: picture.stored.radar, tile: picture.stored.tile, warnings: [], place: screen.place,
-      isGeometryLoaded: screen.context.isGeometryLoaded)
+      radar: picture.stored.radar, tile: picture.stored.tile, place: screen.place)
   }
 
   // MARK: - Words
@@ -182,28 +174,5 @@ struct WeatherRadarSection: View {
   private func timeLine(_ picture: WeatherRadarPicture) -> String {
     WeatherCopy.radarTime(
       picture, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
-  }
-
-  /// The ask, its cost above it and the footnotes under it — the shape every ask in the tool has
-  /// (§11). **Always one packet**, whatever is held and whatever the width: a radar answer is one
-  /// packet, never two (spec §13.2).
-  ///
-  /// The place page's one inline ask, so it is kept to the cost and the button: "Pictures are
-  /// made about every 15 minutes" and the public note are the radar screen's, where the question
-  /// of whether to ask is actually being weighed, and *How it works* says the second once for the
-  /// whole tool (docs/MESHWX_UI.md §3.1 U-56, U-57). A quiet radio is still said, in orange.
-  @ViewBuilder
-  private func ask(title: String) -> some View {
-    if let request {
-      VStack(alignment: .leading, spacing: 6) {
-        if screen.model.status(for: request).isAskable {
-          Text(WeatherAreaMapCopy.packets(1))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-        WeatherAskButton(
-          screen: screen, title: title, request: request, showsFootnotes: true, showsPublicNote: false)
-      }
-    }
   }
 }

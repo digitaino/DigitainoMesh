@@ -2,6 +2,15 @@ import MC1Services
 import MeshWX
 import SwiftUI
 
+/// What a button says while another part of what it asks for is still under way, in place of its own
+/// status: the last hour of radar arrives over a minute, and its request settles with the first picture.
+enum WeatherAskHold: Equatable {
+  /// This button's own answer is still arriving.
+  case busy
+  /// Another button's is.
+  case waiting
+}
+
 /// A button that puts one request on the air, with the request's status in place
 /// (docs/MESHWX_UI.md §11).
 ///
@@ -27,19 +36,29 @@ struct WeatherAskButton: View {
   /// and METAR and TAF printed the same sentence twice more under it (docs/MESHWX_UI.md §3.1
   /// U-24). The button then stays, disabled, which is the same fact without the third telling.
   var showsBlockReason = true
+  /// Disables the button although its request could be asked.
+  var hold: WeatherAskHold?
+  /// Sends the request in place of `WeatherToolModel.send`.
+  var onSend: (() async -> Void)?
 
   private var model: WeatherToolModel { screen.model }
 
   var body: some View {
     let status = model.status(for: request)
-    let text = model.statusText(for: request, source: botID.map { model.botName($0) } ?? screen.sourceName)
+    let hold = Self.hold(hold, over: status)
+    let source = botID.map { model.botName($0) } ?? screen.sourceName
+    let text = switch hold {
+    case .busy: L10n.Weather.Weather.Request.pending(source)
+    case .waiting: L10n.Weather.Weather.Request.waiting
+    case nil: model.statusText(for: request, source: source)
+    }
     let saysBlock = isBlocked(status) && showsBlockReason
     VStack(alignment: .leading, spacing: 4) {
       if saysBlock {
         Text(text ?? "")
           .font(.footnote)
           .foregroundStyle(.secondary)
-      } else if isAskable(status), let reply = model.freshOwnedReply(for: request) {
+      } else if isAskable(status), hold == nil, let reply = model.freshOwnedReply(for: request) {
         // Named from the reply's own bot: the answer on screen came from whoever sent it.
         Text(text ?? WeatherCopy.ownedReply(
           source: model.botName(reply.botID), at: reply.assembly.lastReceivedAt, now: model.now,
@@ -48,17 +67,19 @@ struct WeatherAskButton: View {
         .foregroundStyle(.secondary)
       } else {
         Button {
-          Task { await model.send(request, to: botID) }
+          Task {
+            if let onSend { await onSend() } else { await model.send(request, to: botID) }
+          }
         } label: {
           HStack(spacing: 8) {
-            if case .pending = status {
+            if isPending(status) || hold == .busy {
               ProgressView()
             }
             Text(title)
           }
         }
         .buttonStyle(.borderless)
-        .disabled(isDisabled(status))
+        .disabled(isDisabled(status) || hold != nil)
         .accessibilityValue(text ?? "")
 
         // The blocked text is the screen's, not this row's, whenever the screen says it itself:
@@ -75,6 +96,19 @@ struct WeatherAskButton: View {
         }
       }
     }
+  }
+
+  /// The hold as it counts: a request on the air, and a reason nothing can be asked, speak for themselves.
+  static func hold(_ hold: WeatherAskHold?, over status: WeatherRequestStatus) -> WeatherAskHold? {
+    switch status {
+    case .pending, .blocked: nil
+    case .idle, .settled, .waitingForOther: hold
+    }
+  }
+
+  private func isPending(_ status: WeatherRequestStatus) -> Bool {
+    if case .pending = status { return true }
+    return false
   }
 
   private func isBlocked(_ status: WeatherRequestStatus) -> Bool {

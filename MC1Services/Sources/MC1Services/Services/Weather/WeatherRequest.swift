@@ -97,8 +97,8 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// the wire carries `group` and the indexes and nothing else — so nothing may pair an answer by
   /// it.
   case parts(group: UInt8, indexes: [UInt8], of: WeatherPartsKind)
-  /// `>radar 30.270,-97.740` / `>radar 30.270,-97.740 z2` — the radar tile around a coordinate,
-  /// as one Radar packet (spec revision 11, §13).
+  /// `>radar 30,-98` / `>radar 32,-96 z2` — the radar tile around a coordinate, as one Radar packet
+  /// (spec revision 11, §13). The app asks by the middle of the square (`WeatherRadarSquare.middle`).
   ///
   /// The coordinate rather than a place name, always: the tile is decided by the lattice
   /// (``MeshWXRadarTile/containing(latitude:longitude:zoom:)``), and a phone that knows which tile
@@ -106,10 +106,10 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// of earth. `>radar round rock tx` exists on the wire for people typing in chat; the app never
   /// sends it, because a place the bot resolves comes back as a tile this phone did not choose.
   ///
-  /// `zoom` is 0 to ``MeshWXWire/maxRadarZoom``; the screen offers 0, 1 and 2 (Local, Regional,
-  /// Wide). Zoom 0 sends no `z` word at all, which is the form the bot's own vector carries.
+  /// `zoom` is 0 to ``MeshWXWire/maxRadarZoom``; the app offers 0, 1 and 2, the closest to
+  /// the widest (`WeatherRadarSquare`). Zoom 0 sends no `z` word at all, which is the form the bot's own vector carries.
   case radar(latitude: Double, longitude: Double, zoom: Int)
-  /// `>radar 30.270,-97.740 loop 2353 2338` — the last hour of the tile at that width, as up to
+  /// `>radar 30,-98 loop 2353 2338` — the last hour of the tile at that width, as up to
   /// five ordinary Radar packets, oldest first (spec revision 13, §13.5).
   ///
   /// `held` is the `taken` minutes of the frames this phone already holds for that tile
@@ -161,7 +161,7 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
     }
   }
 
-  /// `>radar 30.270,-97.740`, with ` z<n>` after it for any zoom but 0. Zoom 0 sends nothing
+  /// `>radar 30,-98`, with ` z<n>` after it for any zoom but 0. Zoom 0 sends nothing
   /// after the place: it is the default, and "anything else after the place is part of the place"
   /// (spec revision 11, §13) — so a bare `z0` would be read as a request for the place "z0" by
   /// nothing, but it costs three bytes and says nothing.
@@ -170,26 +170,28 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// request logged by the build that had a detail level may say −1, and the bot reads `z0` to
   /// `z3` only.
   static func radarText(latitude: Double, longitude: Double, zoom: Int) -> String {
-    let base = ">radar \(coordinateKey(latitude: latitude, longitude: longitude))"
+    let base = ">radar \(radarKey(latitude: latitude, longitude: longitude))"
     let level = min(max(zoom, 0), MeshWXWire.maxRadarZoom)
     return level == 0 ? base : "\(base) z\(level)"
   }
 
-  /// `>radar 30.270,-97.740 [z<n>] loop [HHMM …]` (spec revision 13, §13.5): the held pictures'
+  /// `>radar 30,-98 [z<n>] loop [HHMM …]` (spec revision 13, §13.5): the held pictures'
   /// UTC hour and minute, newest first, as many as fit the 40-byte request and never more than
-  /// ``MeshWXWire/radarLoopHeldMax``. `>radar 30.270,-97.740 loop` is 26 bytes, so two always
-  /// fit; a southern, western coordinate at a zoom other than 0 leaves room for one.
+  /// ``MeshWXWire/radarLoopHeldMax``. The middle of a square is short enough for three or four.
   ///
   /// Hour and minute, not minutes alone: at 15-minute steps the newest picture and the one an
   /// hour before it end in the same two digits.
   static func radarLoopText(latitude: Double, longitude: Double, zoom: Int, held: [UInt32]) -> String {
-    var text = "\(radarText(latitude: latitude, longitude: longitude, zoom: zoom)) loop"
-    for minutes in Array(Set(held)).sorted(by: >).prefix(MeshWXWire.radarLoopHeldMax) {
-      let next = "\(text) \(utcHourMinute(minutes))"
-      guard next.utf8.count <= MeshWXWire.maxRequestTextBytes else { break }
-      text = next
-    }
-    return text
+    let listed = radarLoopListed(latitude: latitude, longitude: longitude, zoom: zoom, held: held)
+    return (["\(radarText(latitude: latitude, longitude: longitude, zoom: zoom)) loop"] + listed.map(utcHourMinute))
+      .joined(separator: " ")
+  }
+
+  /// The held pictures a loop request has room to list, newest first: the ones the bot leaves out.
+  static func radarLoopListed(latitude: Double, longitude: Double, zoom: Int, held: [UInt32]) -> [UInt32] {
+    let base = radarText(latitude: latitude, longitude: longitude, zoom: zoom).utf8.count + " loop".utf8.count
+    let room = (MeshWXWire.maxRequestTextBytes - base) / " 2353".utf8.count
+    return Array(Array(Set(held)).sorted(by: >).prefix(max(0, min(room, MeshWXWire.radarLoopHeldMax))))
   }
 
   /// A picture's `taken` as the loop request writes it: UTC `HHMM`, four digits.
@@ -216,6 +218,17 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// `"35.687,-105.938"`. It is the question, which is the only name such a forecast has.
   public static func coordinateKey(latitude: Double, longitude: Double) -> String {
     "\(degrees(latitude)),\(degrees(longitude))"
+  }
+
+  /// A coordinate as `>radar` writes it: a whole number of degrees with no decimals, which is what the
+  /// middle of a square always is ("30,-98"), and anything else in the three decimals of
+  /// ``coordinateKey(latitude:longitude:)``.
+  public static func radarKey(latitude: Double, longitude: Double) -> String {
+    func written(_ value: Double) -> String {
+      // Through `Int`, so that a negative zero is "0".
+      Int(exactly: value).map(String.init) ?? degrees(value)
+    }
+    return "\(written(latitude)),\(written(longitude))"
   }
 
   /// The letter a Not-available reply echoes back (spec §9): the ASCII code of the

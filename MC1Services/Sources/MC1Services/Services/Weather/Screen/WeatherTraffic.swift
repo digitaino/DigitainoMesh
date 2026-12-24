@@ -279,7 +279,7 @@ public enum WeatherTrafficDetail: Sendable, Hashable {
   case cut
   case includesAdvisories
   /// Which square of earth a radar tile covers: its south-west corner in whole degrees and its
-  /// zoom, which is the width the screen names Local, Regional or Wide.
+  /// zoom, which is the width the row names Local, Regional or Wide.
   case tile(south: Double, west: Double, zoom: Int)
   /// How many cells of a radar tile carry precipitation. The one measure of a tile that means the
   /// same thing at both grid sizes, so a coarse packet's number is comparable with a fine one's.
@@ -362,7 +362,7 @@ public struct WeatherTrafficSummary: Sendable, Hashable {
       if sweep.includesAdvisories { detail.append(.includesAdvisories) }
       return WeatherTrafficSummary(title: .alertMap, detail: detail)
     case let .radar(radar):
-      // The square and how much of it is wet. The grid size and the bounds are the radar screen's
+      // The square and how much of it is wet. The grid size and the bounds are the radar page's
       // subject (§18); this row only has to say what went past and what it cost.
       let tile = radar.tile
       return WeatherTrafficSummary(

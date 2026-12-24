@@ -76,9 +76,9 @@ struct WeatherRequestTests {
     let sydney = WeatherRequest.radarLoop(latitude: -33.9, longitude: -151.2, zoom: 2, held: hour)
     #expect(sydney.wireText == ">radar -33.900,-151.200 z2 loop 2353")
 
-    // The shortest coordinate there is leaves room for three.
+    // The middle of a square is short enough for more.
     let equator = WeatherRequest.radarLoop(latitude: 0, longitude: 0, zoom: 0, held: hour)
-    #expect(equator.wireText == ">radar 0.000,0.000 loop 2353 2338 2323")
+    #expect(equator.wireText == ">radar 0,0 loop 2353 2338 2323 2308 2253")
 
     // Hour and minute in UTC, four digits, across midnight; a picture listed twice is listed once.
     let pastMidnight = Self.at2353 + 15  // 00:08
@@ -88,6 +88,42 @@ struct WeatherRequestTests {
     for request in [austin, wide, sydney] {
       #expect(request.wireText.utf8.count <= MeshWXWire.maxRequestTextBytes)
     }
+  }
+
+  /// The middle of a square is whole degrees, and goes on the wire with no decimals.
+  @Test
+  func `a radar request in whole degrees has no decimals`() {
+    #expect(WeatherRequest.radar(latitude: 30, longitude: -98, zoom: 0).wireText == ">radar 30,-98")
+    #expect(WeatherRequest.radar(latitude: 30, longitude: -98, zoom: 1).wireText == ">radar 30,-98 z1")
+    #expect(WeatherRequest.radar(latitude: 32, longitude: -96, zoom: 2).wireText == ">radar 32,-96 z2")
+    #expect(WeatherRequest.radarLoop(latitude: 30, longitude: -98, zoom: 0, held: [Self.at2353]).wireText
+      == ">radar 30,-98 loop 2353")
+    // A negative zero is a zero, and each half is judged by itself.
+    #expect(WeatherRequest.radar(latitude: -0.0, longitude: -0.0, zoom: 0).wireText == ">radar 0,0")
+    #expect(WeatherRequest.radarKey(latitude: 30, longitude: -97.7431) == "30,-97.743")
+    #expect(WeatherRequest.radarKey(latitude: 30.27, longitude: -97.74) == "30.270,-97.740")
+    // A forecast's coordinate keeps its three decimals: it is also the key the answer is stored under.
+    #expect(WeatherRequest.coordinateKey(latitude: 30, longitude: -98) == "30.000,-98.000")
+  }
+
+  /// The middle of a square is short, so a loop request lists four pictures of the closest one and three
+  /// of the wider ones.
+  @Test
+  func `what a loop request lists is what it has room for`() {
+    let hour = (0..<5).map { Self.at2353 - UInt32($0) * 15 }
+    let squares: [(latitude: Double, longitude: Double, zoom: Int, room: Int)] = [
+      (30, -98, 0, 4), (30, -98, 1, 3), (32, -96, 2, 3), (0, 0, 0, 5)
+    ]
+    for square in squares {
+      let listed = WeatherRequest.radarLoopListed(
+        latitude: square.latitude, longitude: square.longitude, zoom: square.zoom, held: hour.reversed())
+      #expect(listed == Array(hour.prefix(square.room)))
+      let text = WeatherRequest.radarLoop(
+        latitude: square.latitude, longitude: square.longitude, zoom: square.zoom, held: hour).wireText
+      #expect(text.hasSuffix(" loop " + listed.map(WeatherRequest.utcHourMinute).joined(separator: " ")))
+      #expect(text.utf8.count <= MeshWXWire.maxRequestTextBytes)
+    }
+    #expect(WeatherRequest.radarLoopListed(latitude: 30, longitude: -98, zoom: 0, held: []) == [])
   }
 
   /// Spec revision 13, §13.5: a loop expects the same tile its single picture would, held

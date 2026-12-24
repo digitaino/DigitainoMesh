@@ -9,11 +9,9 @@ import UIKit
 
 /// How a radar tile reaches the map (docs/MESHWX_UI.md §18).
 ///
-/// The rules being checked are the ones a screenshot would not catch: the cells go **under** the
-/// alert shapes and the alert shapes carry no fill, so a warning polygon can never hide the
-/// precipitation that issued it; ground the mosaic never covered is drawn in its own grey and
-/// never left looking dry; and the three radar colours are the picture's own and not one of the
-/// alert tints.
+/// The rules being checked are the ones a screenshot would not catch: ground the mosaic never covered is
+/// drawn in its own grey and never left looking dry, and the three radar colours are the picture's own
+/// and not one of the alert tints. How the alerts lie over the cells is in `WeatherMapRadarTests`.
 @Suite("Weather radar map")
 struct WeatherRadarMapTests {
   typealias F = WeatherFormattingTests
@@ -38,13 +36,9 @@ struct WeatherRadarMapTests {
   }
 
   static func drawing(
-    _ radar: MeshWXRadar?,
-    warnings: [MeshWXWarning] = [],
-    place: WeatherPlace? = WeatherRadarMapTests.austin
+    _ radar: MeshWXRadar?, place: WeatherPlace? = WeatherRadarMapTests.austin
   ) -> WeatherMapDrawing {
-    WeatherRadarDrawing.make(
-      WeatherRadarMapKey(radar: radar, tile: tile, warnings: warnings, place: place),
-      tables: .shared, geometry: .shared)
+    WeatherRadarDrawing.make(WeatherRadarMapKey(radar: radar, tile: tile, place: place))
   }
 
   /// A polygon warning, so the drawing needs no outline bundle to have a shape to lay down.
@@ -110,27 +104,9 @@ struct WeatherRadarMapTests {
     #expect(!Self.drawing(Self.radar([(4, 4, .heavy)])).overlays.contains { $0.id == "radar-unknown" })
   }
 
-  // MARK: - The alerts over them
+  // MARK: - The alert map
 
-  /// Outlines only. A tinted fill the way §17 fills one would cover exactly the cells that made
-  /// the warning issue.
-  @Test
-  func `alerts are drawn as outlines over the cells, never as fills`() {
-    let overlays = Self.drawing(Self.radar([(0, 0, .heavy)]), warnings: [Self.tornado]).overlays
-    let ids = overlays.map(\.id)
-    #expect(ids.contains { $0.hasPrefix("weather-outline-") })
-    #expect(!ids.contains { $0.hasPrefix("weather-fill-") })
-  }
-
-  @Test
-  func `the cells are laid down before the alert shapes`() throws {
-    let ids = Self.drawing(Self.radar([(0, 0, .heavy)]), warnings: [Self.tornado]).overlays.map(\.id)
-    let cells = try #require(ids.firstIndex { $0.hasPrefix("radar-") })
-    let alerts = try #require(ids.firstIndex { $0.hasPrefix("weather-outline-") })
-    #expect(cells < alerts)
-  }
-
-  /// The alert map is still the alert map: this one only changes how the shapes are painted.
+  /// Only over the radar is an alert an outline.
   @Test
   func `the alert map keeps its fills`() {
     let ids = WeatherMapDrawing.make(
@@ -140,52 +116,31 @@ struct WeatherRadarMapTests {
     #expect(ids.contains { $0.hasPrefix("weather-outline-") })
   }
 
-  // MARK: - Revision 13: the loop
-
-  /// Each frame's drawing is made once (docs/MESHWX_UI.md §18.5): one drawing per frame, each with
-  /// its own cells and the same alerts, place and camera, so a step swaps a drawing and never
-  /// moves the camera.
-  @Test
-  func `a loop draws each frame once over the same furniture`() {
-    let frames = [Self.radar([(0, 0, .light)]), Self.radar([(0, 0, .heavy)]), Self.radar([])]
-    let key = WeatherRadarLoopKey(
-      base: WeatherRadarMapKey(radar: nil, tile: Self.tile, warnings: [Self.tornado], place: Self.austin),
-      radars: frames)
-    let drawings = WeatherRadarDrawing.loop(key, tables: .shared, geometry: .shared)
-    #expect(drawings.count == 3)
-    #expect(drawings.allSatisfy { $0.bounds == drawings[0].bounds })
-    #expect(drawings[0].overlays.contains { $0.id == "radar-1" })
-    #expect(drawings[1].overlays.contains { $0.id == "radar-3" })
-    #expect(!drawings[2].overlays.contains { $0.id.hasPrefix("radar-") })
-    for drawing in drawings {
-      #expect(drawing.overlays.contains { $0.id.hasPrefix("weather-outline-") })
-      #expect(drawing.points.count == 1)
-    }
-    // The same frame drawn alone is the same drawing.
-    #expect(drawings[1] == WeatherRadarDrawing.make(
-      WeatherRadarMapKey(radar: frames[1], tile: Self.tile, warnings: [Self.tornado], place: Self.austin),
-      tables: .shared, geometry: .shared))
-  }
-
   // MARK: - Framing and the place
 
   /// The square is the answer. The lattice already puts the place a quarter of the span inside
-  /// it, and a camera fitted to the alerts instead would frame a warning two states away.
+  /// it.
   @Test
   func `the camera is the tile, with none of the alert map's padding`() throws {
-    let bounds = try #require(Self.drawing(Self.radar([]), warnings: [Self.tornado]).bounds)
+    let bounds = try #require(Self.drawing(Self.radar([])).bounds)
     #expect(bounds.minLatitude == 29)
     #expect(bounds.maxLatitude == 31)
     #expect(bounds.minLongitude == -99)
     #expect(bounds.maxLongitude == -97)
   }
 
-  /// A width nothing is held for is still a map of the square the ask would fill.
+  /// A square nothing is held for is still a map of the square the ask would fill.
   @Test
   func `an empty width still frames its square`() {
     let drawing = Self.drawing(nil)
-    #expect(drawing.overlays.isEmpty)
+    #expect(drawing.overlays.map(\.id) == ["radar-outline"])
     #expect(drawing.bounds?.minLatitude == 29)
+  }
+
+  /// The still on Now marks where its picture ends.
+  @Test
+  func `the outline is drawn over the cells`() {
+    #expect(Self.drawing(Self.radar([(0, 0, .heavy)])).overlays.map(\.id) == ["radar-3", "radar-outline"])
   }
 
   /// The neutral dot, never the pink dropped pin (§3.1 U-17); and where the place is where the
@@ -216,7 +171,7 @@ struct WeatherRadarMapTests {
   }
 }
 
-/// What the radar screens ask for, and what they must never make Update ask for
+/// What the radar pages ask for, and what they must never make Update ask for
 /// (docs/MESHWX_UI.md §18).
 @Suite("Weather radar requests")
 @MainActor
@@ -277,7 +232,6 @@ struct WeatherRadarRequestTests {
     let picture = try #require(Self.snapshot(withTile: true).radar.picture)
     #expect(picture.summary.here == .moderate)
     #expect(picture.age.minutes == 12)
-    #expect(!picture.isWiderThanAsked)
   }
 
   /// A place with no coordinate has no section at all, which is a state and not an empty card.
@@ -292,29 +246,17 @@ struct WeatherRadarRequestTests {
     #expect(empty.radar == .noCoordinate)
   }
 
-  /// The ask carries the coordinate and the width, and the width is the only thing that changes:
-  /// the lattice turns the coordinate into a square this phone can name before the answer comes.
+  /// The ask carries the middle of the square and the width: the lattice turns them back into the
+  /// square, and the channel does not hear where the place is.
   @Test
-  func `each width asks for its own square at the same one packet`() throws {
-    let local = try #require(WeatherRadarCard.ask(place: Self.austin, zoom: 0))
-    let wide = try #require(WeatherRadarCard.ask(place: Self.austin, zoom: 2))
-    #expect(local == .radar(latitude: 30.2672, longitude: -97.7431, zoom: 0))
-    #expect(local.wireText == ">radar 30.267,-97.743")
-    #expect(wide.wireText == ">radar 30.267,-97.743 z2")
-    #expect(WeatherRadarCard.ask(place: nil) == nil)
+  func `each square is asked for by its middle, at the same one packet`() {
+    let local = WeatherRadarCard.ask(square: WeatherRadarCard.tile(for: Self.austin, zoom: 0))
+    let wide = WeatherRadarCard.ask(square: WeatherRadarCard.tile(for: Self.austin, zoom: 2))
+    #expect(local == .radar(latitude: 30, longitude: -98, zoom: 0))
+    #expect(local.wireText == ">radar 30,-98")
+    #expect(wide.wireText == ">radar 32,-96 z2")
     // Refused under `x`, not `r`: `r` is `>rain`, and a refusal has to say which it refuses.
     #expect(local.requestLetter == "x")
-  }
-
-  /// The radar screen offers three of the four widths the wire has.
-  @Test
-  func `the width control offers zoom 0, 1 and 2 and stops there`() {
-    #expect(WeatherRadarView.offeredZooms == [0, 1, 2])
-    #expect(WeatherRadarView.widestOffered == 2)
-    #expect(WeatherRadarView.widestOffered < MeshWXWire.maxRadarZoom)
-    // 0.8 s a frame and 2 s on the newest.
-    #expect(WeatherRadarView.frameSeconds == 0.8)
-    #expect(WeatherRadarView.newestFrameSeconds == 2)
   }
 
   /// Nothing asks by itself (revision 13 keeps revision 11's rule): a loop costs up to five

@@ -358,7 +358,8 @@ scoped-sweep packet without the scope fills nothing. `>part <group> <idx>…` ha
 slot (it repairs an answer that slot would otherwise hold back) and is settled, by the bot asked
 only (a `group` is one bot's counter), when **any** index it names arrives. `>f <lat>,<lon>` has
 no slot and is settled, by the bot asked only, by a `0xFFFF` forecast or a bundled point within
-80 km (`forecastSubstituteKilometres`) of the coordinate asked. `>radar` is keyed by the tile
+80 km (`forecastSubstituteKilometres`) of the coordinate asked. `>radar` carries the middle of the
+square asked for, in whole degrees (`>radar 30,-98`), never the place. It is keyed by the tile
 `MeshWXRadarTile.containing` the coordinate and settled by a Radar for that tile from **any**
 bot, whatever its `taken`; only the newest frame held of a square fills its slot, so an older
 frame off somebody's loop never answers for the five-minute rule. `>radar … loop` has no slot and

@@ -3,7 +3,7 @@ import Foundation
 import MeshWX
 import Testing
 
-/// The radar screen rules (docs/MESHWX_UI.md §18): which held tile answers
+/// The radar rules (docs/MESHWX_UI.md §18): which held tile answers
 /// for a place, how old it is, what it says in words, and how its cells reach a map.
 @Suite("WeatherRadar screen rules")
 struct WeatherRadarScreenTests {
@@ -102,10 +102,8 @@ struct WeatherRadarScreenTests {
       for: Self.austin, tiles: [tile], now: Self.taken.addingTimeInterval(121 * 60)) == nil)
   }
 
-  /// The radar screen's width control asks per zoom: each width shows what is held for it, or
-  /// says it has not been asked for.
   @Test
-  func `picking at one width ignores every other`() {
+  func `picking at one zoom ignores every other`() {
     let now = Self.taken.addingTimeInterval(60)
     let local = Self.tile()
     let regional = Self.tile(south: 28, west: -100, zoom: 1)
@@ -255,61 +253,20 @@ struct WeatherRadarScreenTests {
     let card = WeatherRadarCard.make(place: Self.place(), tiles: [Self.tile(wet: [(0, 0, 1)])], now: now)
     let picture = try! #require(card.picture)
     #expect(picture.age.minutes == 10)
-    #expect(!picture.isWiderThanAsked)
     #expect(!picture.isCoarse)
     #expect(!picture.isPartial)
     #expect(picture.summary.here == MeshWXRadarLevel.none)
   }
 
-  /// The place page asks at the narrowest width, so anything wider is a picture somebody asked
-  /// for at another width and the card says so quietly.
+  /// The ask is the middle of the square and never the place: the lattice turns the middle back into
+  /// the same square, and the channel does not hear where the phone is.
   @Test
-  func `a wider tile than the page would ask for is marked`() {
-    let now = Self.taken.addingTimeInterval(60)
-    let card = WeatherRadarCard.make(
-      place: Self.place(), tiles: [Self.tile(south: 28, west: -100, zoom: 2)], now: now)
-    #expect(card.picture?.isWiderThanAsked == true)
-  }
-
-  /// The radar screen's width control asks a different question from the card: not "which picture
-  /// is this place's" but "what is held for this width". A partial tile whose bounds stop short of
-  /// the place is held for its width, and the summary's nil `here` is what lets the screen say the
-  /// picture does not reach the place rather than showing nothing.
-  @Test
-  func `a width holds a tile the card would not call the place's picture`() {
-    let now = Self.taken.addingTimeInterval(60)
-    let short = Self.tile(bounds: MeshWXRadarBounds(row0: 0, row1: 5, col0: 0, col1: 31))
-    #expect(WeatherRadarCard.make(place: Self.place(), tiles: [short], now: now) == .missing)
-
-    let width = WeatherRadarCard.width(0, place: Self.place(), tiles: [short], now: now)
-    let picture = try! #require(width.picture)
-    #expect(picture.isPartial)
-    #expect(picture.summary.here == nil, "this picture does not reach the place")
-
-    // Nothing held for that width is "Not asked for yet"; no coordinate is no section at all.
-    #expect(WeatherRadarCard.width(2, place: Self.place(), tiles: [short], now: now) == .missing)
-    #expect(WeatherRadarCard.width(0, place: nil, tiles: [short], now: now) == .noCoordinate)
-    // And it is the width's own square, never a neighbouring one: the zoom 1 tile of the same
-    // place is a different square and does not answer for zoom 0.
-    let regional = Self.tile(south: 28, west: -100, zoom: 1)
-    #expect(WeatherRadarCard.width(0, place: Self.place(), tiles: [regional], now: now) == .missing)
-    #expect(WeatherRadarCard.width(1, place: Self.place(), tiles: [regional], now: now).picture != nil)
-    // Past two hours a width holds nothing either.
-    #expect(WeatherRadarCard.width(
-      1, place: Self.place(), tiles: [regional],
-      now: Self.taken.addingTimeInterval(121 * 60)) == .missing)
-  }
-
-  /// The ask is the coordinate and never the place's name: the lattice turns the coordinate into
-  /// a tile this phone can name before the answer arrives (spec revision 11, §13).
-  @Test
-  func `the ask names the coordinate and the width`() {
-    #expect(WeatherRadarCard.ask(place: nil) == nil)
-    #expect(WeatherRadarCard.ask(place: Self.place())
-      == .radar(latitude: 30.27, longitude: -97.74, zoom: 0))
-    #expect(WeatherRadarCard.ask(place: Self.place(), zoom: 2)
-      == .radar(latitude: 30.27, longitude: -97.74, zoom: 2))
-    #expect(WeatherRadarCard.ask(place: Self.place())?.wireText == ">radar 30.270,-97.740")
+  func `the ask names the square's middle and the width`() {
+    let local = WeatherRadarCard.ask(square: WeatherRadarCard.tile(for: Self.place()))
+    #expect(local == .radar(latitude: 30, longitude: -98, zoom: 0))
+    #expect(local.wireText == ">radar 30,-98")
+    #expect(WeatherRadarCard.ask(square: WeatherRadarCard.tile(for: Self.place(), zoom: 2))
+      == .radar(latitude: 32, longitude: -96, zoom: 2))
     // What a width's ask would come back as, so a screen can say what it already holds for it.
     #expect(WeatherRadarCard.tile(for: Self.place()) == MeshWXRadarTile(south: 29, west: -99, zoom: 0))
     #expect(WeatherRadarCard.tile(for: Self.place(), zoom: 2)
@@ -458,7 +415,7 @@ struct WeatherRadarScreenTests {
 
   // MARK: - Revision 13: frames and loops
 
-  /// Frames: the width control shows the newest of a square's pictures.
+  /// Frames: a square's picture is the newest of its pictures.
   @Test
   func `a square's newest frame is the one held for it`() {
     let now = Self.taken.addingTimeInterval(120)
@@ -479,7 +436,6 @@ struct WeatherRadarScreenTests {
     #expect(loop.frames.map(\.takenMinutes) == [60, 45, 30, 15, 0].map { Self.takenMinutes - UInt32($0) },
       "within 60 minutes of the newest, and 75 is not")
     #expect(loop.held == [0, 15, 30, 45, 60].map { Self.takenMinutes - UInt32($0) })
-    #expect(!loop.hasGap)
     #expect(loop.canPlay)
     #expect(loop.isFull)
     #expect(loop.newest?.takenMinutes == Self.takenMinutes)
@@ -491,15 +447,14 @@ struct WeatherRadarScreenTests {
     #expect(five.frames.map(\.takenMinutes) == [40, 30, 20, 10, 0].map { Self.takenMinutes - UInt32($0) })
   }
 
-  /// More than 20 minutes between two frames is a missing picture; one picture late is not.
   @Test
-  func `a gap of more than twenty minutes is a missing picture`() {
+  func `a loop plays from two pictures and is full at five`() {
     let now = Self.taken.addingTimeInterval(120)
-    let gapped = [45, 0].map { Self.tile(takenMinutes: Self.takenMinutes - UInt32($0)) }
-    #expect(WeatherRadarLoop.make(tile: gapped[0].tile, tiles: gapped, now: now).hasGap)
-    let late = [35, 15, 0].map { Self.tile(takenMinutes: Self.takenMinutes - UInt32($0)) }
-    #expect(!WeatherRadarLoop.make(tile: late[0].tile, tiles: late, now: now).hasGap)
-    let one = WeatherRadarLoop.make(tile: late[0].tile, tiles: [late[0]], now: now)
+    let frames = [35, 15, 0].map { Self.tile(takenMinutes: Self.takenMinutes - UInt32($0)) }
+    let three = WeatherRadarLoop.make(tile: frames[0].tile, tiles: frames, now: now)
+    #expect(three.canPlay)
+    #expect(!three.isFull)
+    let one = WeatherRadarLoop.make(tile: frames[0].tile, tiles: [frames[0]], now: now)
     #expect(!one.canPlay)
     #expect(!one.isFull)
   }
@@ -527,7 +482,63 @@ struct WeatherRadarScreenTests {
     let loop = WeatherRadarLoop.make(tile: fine.tile, tiles: [coarse, fine], now: now)
     #expect(loop.frames == [fine])
     #expect(loop.held == [Self.takenMinutes])
-    #expect(loop.ask(latitude: Self.austin.latitude, longitude: Self.austin.longitude, zoom: 0)
-      == .radarLoop(latitude: 30.27, longitude: -97.74, zoom: 0, held: [Self.takenMinutes]))
+    #expect(loop.ask(square: fine.tile)
+      == .radarLoop(latitude: 30, longitude: -98, zoom: 0, held: [Self.takenMinutes]))
+  }
+
+  // MARK: - What the last hour costs
+
+  /// The figure beside "Ask for the last hour", with pictures so many minutes old.
+  ///
+  /// - Parameters:
+  ///   - fromSource: the bot asked sent them; false for another bot's.
+  ///   - products: the mosaic each was cut from, when they are not all from one.
+  private func cost(_ ages: [UInt32], fromSource: Bool = true, products: [UInt8]? = nil, zoom: Int = 0) -> Int {
+    let square = WeatherRadarCard.tile(for: Self.place(), zoom: zoom)
+    let tiles = ages.enumerated().map { index, age in
+      var stored = Self.tile(south: square.south, west: square.west, zoom: zoom, takenMinutes: Self.takenMinutes - age)
+      if let products { stored.radar.product = products[index] }
+      return stored
+    }
+    let loop = WeatherRadarLoop.make(tile: square, tiles: tiles, now: Self.taken)
+    return loop.packetCost(square: square, sourceTiles: fromSource ? tiles : [], now: Self.taken)
+  }
+
+  @Test
+  func `the last hour costs five packets less what the bot leaves out`() {
+    #expect(cost([]) == 5)
+    // 6:38 at 6:50, then 6:08.
+    #expect(cost([12]) == 4)
+    #expect(cost([42]) == 4)
+    // 5:38, 6:08, 6:23 and 6:38: the first is over an hour old, so the bot is not about to send it.
+    #expect(cost([72, 42, 27, 12]) == 2)
+    #expect(cost([57, 42, 27, 12]) == 1)
+    #expect(cost([57, 42, 27, 12], fromSource: false) == 5)
+  }
+
+  @Test
+  func `a picture exactly an hour old, or of another mosaic, is not counted`() {
+    #expect(cost([59, 14]) == 3)
+    #expect(cost([60, 14]) == 4)
+    #expect(cost([30, 15, 0], products: [2, 1, 1]) == 3)
+    // The newest picture says which mosaic the bot uses now.
+    #expect(cost([30, 15, 0], products: [1, 1, 2]) == 4)
+  }
+
+  /// The bot picks its own pictures from a series made closer together, so none held may be among them.
+  @Test
+  func `pictures closer than a quarter of an hour count for nothing`() {
+    // 6:20, 6:30, 6:40 and 6:50 at 6:57.
+    #expect(cost([37, 27, 17, 7]) == 5)
+    #expect(cost([13, 0]) == 5)
+    #expect(cost([14, 0]) == 3)
+  }
+
+  /// Only what the request has room to list is left out: three pictures with a zoom word in it.
+  @Test
+  func `a held picture the request cannot list is not counted`() {
+    #expect(cost([57, 42, 27, 12], zoom: 0) == 1)
+    #expect(cost([57, 42, 27, 12], zoom: 1) == 2)
+    #expect(cost([57, 42, 27, 12], zoom: 2) == 2)
   }
 }

@@ -222,8 +222,8 @@ the screen half, and §18 is the screens.
 | U-41 | 2026-09-20, the owner, after the map work: *can you take a look at what comes down over the GOES satellite that we could use to provide some type of radar coverage on the app?* The dish had been receiving the Weather Service's radar mosaics all along — one national and fourteen regional GIFs, a new one of each every 15 minutes — and the bot opened none of them, because it only opens `.TXT`. Radar had been in the v4 protocol and was cut on 14 September for pulling a 4 MB composite off the internet, about 11 GB a day | **Adopted, and request-only** (the owner, on the findings: *yes, write up revision 11 and build it, request-only to start*). A **Radar section on the place page** after the forecast, and a **radar screen** under it (§18). Nothing asks on its own: no request on appear, none on a pull, none on a timer, and **Update never plans one** (spec §13: request only). The only thing that sends is a tap on a button, the way the alert map has worked since U-37 — the difference being that this button costs one packet and that one costs eight. A scheduled radar broadcast is deliberately not in this cut |
 | U-42 | An answer that could be several packets would need `>part`, a progress line, a partial-picture state and a repair button — the whole of §17's machinery for a product a reader glances at | **Adopted: one packet, always.** A tile is a 32 × 32 quadtree of two-bit levels, 131 bytes for Dallas under a squall line and 13 for a clear square. When the fine picture does not fit, the radio sends the **same square at half the detail** (16 × 16, each coarse cell the highest of the four it replaces) rather than a second packet: there is no `>part` for radar and never will be. So the cost line on every radar ask is the constant "1 packet", at every width, held or not — and the screen says the coarse picture is coarse in one quiet line rather than hiding it. *Since 24 December 2026 the bot simplifies such a picture instead, merging squares of cells until it fits, and sends it as an ordinary 32 × 32 tile (spec §13.2).* |
 | U-43 | "Rain" was the obvious word for every sentence on the card | **Rejected.** Radar sees **snow**, and sleet, and a January picture captioned "Nearest rain 45 km NW" would be wrong in the one season it matters most. Every sentence says **precipitation**: "Heavy precipitation at Austin.", "Dry at Austin. Nearest precipitation 45 km NW." It is a longer word and it is the true one. The forecast's own rows keep "rain", where the wire does say rain |
-| U-44 | The width control wanted a number: 2°, 4°, 8°, or the kilometres a reader would actually recognise | **Adopted: names, not kilometres.** The control reads **Local · Regional · Wide** (zoom 0, 1, 2). A tile is two degrees, which is 222 km tall everywhere and a different width at every latitude — 214 km across at Austin, 125 km at Anchorage — so a number on the segment would be right on one parallel and wrong on all the others. Zoom 3 exists on the wire and is **not offered**: a 16° square drawn 50 km to a cell is a picture of eight states and answers nothing anybody opens a radar screen to ask |
-| U-45 | A radar picture with a time on it is read as *now* far more often than it is read as old, and this one comes over a mesh that can hold a packet in a queue for an hour | **Adopted: two ages, and they say different things.** From **30 minutes** the time line takes the caution tone and adds "Precipitation has moved since." — two mosaics have been made since, so either the radio missed them or the phone did, and the picture is still drawn because where a storm was half an hour ago beats nothing. Past **120 minutes** the tile is not drawn at all (`WeatherRadarPick`): two hours of weather is not this weather. Both are measured from the time **printed on the picture** and never from when the packet arrived — a tile drained out of the radio's queue an hour late is an hour older than it looks |
+| U-44 | The width control wanted a number: 2°, 4°, 8°, or the kilometres a reader would actually recognise | **Adopted: names, not kilometres.** The control reads **Local · Regional · Wide** (zoom 0, 1, 2). A tile is two degrees, which is 222 km tall everywhere and a different width at every latitude — 214 km across at Austin, 125 km at Anchorage — so a number on the segment would be right on one parallel and wrong on all the others. Zoom 3 exists on the wire and is **not offered**: a 16° square drawn 50 km to a cell is a picture of eight states and answers nothing anybody opens a radar screen to ask *Reversed for radar on 24 December 2026, U-64.* |
+| U-45 | A radar picture with a time on it is read as *now* far more often than it is read as old, and this one comes over a mesh that can hold a packet in a queue for an hour | **Adopted: two ages, and they say different things.** From **30 minutes** the time line takes the caution tone and adds "Precipitation has moved since." — two mosaics have been made since, so either the radio missed them or the phone did, and the picture is still drawn because where a storm was half an hour ago beats nothing. Past **120 minutes** the tile is not drawn at all (`WeatherRadarPick`): two hours of weather is not this weather. Both are measured from the time **printed on the picture** and never from when the packet arrived — a tile drained out of the radio's queue an hour late is an hour older than it looks *Since 24 December 2026 the sentence is a line of its own, under the picture's time and not part of it.* |
 | U-46 | A partial tile's cells outside the mosaic are level 0 on the wire, which is the same byte as "no echo here" | **Adopted: unknown is drawn, in its own grey.** `WeatherRadarCells.unknownRectangles` is returned separately from the wet runs and never merged into them, the map lays it down in a neutral grey under the line "Part of this area is outside the radar picture.", and the summary says "This picture does not reach Austin." rather than "Dry at Austin." when the place itself falls out there. Left as dry those cells would claim clear weather over ground the mosaic never looked at, which is the one thing a radar screen must not do — the same rule as U-37's unshaded state being unknown and not clear |
 | U-47 | The radar screen and the alert map are the same map with two subjects on it, and §17 fills its warning polygons at 30% | **Adopted: over radar, alerts are outlines only.** A filled polygon covers precisely the cells that made the warning issue, so on this screen the alert shapes carry the stroke and no fill, laid down **above** the radar cells through `WeatherMapDrawing.overlays(_:fills:)` — the same gathering the alert map uses, so the two cannot end up drawing different countries. The three radar colours (light green, moderate amber, heavy red, filled at 55%) are their own constants and are **never** an alert tint: a heavy cell in the Tornado Warning red would make every squall line read as a warning polygon. The place page's card draws the picture alone; the page's banner above it is where the alert covering the place is already said |
 
@@ -237,7 +237,7 @@ of 2026-09-29, a wording fault that took a wire field to fix (the start, spec §
 | U-48 | 2026-09-21: the owner's client sat for a night holding weather from a radio it could hear and refusing to ask it anything — "Can't ask until it announces itself" under every button — because no advert of that radio had ever reached the phone. The radio was **itself** named WX-AUS, and a node can never hear itself announce. The rule dated from v4, when a request was a DM and needed the bot's whole public key | **Adopted: heard is enough to ask.** Since spec revision 6 a request is a Request datagram flooded on `#meshwx` that names the bot by the first two bytes of its public key — which every one of the bot's own packets carries in its header (spec §2.2, §11) — so `WeatherScreenSnapshot.Source.requestBot` hands the send a stand-in built from those two bytes (`WeatherBot.heardOnly`) and the block is gone. `source.bot` stays nil, so the bot is still **named** "Weather radio 041D" and the About and radio rows still say it hasn't announced itself: the advert is what a name needs, not what an ask needs. The **DM fallback** is the one path that still needs the whole key, so `WeatherService.send` refuses rather than addressing a DM to half a key, and `botNotAnnounced` survives for the one case that can still reach that fallback — a radio whose firmware claim is unknown |
 | U-49 | 2026-09-29, the owner, on a Flood Watch issued Tuesday 09:24 for "Wednesday evening through Friday evening": *in the watch here it starts tomorrow through friday but the wording is weird. we see "until oct 2" but then it says in 81 hours.. it's just weird.* The detail said **until Oct 2 at 19:00 · in 81 h 28 min**. Two faults. **The phone could not know the watch had not started**: the bot had the start (its text replies said "Flood Watch Wed 7PM–Fri 7PM") and v4 carried it, but v5 dropped it, so a watch two days from starting showed as in force. **The countdown knew only hours**, and put "in 81 h 28 min" beside a date that already said when it ends — the same clash as "until 23:41 · in 40 min" reading as two moments | **Adopted, as the start on the wire** (spec §3.4). The bot now sends the start after the issue time when a product takes effect later than it was issued (spec §3, found by length; `MeshWXWarning.beginsBeforeMinutes`), the phone resolves it once like the issue time (`WeatherStoredWarning.beginsAt`), and **everywhere an alert says when it applies** — the banner, the alerts list and the alert map's rows, the detail card, notification bodies — reads `WeatherFormatting.alertWindow`: **not started** "from Wed 19:00 until Fri 19:00", and nothing counts down to an end that has not begun; **in effect, ending within 12 hours** "until 23:41 · 40 min left"; **in effect, ending later** "until Fri 19:00". Notifications never count down ("40 min left" in a notification centre is stale when read). A moment is named by `alertClock`: the time alone today or within 12 hours, the weekday within the six days after today, the date beyond, always on the phone's own 12- or 24-hour clock. No start on the wire means in effect from issuance, which is what a product with no start means. Nothing else moves: order, colours, the map's fills and the banner's choice are as before, because an alert that has not started is still an alert about the place — the words were what said the wrong thing. The detail for that watch now reads "from Wed 19:00 until Fri 19:00 / issued 09:24" on Tuesday morning, "until Fri 19:00" from Wednesday 19:00, and "until 19:00 · 12 h left" from Friday 07:00 |
 | U-50 | 2026-10-01, the owner, on Austin with a Flood Watch and a Flood Advisory both covering it: *why do I see "+1 more" but then when I click in to the watch I only see the flood watch?* The strip named the watch (a watch outranks an advisory, §7.2) and counted the advisory, but the whole strip was one link to the watch, so the count opened nothing and the advisory was three taps away on the radio page. Two code comments said "+2 more" opened the list; nothing built it | **Adopted, amending Q7.** With **others covering the place**, a tap on the strip opens the **alerts list** (§12), whose first section, "Here", is exactly the alerts the strip counted, each opening its own detail. With **only one**, a tap still opens that alert. One tap target, no button inside the row: the strip stays one line and one shape whatever the weather, and the list it opens is a screen that already exists. iOS `WeatherWarningBannerSection`, web the same function |
-| U-51 | 2026-10-01, the owner: *having to scroll all the way down to request new data and then all the way back up to see it.* Every pushed screen asked from the foot of its own list while its answer landed at the top: the radar's Ask and its width control under the legend, so a width was chosen for a map that had scrolled away; the alert map's Ask fifth of six sections, under every part, kind and swatch; the alerts list's status line and missing-warning ask under every alert, on the night that list is longest. The pending bar never spoke for a screen's own request, so a tap at the foot of the screen showed nothing at all where the reader was | **Adopted.** One grammar for the tool: **the screen's ask is the bottom bar's trailing button**, where Update is on a place page (`weatherAskBar`, `WeatherAskBar.swift`); the bar is free on every pushed screen since V-2. What it is doing is said beside the answer (`WeatherAskStatusRow`), and when the answer's row is off screen a capsule over the bar says it too, with **Show ↑** to scroll back (an overlay, not an inset, for U-33). Controls sit by what they change: the radar's width under its map, the alert map's areas and level under its map, the alerts list's status line before the list. A station's Update moves to the bar; its caption stays where the button was. The radar map is capped at two thirds of the screen's height, so in landscape and on iPad it is no longer a scroll trap that takes every drag |
+| U-51 | 2026-10-01, the owner: *having to scroll all the way down to request new data and then all the way back up to see it.* Every pushed screen asked from the foot of its own list while its answer landed at the top: the radar's Ask and its width control under the legend, so a width was chosen for a map that had scrolled away; the alert map's Ask fifth of six sections, under every part, kind and swatch; the alerts list's status line and missing-warning ask under every alert, on the night that list is longest. The pending bar never spoke for a screen's own request, so a tap at the foot of the screen showed nothing at all where the reader was | **Adopted.** One grammar for the tool: **the screen's ask is the bottom bar's trailing button**, where Update is on a place page (`weatherAskBar`, `WeatherAskBar.swift`); the bar is free on every pushed screen since V-2. What it is doing is said beside the answer (`WeatherAskStatusRow`), and when the answer's row is off screen a capsule over the bar says it too, with **Show ↑** to scroll back (an overlay, not an inset, for U-33). Controls sit by what they change: the radar's width under its map, the alert map's areas and level under its map, the alerts list's status line before the list. A station's Update moves to the bar; its caption stays where the button was. The radar map is capped at two thirds of the screen's height, so in landscape and on iPad it is no longer a scroll trap that takes every drag *Reversed for radar on 24 December 2026, U-64.* |
 | U-52 | Same review: the alerts list, the stations and the notifications were reachable only from the radio page, behind the grey radio row at the foot of every page; the notification switches were three screens from the bells in Places | **Adopted.** The title menu gains **Alerts · Alert map · Weather stations · Alert notifications** after "Add or edit places…" (U-32 put the alert map there first). Places gains an **Alert notifications ›** row under the saved places. The radio page keeps its rows |
 | U-53 | Same review: the radio page opened on How it works, What it covers and Your requests, so its alerts, stations and notifications rows were below the fold — the U-39 complaint, one section further down | **Adopted, amending U-16.** Alerts · Weather stations · Alert notifications · What it covers · Weather radios · #meshwx · Your requests · Cached · How it works · Clear. With one radio, its row is a row rather than a disabled button that greyed out the radio's own status |
 | U-54 | Same review: two sentences said the opposite of what the tool does. *How it works* said a request goes to the bot "as a private message" — untrue since V-7 made it a flooded datagram; the alert map's hint said a tap would "ask WX-AUS what it is" — untrue since U-34, and it kept people who watch their airtime from tapping at all | **Adopted.** "Your request goes out on #meshwx, addressed to the weather radio." / "Tap a shaded area to see what WX-AUS has said about it." The hint is gone from under the map's ask and from the area list's footer, where there is no shaded area to tap. Every language |
@@ -250,7 +250,7 @@ spec §13.5; these rows are the screen half, and §18 is the screens.
 
 | # | Finding | Decision |
 |---|---|---|
-| U-58 | 2026-10-03, the owner: *I would like to improve the radar system in a way that the user can request older radar images and the client presents them in a loop.* On the findings: one hour at 15-minute steps, and the loop on its own button. A picture with one time on it says where the line *is* and nothing about where it is going, which is the question a radar screen is opened to answer | **Adopted.** Every width of the radar screen can play **the last hour of its own square** (§18.2): up to five frames, oldest first, 0.8 s each and 2 s on the newest, round and round until paused. **Nothing plays by itself**, and leaving the screen or changing width stops it — a picture moving on its own is a picture nobody can read the time off. Each frame's drawing is made once, when Play is first pressed, and a step only swaps drawings: the camera never moves under a playing loop. While it plays, or rests on an older frame, the time line is that frame's — "6:08 PM · 2 of 5", in the caution tone whenever the frame is half an hour old — and the summary sentences stay the **newest** picture's, because "dry at Austin" said of a frame forty minutes old would be the one wrong sentence on the screen. **Ask for the last hour** sits under the loop, not in the bar: the bar keeps the single picture's one-packet ask, and a five-packet ask beside it is said as its own cost, "Up to 5 packets", with "Pictures this device already has are not sent again." under it. It lists the frames held, newest first and as many as fit the 40-byte request, so the radio leaves them out; a gap of more than 20 minutes between frames reads "Some pictures from this hour are missing." rather than letting a jump in the storm read as its speed. Update still never asks for radar, loop or picture |
+| U-58 | 2026-10-03, the owner: *I would like to improve the radar system in a way that the user can request older radar images and the client presents them in a loop.* On the findings: one hour at 15-minute steps, and the loop on its own button. A picture with one time on it says where the line *is* and nothing about where it is going, which is the question a radar screen is opened to answer | **Adopted.** Every width of the radar screen can play **the last hour of its own square** (§18.2): up to five frames, oldest first, 0.8 s each and 2 s on the newest, round and round until paused. **Nothing plays by itself**, and leaving the screen or changing width stops it — a picture moving on its own is a picture nobody can read the time off. Each frame's drawing is made once, when Play is first pressed, and a step only swaps drawings: the camera never moves under a playing loop. While it plays, or rests on an older frame, the time line is that frame's — "6:08 PM · 2 of 5", in the caution tone whenever the frame is half an hour old — and the summary sentences stay the **newest** picture's, because "dry at Austin" said of a frame forty minutes old would be the one wrong sentence on the screen. **Ask for the last hour** sits under the loop, not in the bar: the bar keeps the single picture's one-packet ask, and a five-packet ask beside it is said as its own cost, "Up to 5 packets", with "Pictures this device already has are not sent again." under it. It lists the frames held, newest first and as many as fit the 40-byte request, so the radio leaves them out; a gap of more than 20 minutes between frames reads "Some pictures from this hour are missing." rather than letting a jump in the storm read as its speed. Update still never asks for radar, loop or picture. *Amended on 24 December 2026, U-69: the loop is on the Map's radar page, its cost follows what is held, the note under the ask is gone, and a hollow mark shows what is missing in place of the 20-minute rule* |
 | U-59 | Same ask: *we should be able to zoom in further into a specific area and be able to request a more detailed picture of an area.* On the findings: one detail level, Local sent instead where there is no regional picture, and picked by zooming the map and asking for detail at a spot | **Built, then removed the same day (U-61).** It was a one-degree tile at twice Local's detail on a message type of its own, shown under a fourth width, Detail, for a spot picked by a tap on the radar map |
 | U-60 | A tile has a history now. Revision 11 kept one picture per square and threw the older one away, which is exactly what a loop is made of | **Adopted.** State holds **frames**, one per square and minute, forty at most per radio (three hours behind the radio's newest picture, as before). A coarse frame still never replaces a fine one of the same minute. **Cached** keeps one row per square, its newest time, and "5 pictures" when it holds more than one; **Channel traffic** and the radio page's history list every frame as the packet it was, with its own time; a loop logs as "Radar, last hour · 30.267,-97.743". One pairing rule follows: an **older** frame off somebody's loop is not "the newest picture the radio has", so it never counts as an answer for the five-minute rule, and a single-picture ask after it still goes out |
 | U-61 | 2026-10-03, the owner, after trying both on the phone: *the loop worked but im not sure I like the detail implementation. let's get rid of that.* | **Removed, before any release**, from the bot and both clients: the Detail width, tap-to-pick and the outlined square, the Local fallback and its line, the `z-1` ask and message type 12, which is free again. The loop stays exactly as U-58 has it, on Local, Regional and Wide. A state saved by the build that had it may hold a zoom −1 tile; such a tile is dropped when the state is read, and every other picture is kept. What was measured for it is in the git history of the app repository (`docs/MESHWX_REV13.md`, deleted 2026-10-19) |
@@ -268,6 +268,17 @@ another's, now that other cities run their own `WX-` bots on `#meshwx`.
 | # | Finding | Decision |
 |---|---|---|
 | U-63 | 2026-10-17, review of several bots on one channel: other cities will run their own WX- bots on `#meshwx`, meshes are bridged so a phone hears two bots and then loses one, and people travel; a bot is two self-asserted bytes on the wire until signing (wire revision 14). The source was the user's pick for good and for everywhere, else a covering advertised bot heard most recently — with coverage that never ages and an empty `n` = 0, `k` = 0 statement read as covering every place, so a phone in San Antonio kept asking WX-AUS, and a spoof chattering an empty statement became everyone's source. Names on screen were names alone, and any contact type named WX- counted. A cancel or a list from any one bot took a notification down, and the next copy from a bot whose feed ran hours behind sounded it again. A forged answer under a random id filled the "any bot" answer slots and held off asking the bot in use; random ids made unbounded saved states. The missed-messages line counted any covering bot's gap, including one unheard for days, and named the source. A Request datagram's resend was the same bytes, which repeaters drop by packet hash | **Approved, phase 2 (18 October 2026; meshwx spec §20).** **Which bot**: a pick (`WeatherBotPick`) holds within 75 km of where it was made and lapses after 6 h with its bot unheard; otherwise `WeatherBotChoice` ranks heard live in the last 2 h first (any message, heard-only bots included; not silent since a request went unanswered), then coverage (inside, unknown, outside), then an advert, then recency. A no-filter statement is unknown, never "everywhere". After an unanswered request, the same request goes once to another live bot that covers the place. **Identity**: every bot is named with its key's first two bytes in key order where it is identified — "WX-AUS 1D04" on the Weather radios rows, a notification's source line and an alert's "from"; a heard-only bot is "Weather radio 1D04" (it was the little-endian "041D" before, which no MeshCore app prints). Only a chat advert is a bot. Two radios under one name or one id are flagged ("two radios use WX-AUS"); the app chooses neither and notifies nothing from that id until the user picks one, with a banner when nothing else can be asked. **Warnings across bots** (`WeatherCrossBot`): a Cancel from a bot heard live within 2 h whose complete, filtered Coverage touches the warning ends every bot's copy issued before it — shown as "Cancelled 5 h ago by WX-SAT 2B11", never active, never in the banner, never notifying; the copy shown is in force first, then from a bot heard live in 2 h over a later expiry; a list or a cancel takes a notification down only when no bot holds a copy in force, and the post is kept as withdrawn so no later copy sounds it again except as an escalation. **Cost of an id**: at most 16 bot states, the least recently heard live evicted, never the pick, a page's source or a bot with a warning in force near a watched place; every answer slot is the sending bot's. **Status line**: a gap counts only from a covering bot heard live in the last 3 h, and names that bot; its Ask goes to it. **Retries**: the resend keeps `ts` and text and takes the next `seq` (the bot keys copies on sender, `ts` and text). **Copy**: How it works gains a fifth line, what a request carries — the start of the radio's public key, and for My location the coordinates asked about. Web the same (meshwx web client, the same day). *The Ask in the alert list follows this since §3.4; on the radio page the sentence and the Ask are both the page's own radio. The web client names and asks that bot too, and counts its gap however long ago it was heard.* |
+
+U-64 to U-69 are Rafael's radar answers of 24 December 2026: radar is a page of the one Map (§18, §23).
+
+| # | Decision |
+|---|---|
+| U-64 | "See further out" and "See closer" replace Local, Regional, Wide on the radar pages. Each moves one step and sends nothing. **Reverses U-44 for the radar pages** (the names stay for packets in Channel traffic and Saved weather) **and U-51 for radar** (no control under the picture, no ask in the bottom bar). |
+| U-65 | With nothing held, the first square offered is the closest |
+| U-66 | A thin gray outline marks the square. Gray inside it means no picture, clear means dry. The person does not place it, and a tap on the map picks nothing, so it is not U-61's square |
+| U-67 | Refresh asks for radar while the radar page is open. With the panel folded the first tap only raises it. Refresh on Now never does |
+| U-68 | The map stays where the person left it until something else is opened or the size changes. A round button frames it again |
+| U-69 | The last hour is a strip of five marks in the panel, with Play in the header. Its cost counts what the phone does not hold, as far as the phone can tell. **Amends U-58** on where the loop is, what it costs and when a picture counts as missing. |
 
 ### 3.1.2 Visual pass against the Human Interface Guidelines, 16 September (afternoon)
 
@@ -878,18 +889,16 @@ the spacing the service enforces; a step refused inside the window waits it out 
 being dropped. Progress shows in the caption, and in the bottom bar on a screen whose control does
 not speak for it.
 
-**Every pushed screen asks from the bottom bar** (§3.1 U-51), in Update's trailing slot: the
-radar ("Ask for radar" / "Ask for a newer picture"; the loop's "Ask for the last hour" is its
-own button under the map, §18.5), the alert map and its full map ("Ask for the map"), the
+**Every pushed screen asks from the bottom bar** (§3.1 U-51), in Update's trailing slot: the alert map and its full map ("Ask for the map"), the
 alerts list (the status line's ask, else the next missing warning's), an alert ("Ask
 for full text"), a product screen ("Ask for latest"), and a station, whose Update moved there from
-the list. What the tap is doing is said **beside the answer**, in `WeatherAskStatusRow`: the cost
-before the tap, the status while it is on the air and for five minutes after, the blocking reason
+the list. What the tap is doing is said **beside the answer**, in `WeatherAskStatusRow`: the
+status while it is on the air and for five minutes after, the blocking reason
 when nothing can be asked. When the answer's row is scrolled out of view, a capsule over the bar
 carries the same status with **Show ↑**, which scrolls back to it; it steps down once the answer
 has been seen or eight seconds after it arrived. Inline buttons are left only for the second ask
 on a screen — missing parts, METAR and TAF, an area's own ask — and for the radar card on a place
-page, whose bar is the page's own.
+page, whose bar is the page's own. The Map's panel asks inline as well, radar included (§18.2, U-64).
 
 **"Everyone listening on #meshwx gets the answer"** is said once, on the radio page, in
 *How it works* — where the whole of how asking works is explained. It also sits beside each
@@ -1527,14 +1536,19 @@ costs the channel less than a forecast does.
 The owner's ask, 20 September: *can you take a look at what comes down over the GOES satellite
 that we could use to provide some type of radar coverage on the app?* The dish had been receiving
 the mosaics all along and the bot opened none of them. The wire and the lattice are the
-bot's spec §13; this section is the two screens, and §3.1 rows U-41 to U-47 are the
+bot's spec §13; this section is the screens, and §3.1 rows U-41 to U-47 and U-64 to U-69 are the
 decisions behind them.
 
-**Request-only, and never part of Update.** Nothing on either screen asks by itself: not on
-appear, not on a pull, not on a timer. Update plans alerts, readings, the forecast and coverage,
+**Request-only, and never part of Update.** Nothing on any screen asks by itself: not on
+appear, not on a pull, not on a timer. Only a button that begins with "Ask" sends, or the Map's round
+refresh button while the radar page is open, which does the same as that page's own ask (U-67). Update plans alerts, readings, the forecast and coverage,
 and it will not plan a radar tile — a picture that arrived because somebody pulled to refresh is a
 packet nobody asked for. Every ask says its cost first: **1 packet** for a picture at any width,
 and **up to 5 packets** for the last hour (§18.5).
+
+**A request names the middle of the square**, in whole degrees: `>radar 30,-98`, with ` z1` or ` z2` for a
+wider one (`WeatherRadarSquare.middle`). The bot's lattice turns the middle back into the same square, and
+the channel does not hear where in it the place is.
 
 **Tiles are shared.** The lattice is fixed, so a tile somebody three kilometres away asked for is
 this place's tile too, and the phone draws it rather than spending a packet on the same square.
@@ -1546,16 +1560,18 @@ the finer grid — and never by who sent it.
 
 After the forecast. Three states and no fourth:
 
-- **Nothing held**: "No radar picture yet.", then the ask — "Ask WX-AUS for the radar picture",
-  with "1 packet" above it and "Pictures are made about every 15 minutes." under it.
-- **A picture**: a **square** map of the tile, the cells in three colours over the map's own state
-  and county lines, and the place's dot. Under it the summary in words and the time line:
-  "Picture from 6:38 PM · 12 min old". The whole card opens the radar screen; the ask below it
-  reads "Ask for a newer picture".
+- **Nothing held**, or nothing under half an hour old: one row, "No recent radar", with the last picture's
+  time when there is one. A recent dry picture is a row too, "Nothing on radar" with its time. The row
+  opens the Map's radar page and sends nothing (§21).
+- **A picture** worth drawing: a still map of the square, the cells in three colors over the map's own
+  state and county lines, a thin gray outline where the picture ends, and the place's dot. Under it the
+  summary in words and the time line: "Picture from 6:38 PM · 12 min old". The still opens the Map's radar
+  page on the same picture. Under it "Ask for a newer picture", with "1 packet" at the right of its line:
+  it asks for **the square in the still**, whatever its size.
 - **A place with no coordinate**: no section at all. A tile is decided by a coordinate and by
   nothing else, so there is nothing to draw and nothing to ask for.
 
-The card's map is a **still** — the row pushes, and a card that both panned and pushed would be
+The card's map is a **still**: the row opens the Map, and a card that both panned and opened would be
 the dead zone §3.1 U-32 went looking for. It draws the picture alone: the alert covering the place
 is already on the page, in the banner above (§7.3).
 
@@ -1565,33 +1581,46 @@ bundle has to hold a point or a station inside it — so a place with nothing el
 exactly the place where the offer is worth making. It adds no refusal to that card: it is one line
 and a button, or a picture.
 
-The width the card shows is usually Local, and when it is not — somebody asked for Regional and
-that is the newest picture of this place — the card's label carries the width as its quiet value
-rather than letting the reader assume two degrees.
+The heading is "Radar" and nothing else, whatever the size of the square: the outline shows how far the
+picture reaches.
 
-### 18.2 The radar screen
+### 18.2 The radar page
 
-Pushed from the card. An **interactive** map framed on the tile, then what the picture says, then
-the legend, then the width control and the ask.
+The Map's radar page (`WeatherRadarPanel`, `WeatherRadarPage`) is where radar is read. The panel's header
+gives the picture's time and age at every height, in caution from half an hour, with Play beside it while
+two pictures of the last hour are held (§18.5). Under it, the same at half and at full height:
 
-- **The map.** Radar cells at the bottom; the alerts this device holds over them as **outlines**,
-  no fill; the place's dot on top. Framed on the square exactly, with none of the alert map's
-  padding: the lattice already puts the place at least a quarter of the span inside every edge.
-  A width nothing is held for is still a map of the square the ask would fill.
-- **What it says.** The summary sentences, then the time line, then the honest lines: "Part of
-  this area is outside the radar picture." in orange when the picture is partial, and
-  "A busy picture, sent at half detail to fit one packet." quietly when it is coarse, which only a
-  bot from before 24 December 2026 sends. A current bot simplifies a busy picture until it fits,
-  still at 32 × 32, and nothing on the wire says so. Last, where it came from: "Cut from the
-  Southern Plains mosaic. · Via GOES satellite" (§12.1).
-- **The legend.** Three swatches — Light, Moderate, Heavy — in the picture's own colours. They are
-  never an alert tint, in either theme and in either client.
-- **The width.** A segmented control: **Local · Regional · Wide**, zoom 0, 1 and 2. Each width
-  shows what is held for **its own square** — the newest of its frames — or "Not asked for yet.",
-  and has its own ask at the same one packet. "Not asked for yet." and "This picture does not
-  reach Austin." are different answers and must never be shown as one: the first is an absence,
-  the second is a partial tile telling you where its mosaic stopped.
-- **The loop**, under the map, for whatever width is on screen (§18.5).
+- a warning in force over the place, "Tornado Warning covers Austin", which opens it in the same panel;
+- the strip of the last hour (§18.5);
+- "Precipitation has moved since." from half an hour, the summary sentences, and the key to the three
+  colors on one small line; "Part of this area is outside the radar picture." when it is;
+- the ask, always for the square outlined on the map: "Ask for radar" while no picture of that square is
+  held, else "Ask for a newer picture", with "1 packet" at the right;
+- "Ask for the last hour" while fewer than five of its pictures are held (§18.5);
+- "See further out" and "See closer" (U-64), each with the time of the picture held of that square at the
+  right, in caution from half an hour, and nothing when none is held;
+- how often pictures are made, and where this one came from: "Cut from the Southern Plains mosaic. · Via
+  GOES satellite" (§12.1).
+
+The page opens on the square of the best picture held for the place, and on the closest with none (U-65).
+After that the square stays: a picture that arrives, one that gets too old and closing the page do not
+change it. A place that leaves its square keeps the size. On the map the square has a thin gray outline
+(U-66): cells in it are precipitation, clear ground is dry, and gray is ground with no picture. When only
+another square's picture is held, that picture stays drawn and the rest of the outlined square is gray.
+With the page closed a held picture is drawn in its own outline, and nothing at all without one.
+
+**The two rows** move the page one step, between the place's squares of 2, 4 and 8 degrees. A tap sends
+nothing and works while a request is on the air. The map frames the new square, and the ask is then for that
+one. With no picture held of it the picture already drawn stays, and the ask reads "Ask for radar". The
+closest square has no "See closer" and the widest no "See further out".
+
+**The colors** are the picture's own and never an alert tint, in either theme and in either client. The
+alerts this phone holds are drawn over the cells as outlines, with no fill. The map frames the square
+exactly, with none of the alert map's padding: the lattice already puts the place at least a quarter of the
+span inside every edge.
+
+A busy picture is simplified by the weather radio until it fits one packet, still at 32 × 32, and nothing on
+the wire says so. A radio from before 24 December 2026 sends it at 16 × 16 instead; it is drawn as it is.
 
 ### 18.3 The sentences
 
@@ -1633,9 +1662,9 @@ could mean either is a refusal nobody can act on.
 - **Channel traffic** reads "Radar picture · Local · 214 cells with precipitation". The wet-cell
   count is the one measure of a tile that means the same thing at both grid sizes, so a coarse
   packet's number is comparable with a fine one's.
-- **Your requests** logs the ask as "Radar picture · 30.267,-97.743": the coordinate, which is
-  what the request carries, and never a place name the radio would have resolved for itself. A
-  loop reads "Radar, last hour · 30.267,-97.743".
+- **Your requests** logs the ask as "Radar picture · 30,-98": the middle of the square, which is what
+  the request carries, and never a place name the radio would have resolved for itself. A loop reads
+  "Radar, last hour · 30,-98".
 - A square can be held as several **frames**. Cached keeps one row per square,
   its newest time, and "5 pictures" when it holds more than one; Channel traffic lists every frame
   as the packet it was, with its own time.
@@ -1647,24 +1676,46 @@ loop.* The wire is the bot's spec §13.5; §3.1 rows U-58 to U-61 are the
 decisions. A detail level was built beside the loop the same day and removed after the owner
 tried it (U-61); type 12 is free again.
 
-**The loop.** Under the map, for whatever width is on screen:
+**The loop** is the pictures of the outlined square held from every radio, within the hour before the newest
+and at most two hours old, five at most, the newest kept; two radios' copies of one minute are one picture,
+the finer.
 
-- **Play / Pause**, when at least two frames of the square are held. Each frame shows for 0.8 s
-  and the newest for 2 s, repeating until paused. From the still, Play starts at the oldest frame;
-  from a pause, where it paused. Nothing plays by itself, and leaving the screen or changing width
-  stops it and returns to the newest picture. Each frame's drawing is made once, when Play is
-  first pressed, and a step swaps drawings: the camera never moves.
-- While playing, or paused on an older frame, the time line is that frame's: "6:08 PM · 2 of 5",
-  in the caution tone when the frame is half an hour old. The summary sentences always describe
-  the **newest** picture.
-- **Ask for the last hour**, when fewer than five frames are held: "Up to 5 packets" above it,
-  "Pictures this device already has are not sent again." under it. It sends `>radar … loop` with
-  the frames on screen listed as held — newest first, as many as fit the 40-byte request — so the
-  radio leaves them out. The bar keeps the single picture's ask.
-- "Some pictures from this hour are missing." when two frames are more than 20 minutes apart.
-- The loop is the frames of that exact square held from every radio, within the hour before the
-  newest and at most two hours old, five at most, the newest kept; two radios' copies of one
-  minute are one frame, the finer.
+**Play and Pause** are in the panel's header, at every height, while at least two pictures are held. A
+picture shows for 0.8 s and the newest for 2 s, repeating until paused. Where one is missing, the picture
+before it stays up for that step, so a storm does not seem to jump. From rest, Play starts at the oldest;
+from a pause, where it paused. With the panel at full height, Play brings it down to half first. Nothing
+plays by itself, nothing here sends, and the camera does not move.
+
+**The strip** (`WeatherRadarStrip`) is five marks a quarter of an hour apart, the last one the newest
+picture. The times on the pictures are uneven, so each stands at the nearest mark, in order, one to a mark.
+A mark is hollow where a picture is missing, and then "Some pictures from this hour are missing." is under
+the strip in caution. The two end times stand under the ends. Tapping or dragging shows a picture and
+pauses; the last mark is back at rest, and a hollow one does nothing. The swipe back that iOS 26 takes
+anywhere on the screen waits for a drag on the strip; the one from the edge does not. For VoiceOver it is one control,
+"Radar, last hour", moved up and down.
+
+**Which picture is up** (`WeatherRadarPlayer`) is held as the minute printed on it, so pictures that arrive
+meanwhile do not move it. While the loop plays, or is paused on an older picture, the header line is that
+picture's, "6:08 PM · 2 of 4", in caution when it is half an hour old, and the Radar button has its time.
+The sentences always describe the **newest** picture, and Now always shows it. Leaving the radar page, the
+Map or the app pauses and keeps the picture; on the newest that is at rest, and the next picture to arrive
+is shown. Another square, another place, turning radar off and coming
+from Now go back to the newest.
+
+**Ask for the last hour** is there while fewer than five pictures are held. It sends `>radar … loop` for the
+outlined square and lists the pictures held, newest first, as many as fit the 40-byte request: four for the
+closest square, three for the others. The radio leaves those out. The cost beside it, "Up to 4 packets" or
+"1 packet", is five less the pictures the radio is expected to leave out (`WeatherRadarLoop.packetCost`).
+A held picture counts only when it is under an hour old, listed in the request, sent by the radio being
+asked and cut from the same mosaic as that radio's newest. When two held pictures are less than 14 minutes
+apart none counts, because the radio may then choose others. The figure is an estimate from what the phone
+knows, and more can come.
+
+**While it arrives.** The first picture settles the request, and up to four are still to come. For a minute
+after the ask, or until all five are held, the button stays busy, and every other radar ask waits, the one
+on Now and the refresh button on the radar page included (`WeatherRadarLoopAsk`). An ask from Now in that
+minute would bring the newest picture twice. A refusal, or no answer, ends it at once. When a second radio
+is asked after the first did not answer (§3.1 U-63), the minute starts again.
 
 ## 19. Reading a report
 
@@ -1736,7 +1787,10 @@ know · radar · text reports · the radio row.
   "Covers you" and the tags, then *See details*, which opens it on the map (§23). Watches and
   advisories keep the row.
 - **The weather**: the whole block opens the station. Under it, always, how old the reading is and where
-  it is from: "6 min ago · Austin-Camp Mabry · 4 mi". The first build said that only when it changed what
+  it is from: "6 min ago · Austin-Camp Mabry · 4 mi", ending in the arrow every row that opens something
+  carries. Without the arrow nothing showed that the block can be tapped, and Rafael asked for it to be
+  "a bit more obvious" (24 December 2026). Humidity, dew point, pressure and visibility are on the
+  station's screen, one tap in. The first build said that only when it changed what
   the number means, and Rafael missed it at once: *we lost the ability to tell how old the weather data
   is*. For the same reason the alerts line says "as of" and the week says when it was issued.
 - **This week** (`WeatherWeekBand`): highs and lows as one band. Drawn only from whole days; tonight on
@@ -1834,14 +1888,22 @@ at the side and does not fold.
 
 **The map frames what the panel is about**, in the part the panel leaves free: the chosen states, the alert,
 the radar's square. It frames once more after its size settles, or a warning opened from another tab
-comes up on a map of the world. A tap on a shaded area opens it; on bare ground, it goes back to the list.
+comes up on a map of the world. A tap on a shaded area opens it; on bare ground, it goes back to the list,
+except on the radar page, where it does nothing.
+
+**A map moved by hand stays where it was put** (`WeatherMapCamera`, U-68) until the panel turns to something
+else, other states are chosen, the radar's square changes or a warning is opened, the same one again
+included. A new panel height, an answer, or Alerts on or off does not move it. While it is held, a round
+button over the panel brings back what the panel is about; VoiceOver reads "Show Austin".
 
 **Shaded areas are closed rings** (`MapOverlay.closedRing`). MapLibre cuts a fill at every map tile it crosses,
 and cuts an open ring wrong: a sample tornado warning had a wedge unshaded over the middle of Austin while
 its outline was whole. A warning's polygon arrives open, so the map closes it, for every tool.
 
 **Three buttons on the map**: the states, Alerts, Radar. The last two are layers. Turning Radar on also
-opens its page, with the picture's time, a newer one, and the loop, which is still its own screen (§18.5).
+opens its page (§18.2). With radar on and its page closed the button opens the page again; with the page
+open it turns radar off. While a picture is on the map the button gives the picture's time instead of
+"Radar", on a caution-colored button from half an hour. Over the radar every alert is an outline.
 
 **States** are chosen in the panel, and the map follows each tap. My location's choice is remembered. A
 saved place starts with its own state, and a change there lasts until the app closes.
@@ -1850,10 +1912,13 @@ saved place starts with its own state, and a change there lasts until the app cl
 
 **Every way in leads here**: Now's alerts line, *See details* on a warning, the strip over the app (§20), a
 notification, and the alerts row of the radio's page. The strip stands down while the panel shows its
-warning.
+warning, and on the radar page while that page's own first row names it. A folded panel, another warning
+or a screen over the map brings the strip back.
 
 **Asking** is unchanged: one tap, one request, its cost beside the button. Nothing is asked by opening the
-map, choosing a state or tapping an area.
+map, choosing a state or tapping an area. Refresh asks for the map of the chosen states, or for what is
+wrong with the alert list; on the radar page it is that page's own ask, and with the panel folded the
+first tap only raises it (U-67).
 
 Old and incomplete things are said in one color, `Color.weatherCaution`. The system orange is too faint
 to read on white, so light mode has a darker one.

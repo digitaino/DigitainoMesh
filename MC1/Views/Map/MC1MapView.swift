@@ -748,8 +748,13 @@ extension MC1MapView {
       } else {
         captureViewport()
       }
-      // A camera asked for while the map was moving waited for this.
-      applyCameraRegionIfNeeded()
+      // A camera asked for while the map was moving waited for this. It goes on the next turn:
+      // MapLibre keeps its reason for this movement until the call returns, and a camera set inside
+      // it would be reported as the user's own.
+      DispatchQueue.main.async { [weak self] in
+        guard let self, !self.isDismantled else { return }
+        self.applyCameraRegionIfNeeded()
+      }
     }
 
     func userCameraDidChange() {

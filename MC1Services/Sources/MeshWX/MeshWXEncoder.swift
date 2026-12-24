@@ -755,7 +755,7 @@ public enum MeshWXEncoder {
   // MARK: - Radar (type 11, spec revision 11, §13)
 
   /// One tile of a radar picture. The app never sends one — only a bot cuts a tile out of a
-  /// mosaic — but the vector round trip runs through here, and the radar screen's tests need a
+  /// mosaic — but the vector round trip runs through here, and the radar tests need a
   /// squall line over Dallas without waiting for one.
   ///
   /// `cells` is the grid row-major, north row first, `size * size` of them, each 0 to 3; whether

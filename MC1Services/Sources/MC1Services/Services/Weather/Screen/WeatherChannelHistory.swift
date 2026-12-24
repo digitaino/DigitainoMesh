@@ -243,8 +243,8 @@ public struct WeatherCache: Sendable, Hashable {
       }
       // One row per square of earth held, whatever its width (docs/MESHWX_UI.md §18.4), however
       // many frames of it (revision 13): the newest frame's times, and the count when there is
-      // more than one. No destination: the radar screen is reached from the place page's card,
-      // which knows which place it is about; a cached row knows only a tile.
+      // more than one. No destination: the Map's radar page is about a place, and a cached row
+      // knows only a tile.
       let squares = Dictionary(grouping: state.radarTiles, by: \.tile)
       for (tile, frames) in squares {
         guard let newest = frames.max(by: { lhs, rhs in

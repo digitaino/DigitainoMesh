@@ -47,73 +47,26 @@ enum WeatherRadarPalette {
   }
 }
 
-/// What a loop's frames are drawn from: everything a single picture's key holds but the picture,
-/// and the frames' pictures oldest first (spec revision 13, §13.5).
-struct WeatherRadarLoopKey: Hashable {
-  var base: WeatherRadarMapKey
-  var radars: [MeshWXRadar]
-}
-
-/// What to redraw a radar map on. Never the clock: an unchanged picture is not re-shaded every 30
+/// What to redraw the still on Now on. Never the clock: an unchanged picture is not re-shaded every 30
 /// seconds, and a tile is a thousand cells.
 struct WeatherRadarMapKey: Hashable {
-  /// The picture itself, or nil for a width nothing is held for — which is still a map, framed on
-  /// the square the ask would name.
+  /// The picture itself, or nil for a square nothing is held for, which is still outlined and framed.
   var radar: MeshWXRadar?
   var tile: MeshWXRadarTile
-  /// Empty on the place page's card, which draws the picture and nothing over it.
-  var warnings: [MeshWXWarning] = []
   var place: WeatherPlace?
-  var isGeometryLoaded = false
 }
 
 /// A radar tile as a map draws it (docs/MESHWX_UI.md §18).
 ///
-/// Cells at the bottom, the alert shapes over them as **outlines only**, the place on top. The
-/// order is the whole argument: the screen exists to show where the precipitation is, and an
-/// alert polygon filled the way §17 fills it would cover exactly the cells that made it issue.
+/// Cells at the bottom, the outline of the square over them, the place on top. On the tool's one map the
+/// alerts go over all of it as outlines (``WeatherMapScene``).
 ///
 /// Built from ``WeatherRadarCells``, which has already turned 1,024 cells into a few hundred runs:
 /// MapLibre redraws every overlay on every pan, and a thousand of them is the difference between
 /// a map that moves and one that does not.
 enum WeatherRadarDrawing {
-  static func make(
-    _ key: WeatherRadarMapKey, tables: MeshWXTables, geometry: MeshWXGeometry
-  ) -> WeatherMapDrawing {
-    drawing(cells: key.radar, over: furniture(key, tables: tables, geometry: geometry))
-  }
-
-  /// Every frame of a loop, each drawn **once** (docs/MESHWX_UI.md §18.5): the player steps through
-  /// these and never builds a drawing on a step. The alerts, the place and the camera are the
-  /// same on every frame, so they are gathered once and laid over each frame's own cells.
-  static func loop(
-    _ key: WeatherRadarLoopKey, tables: MeshWXTables, geometry: MeshWXGeometry
-  ) -> [WeatherMapDrawing] {
-    let base = furniture(key.base, tables: tables, geometry: geometry)
-    return key.radars.map { drawing(cells: $0, over: base) }
-  }
-
-  /// The cells at the bottom, everything else as it was gathered.
-  private static func drawing(cells radar: MeshWXRadar?, over base: WeatherMapDrawing) -> WeatherMapDrawing {
-    var drawing = base
-    // Unknown first, so a wet run that reaches the edge of the picture is never drawn under the
-    // grey that says the picture stops there.
-    drawing.overlays = (radar.map { cellOverlays(radar: $0) } ?? []) + base.overlays
-    return drawing
-  }
-
-  /// Everything over the cells: the alert outlines, the place, and the camera.
-  private static func furniture(
-    _ key: WeatherRadarMapKey, tables: MeshWXTables, geometry: MeshWXGeometry
-  ) -> WeatherMapDrawing {
-    var overlays: [MapOverlay] = []
-    // The alerts this device holds, as outlines. Areas the bundle has no outline for are simply
-    // not drawn here: the alert map is where an alert is accounted for, and a dropped pin over a
-    // radar picture would be a marker for something this screen is not about.
-    let shapes = WeatherMapDrawing.shapes(
-      warnings: key.warnings, loadOutlines: false, tables: tables, geometry: geometry)
-    overlays.append(contentsOf: WeatherMapDrawing.overlays(shapes.shapes, fills: false))
-
+  /// The still on Now: one picture in its outline, and the place.
+  static func make(_ key: WeatherRadarMapKey) -> WeatherMapDrawing {
     var points: [MapPoint] = []
     if let place = key.place, place.kind != .current {
       // The neutral dot, the same one §3.1 U-17 chose for the alert maps: on a map of coloured
@@ -124,13 +77,11 @@ enum WeatherRadarDrawing {
         coordinate: WeatherMapDrawing.coordinate(place.coordinate),
         pinStyle: .locationFix, label: nil, isClusterable: false, hopIndex: 0, badgeText: nil))
     }
-
     // Framed on the **tile**, exactly, with none of the alert map's padding: the square is the
-    // answer, the place sits at least a quarter of the span inside it by the lattice rule, and a
-    // camera that fitted the alerts instead would frame a warning two states away.
+    // answer, and the place sits at least a quarter of the span inside it by the lattice rule.
     let tile = key.tile
     return WeatherMapDrawing(
-      overlays: overlays,
+      overlays: (key.radar.map(cellOverlays(radar:)) ?? []) + [outlineOverlay(tile)],
       points: points,
       bounds: WeatherMapBounds(
         minLatitude: tile.south, maxLatitude: tile.north,
@@ -159,6 +110,44 @@ enum WeatherRadarDrawing {
         color: WeatherRadarPalette.uiColor(for: level), opacity: WeatherRadarPalette.fillOpacity))
     }
     return overlays
+  }
+
+  /// The radar layer of the tool's one map: always the same six overlays in the same order, empty where
+  /// there is nothing to draw.
+  ///
+  /// The map stacks overlays in the order they are first created. A level that only came with a later
+  /// picture would be created last, over the alert outlines.
+  static func mapOverlays(_ layer: WeatherMapRadarLayer?) -> [MapOverlay] {
+    let cells = layer?.picture.map(cellOverlays(radar:)) ?? []
+    func level(_ level: MeshWXRadarLevel) -> MapOverlay {
+      let id = "radar-\(level.rawValue)"
+      return cells.first { $0.id == id } ?? overlay(
+        id: id, rectangles: [], color: WeatherRadarPalette.uiColor(for: level), opacity: WeatherRadarPalette.fillOpacity)
+    }
+    func gray(_ id: String, _ rectangles: [WeatherRadarRectangle]) -> MapOverlay {
+      overlay(
+        id: id, rectangles: rectangles, color: WeatherRadarPalette.unknown, opacity: WeatherRadarPalette.unknownOpacity)
+    }
+    return [
+      gray("radar-empty", layer?.empty ?? []),
+      cells.first { $0.id == "radar-unknown" } ?? gray("radar-unknown", []),
+      level(.light), level(.moderate), level(.heavy),
+      outlineOverlay(layer?.outline)
+    ]
+  }
+
+  /// The edge of a square, thin and gray: inside it clear ground is dry.
+  private static func outlineOverlay(_ square: MeshWXRadarTile?) -> MapOverlay {
+    MapOverlay(
+      id: "radar-outline",
+      features: square.map { square in
+        let corners = ring(WeatherRadarRectangle(
+          level: .none, south: square.south, west: square.west, north: square.north, east: square.east))
+        return [MapOverlay.Feature(
+          id: "radar-outline-0", geometry: .polyline(MapOverlay.closedRing(corners)), weight: 1)]
+      } ?? [],
+      paint: .weightedLine(MapOverlay.WeightedLine(
+        color: WeatherRadarPalette.unknown, width: 1.5...1.5, opacity: 1...1)))
   }
 
   private static func overlay(

@@ -17,17 +17,122 @@ enum WeatherMapFocus: Hashable {
   case mapOnly(event: UInt8, area: String?)
 }
 
-/// Everything the one map draws, and when to draw it again. Never the clock.
+/// What the map is about: when a drawing of a new subject lands, the map frames it, moved by hand or not
+/// (docs/MESHWX_UI.md §23).
+///
+/// New alerts, a new picture and a new panel height are the same subject. So is another state by default,
+/// which follows the phone: only states the person chose count.
+struct WeatherMapSubject: Hashable {
+  private(set) var pageID: String
+  fileprivate(set) var focus: WeatherMapFocus
+  /// `WeatherToolModel.mapOpenings`: opening what is already open is a new subject.
+  private(set) var openings: Int
+  /// The states the person chose, on the pages that are about them.
+  private(set) var chosen: WeatherAreaSelection?
+  /// The radar page's square.
+  private(set) var square: MeshWXRadarTile?
+
+  init(
+    pageID: String, focus: WeatherMapFocus, openings: Int = 0, chosen: WeatherAreaSelection? = nil,
+    square: MeshWXRadarTile? = nil
+  ) {
+    self.pageID = pageID
+    self.focus = focus
+    self.openings = openings
+    self.chosen = focus == .list || focus == .states ? chosen : nil
+    self.square = focus == .radar ? square : nil
+  }
+}
+
+/// Whether the map stays where the person left it, and when it frames its subject again.
+struct WeatherMapCamera: Equatable {
+  /// The person has moved the map.
+  private(set) var isHeld = false
+  /// Raised to frame the drawing in hand.
+  private(set) var frameRequest = 0
+  private(set) var framed: WeatherMapSubject?
+
+  mutating func moved() {
+    isHeld = true
+  }
+
+  /// A drawing is on the map. One of a new subject is framed; the same subject drawn again is not.
+  mutating func landed(_ subject: WeatherMapSubject) {
+    guard subject != framed else { return }
+    framed = subject
+    recenter()
+  }
+
+  /// The details of the open alert arrived and the panel turned to them by itself: the same subject under
+  /// its other name.
+  mutating func promoted(from old: WeatherMapFocus, to new: WeatherMapFocus) {
+    guard framed?.focus == old else { return }
+    framed?.focus = new
+  }
+
+  mutating func recenter() {
+    isHeld = false
+    frameRequest += 1
+  }
+}
+
+/// The radar on the map: which square is outlined, the picture in it, and the ground no picture covers.
+struct WeatherMapRadarLayer: Hashable {
+  var outline: MeshWXRadarTile
+  var picture: MeshWXRadar?
+  /// Drawn gray: ground of the square nothing is held for, never to be read as dry.
+  var empty: [WeatherRadarRectangle]
+
+  /// With the radar page open the outline is the page's square, empty or not. With it closed only a
+  /// picture is drawn, in its own outline.
+  static func make(page: WeatherRadarPage?, isOn: Bool, isPageOpen: Bool) -> WeatherMapRadarLayer? {
+    guard isOn, let page else { return nil }
+    let picture = page.picture?.stored
+    if isPageOpen {
+      return WeatherMapRadarLayer(
+        outline: page.square, picture: picture?.radar,
+        empty: page.isOfSquare ? [] : WeatherRadarSquare.uncovered(page.square, by: picture?.tile)
+      )
+    }
+    return picture.map { WeatherMapRadarLayer(outline: $0.tile, picture: $0.radar, empty: []) }
+  }
+}
+
+/// Everything under and over the rain, and when to draw it again. Never the clock, and never the radar
+/// picture: a new one changes the cells alone.
 struct WeatherMapSceneKey: Hashable {
   var alerts: [WeatherAlertItem]
   var mapOnly: [WeatherMapList.MapOnly]
   var isMapOld: Bool
   var selection: WeatherAreaSelection
-  var focus: WeatherMapFocus
   var showsAlerts: Bool
-  /// The picture and the square it is of, while the radar is on.
-  var radar: MeshWXRadar?
+  /// Something of the radar is on the map: cells, an outline or the gray of an empty square.
+  var drawsRadar = false
+  /// The square outlined, which the map frames on the radar page and while only the radar is on.
+  var radarSquare: MeshWXRadarTile?
   var place: WeatherPlace?
+  var subject: WeatherMapSubject
+}
+
+/// The parts of the map, kept apart so that a picture can change without the alerts being drawn again.
+///
+/// `@unchecked Sendable` for the reason ``WeatherMapDrawing`` is.
+struct WeatherMapScenery: @unchecked Sendable, Equatable {
+  /// Under the rain.
+  var ground: [MapOverlay]
+  /// Over it.
+  var alerts: [MapOverlay]
+  var points: [MapPoint]
+  var bounds: WeatherMapBounds?
+  /// The alerts were drawn to go over the radar: its overlays have to be on the map with them.
+  var drawsRadar: Bool
+  var subject: WeatherMapSubject
+
+  /// - Parameter radar: `WeatherRadarDrawing.mapOverlays`, left out when this scenery was made without
+  ///   the radar.
+  func drawing(radar: [MapOverlay]) -> WeatherMapDrawing {
+    WeatherMapDrawing(overlays: ground + (drawsRadar ? radar : []) + alerts, points: points, bounds: bounds)
+  }
 }
 
 /// The tool's one map: the chosen states, the rain, the alerts and the place, in that order.
@@ -42,20 +147,25 @@ enum WeatherMapScene {
     var width: Double
 
     static let plain = Style(id: "plain", fill: 0.3, line: 0.95, width: 1.6)
-    /// Over the rain an alert is its outline: a filled one hides the cells that made it issue.
-    static let overRadar = Style(id: "over-radar", fill: 0, line: 0.95, width: 2)
     /// Shaded by a map three hours old: a record of what was.
     static let old = Style(id: "old", fill: 0.12, line: 0.45, width: 1)
     /// Beside the one alert being looked at.
     static let aside = Style(id: "aside", fill: 0.06, line: 0.2, width: 1)
+
+    /// Over the rain an alert is its outline: a filled one hides the cells that made it issue. The id
+    /// is its own, so the map makes these again above the cells when the radar comes on.
+    var overRadar: Style {
+      Style(id: "\(id)-over-radar", fill: 0, line: line, width: width + 0.4)
+    }
   }
 
-  static func make(_ key: WeatherMapSceneKey, tables: MeshWXTables, geometry: MeshWXGeometry) -> WeatherMapDrawing {
+  static func make(_ key: WeatherMapSceneKey, tables: MeshWXTables, geometry: MeshWXGeometry) -> WeatherMapScenery {
     var focused: [Shape] = []
     var held: [Shape] = []
     var shaded: [Shape] = []
     var points: [MapPoint] = []
-    let hasFocus = switch key.focus {
+    let focus = key.subject.focus
+    let hasFocus = switch focus {
     case .alert, .mapOnly: true
     case .list, .states, .radar: false
     }
@@ -63,22 +173,21 @@ enum WeatherMapScene {
       let drawn = WeatherMapDrawing.shapes(warnings: [item.warning], loadOutlines: true, tables: tables, geometry: geometry)
       if key.showsAlerts { points += drawn.points }
       let shapes = drawn.shapes.map { Shape(tint: $0.0, rings: $0.1) }
-      if key.focus == .alert(item.identity) { focused += shapes } else { held += shapes }
+      if focus == .alert(item.identity) { focused += shapes } else { held += shapes }
     }
     for group in key.mapOnly {
       let shape = Shape(
         tint: WeatherFormatting.tint(for: group.event, tables: tables), rings: rings(group.codes, geometry: geometry)
       )
-      if case .mapOnly(group.event, _) = key.focus { focused.append(shape) } else { shaded.append(shape) }
+      if case .mapOnly(group.event, _) = focus { focused.append(shape) } else { shaded.append(shape) }
     }
 
-    var overlays = chosenStates(key.selection, tables: tables, geometry: geometry).map { [$0] } ?? []
-    if let radar = key.radar { overlays += WeatherRadarDrawing.cellOverlays(radar: radar) }
+    var alerts: [MapOverlay] = []
     if key.showsAlerts {
-      let normal: Style = key.radar == nil ? .plain : .overRadar
-      overlays += layers(shaded, hasFocus ? .aside : key.isMapOld ? .old : normal, prefix: "shaded")
-      overlays += layers(held, hasFocus ? .aside : normal, prefix: "held")
-      overlays += layers(focused, normal, prefix: "focused")
+      func styled(_ style: Style) -> Style { key.drawsRadar ? style.overRadar : style }
+      alerts += layers(shaded, styled(hasFocus ? .aside : key.isMapOld ? .old : .plain), prefix: "shaded")
+      alerts += layers(held, styled(hasFocus ? .aside : .plain), prefix: "held")
+      alerts += layers(focused, styled(.plain), prefix: "focused")
     }
     if let place = key.place, place.kind != .current {
       // The neutral dot of every weather map (docs/MESHWX_UI.md §3.1 U-17). Where the phone is, the
@@ -88,19 +197,21 @@ enum WeatherMapScene {
         pinStyle: .locationFix, label: nil, isClusterable: false, hopIndex: 0, badgeText: nil
       ))
     }
-    return WeatherMapDrawing(
-      overlays: overlays, points: points,
-      bounds: bounds(key, focused: focused, tables: tables, geometry: geometry)
+    return WeatherMapScenery(
+      ground: [chosenStates(key.selection, tables: tables, geometry: geometry)], alerts: alerts, points: points,
+      bounds: bounds(key, focused: focused, tables: tables, geometry: geometry), drawsRadar: key.drawsRadar,
+      subject: key.subject
     )
   }
 
-  /// One alert while one is open; the rain while only the rain is on; else what was chosen.
+  /// One alert while one is open; the radar page's square; the picture's while only the rain is on; else
+  /// what was chosen.
   private static func bounds(
     _ key: WeatherMapSceneKey, focused: [Shape], tables: MeshWXTables, geometry: MeshWXGeometry
   ) -> WeatherMapBounds {
     let ground = focused.flatMap { $0.rings.flatMap(\.self) }
     if let box = WeatherMapDrawing.bounds(ground) { return box }
-    if key.focus == .radar || !key.showsAlerts, let tile = key.radar?.tile {
+    if key.subject.focus == .radar || !key.showsAlerts, let tile = key.radarSquare {
       return WeatherMapBounds(
         minLatitude: tile.south, maxLatitude: tile.north, minLongitude: tile.west, maxLongitude: tile.east
       )
@@ -113,13 +224,14 @@ enum WeatherMapScene {
       .map { $0.map(WeatherMapDrawing.coordinate) }
   }
 
-  /// The chosen states, a little lighter than the rest: what the list and its count are about.
+  /// The chosen states, a little lighter than the rest: what the list and its count are about. With none
+  /// chosen it is still there and empty: made first, it stays under the rain, where its gray would mean
+  /// "no picture".
   private static func chosenStates(
     _ selection: WeatherAreaSelection, tables: MeshWXTables, geometry: MeshWXGeometry
-  ) -> MapOverlay? {
-    guard !selection.isWholeCountry, !selection.states.isEmpty else { return nil }
-    let land = rings(tables.counties(inStates: Set(selection.states)).map(\.ugc), geometry: geometry)
-    guard !land.isEmpty else { return nil }
+  ) -> MapOverlay {
+    let land = selection.isWholeCountry || selection.states.isEmpty
+      ? [] : rings(tables.counties(inStates: Set(selection.states)).map(\.ugc), geometry: geometry)
     return MapOverlay(
       id: "weather-map-chosen",
       features: land.enumerated().map { MapOverlay.Feature(id: "chosen-\($0.offset)", geometry: .polygon($0.element), weight: 1) },

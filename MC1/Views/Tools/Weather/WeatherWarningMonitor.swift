@@ -132,7 +132,7 @@ extension View {
   }
 }
 
-private struct WeatherWarningStripModifier: ViewModifier {
+struct WeatherWarningStripModifier: ViewModifier {
   @Environment(\.appState) private var appState
   @Environment(\.appTheme) private var theme
   @Environment(\.scenePhase) private var scenePhase
@@ -177,16 +177,33 @@ private struct WeatherWarningStripModifier: ViewModifier {
     }
   }
 
-  /// Not over the Weather page that already leads with this warning, nor over the list it heads.
-  /// The Map view names nothing, so the strip stays there.
+  /// Not over the Weather page that already names this warning.
   private var shown: WeatherAppWarning? {
     guard let warning = monitor.warning else { return nil }
     guard appState.isShowingWeatherTool, let model = WeatherModelStore.shared.model,
           model.selectedPageID == WeatherPages.pageID(forWatchedPlaceID: warning.placeID)
     else { return warning }
-    // Now leads with it, and so does the map's panel, unless the panel is about something else.
-    let isSaid = model.section == .now || model.mapFocus == .list || model.mapFocus == .alert(warning.item.identity)
+    let isSaid = Self.isSaid(
+      warning.item.identity, section: model.section, focus: model.mapFocus, isMapOnScreen: model.isMapOnScreen,
+      isPanelFolded: model.isMapPanelFolded, radarWarning: model.screen?.radarWarning?.identity
+    )
     return isSaid ? nil : warning
+  }
+
+  /// Whether the page on screen already names the warning. Now leads with it, and so does the map's
+  /// panel on its list and on the warning itself. The radar page names one warning, in its first row,
+  /// which a folded panel or a screen over the map hides.
+  static func isSaid(
+    _ warning: MeshWXWarningIdentity, section: WeatherToolSection, focus: WeatherMapFocus, isMapOnScreen: Bool,
+    isPanelFolded: Bool, radarWarning: MeshWXWarningIdentity?
+  ) -> Bool {
+    switch focus {
+    case _ where section == .now: true
+    case .list: true
+    case let .alert(identity): identity == warning
+    case .radar: isMapOnScreen && !isPanelFolded && radarWarning == warning
+    case .states, .mapOnly: false
+    }
   }
 
   /// The same road a tapped notification takes, so there is one way a warning opens.

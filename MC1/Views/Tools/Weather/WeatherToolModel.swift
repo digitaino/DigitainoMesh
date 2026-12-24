@@ -155,33 +155,29 @@ struct WeatherPageScreen {
   /// The radar section of this page, built with the rest of the snapshot.
   var radar: WeatherRadarCard { snapshot.radar }
 
-  /// What is held for one width of the radar screen's control, which is a different question from
-  /// "which picture is this place's": a partial tile whose bounds stop short of the place is still
-  /// the tile held for its width, and the screen says so.
-  func radarWidth(_ zoom: Int) -> WeatherRadarCard {
-    WeatherRadarCard.width(zoom, place: place, tiles: context.radarTiles, now: now)
+  /// What the Map's radar page says and draws, or nil for a place with no coordinate.
+  var radarPage: WeatherRadarPage? {
+    guard let place, let square = model.radarSquare(forPageID: pageID) else { return nil }
+    return .make(square: square, place: place, tiles: context.radarTiles, now: now)
   }
 
-  /// The ask for one width, or nil for a place with no coordinate — which has no Radar section at
-  /// all, and so no way to reach the screen that would send this.
-  ///
-  /// **Always one packet**, whatever the width: a radar answer is one packet or a coarser one
-  /// (spec §13.2). That is the whole reason the cost line can be a constant rather
-  /// than the estimate the alert map has to make.
-  func radarRequest(zoom: Int) -> WeatherRequest? {
-    WeatherRadarCard.ask(place: place, zoom: zoom)
+  /// How many packets the rest of the hour is likely to cost, from what this page's own radio sent.
+  func radarLoopCost(_ page: WeatherRadarPage) -> Int {
+    page.loop.packetCost(square: page.square, sourceTiles: context.sourceState?.radarTiles ?? [], now: now)
   }
 
-  /// The square a radar ask at one width would be answered with, so a screen can frame a map on it
-  /// before anything is held for it.
-  func radarTile(zoom: Int) -> MeshWXRadarTile? {
-    place.map { WeatherRadarCard.tile(for: $0, zoom: zoom) }
+  /// The last hour this phone asked for, while its pictures are still arriving: every other radar ask
+  /// waits for it.
+  var arrivingRadarLoop: WeatherRadarLoopAsk? {
+    guard let ask = model.radarLoopAsk else { return nil }
+    let loop = WeatherRadarLoop.make(tile: ask.square, tiles: context.radarTiles, now: now)
+    return ask.isArriving(loop: loop, now: now) ? ask : nil
   }
 
-  /// The last hour held of one exact square, every radio's frames together (spec revision 13,
-  /// §13.5).
-  func radarLoop(tile: MeshWXRadarTile) -> WeatherRadarLoop {
-    WeatherRadarLoop.make(tile: tile, tiles: context.radarTiles, now: now)
+  /// The warning the radar page leads with: one in force over the place, never a watch or an
+  /// advisory. The strip over the app stands down for this one alone.
+  var radarWarning: WeatherAlertItem? {
+    isUnderWarning ? context.banner?.item : nil
   }
 }
 
@@ -210,10 +206,27 @@ final class WeatherToolModel {
   private(set) var selectedPageID = WeatherPage.myLocationID
   /// What the map's panel is about, how far up it is and what the map draws (docs/MESHWX_UI.md §23).
   /// Here and not in the view, so a warning tapped on Now or in a notification can open it.
-  var mapFocus: WeatherMapFocus = .list
+  var mapFocus: WeatherMapFocus = .list {
+    didSet {
+      // The loop stops when its page is left, and the map keeps the picture it stopped on.
+      if oldValue == .radar, mapFocus != .radar { radarPlayer.pause() }
+    }
+  }
   var mapDetent: WeatherMapDetent = .half
   var mapShowsAlerts = true
   var mapShowsRadar = false
+  /// The square the radar is about on each page, by page id. For the visit only, like the focus.
+  private(set) var radarSquares: [String: MeshWXRadarTile] = [:]
+  /// Which picture of the last hour the Map shows. Now always shows the newest and never reads it.
+  let radarPlayer = WeatherRadarPlayer()
+  /// The last hour asked for, until its pictures have had time to arrive (`WeatherRadarLoopAsk`).
+  private(set) var radarLoopAsk: WeatherRadarLoopAsk?
+  /// Raised by every `openMap(_:)`, so that opening what is already open frames it again.
+  private(set) var mapOpenings = 0
+  /// The panel is down to its title, on a screen where it folds. Written by the map.
+  var isMapPanelFolded = false
+  /// The Map is the screen in front, not covered by one pushed over it. Written by the map.
+  var isMapOnScreen = false
   /// Which of the tool's two views is up. Kept with the page, for the same reason.
   var section: WeatherToolSection = .now
   /// Whose Update run is on the air and what each page's last one asked for. One run at a time,
@@ -321,6 +334,9 @@ final class WeatherToolModel {
     let kind: WeatherAnswerNote.Kind
   }
 
+  /// Called with every request handed to `send`, before anything can refuse it. Nil in the app: a test
+  /// counts here what a tap would have sent.
+  @ObservationIgnored var sendProbe: (@MainActor (WeatherRequest) async -> Void)?
   @ObservationIgnored private weak var appState: AppState?
   @ObservationIgnored private var holder: WeatherTaskHolder?
   @ObservationIgnored private var hasSubscribed = false
@@ -574,6 +590,7 @@ final class WeatherToolModel {
 
   /// No tick while the scene is inactive; a refresh as soon as it is active again.
   func scenePhaseChanged(_ phase: ScenePhase) {
+    if phase != .active { radarPlayer.pause() }
     guard holder != nil else { return }
     let active = phase == .active
     guard active != isSceneActive else { return }
@@ -640,14 +657,18 @@ final class WeatherToolModel {
       // Phase 2: an unanswered bot is not counted as in range until it is heard again, and the
       // request goes once to another bot heard live that covers the place.
       let wasReask = reaskIDs.remove(request.id) != nil
+      var reaskedAt: Date?
       switch outcome {
       case .timedOut:
         unansweredAt[request.botID] = now
-        if !wasReask { reaskElsewhere(request, states: await service.allStates()) }
+        if !wasReask, reaskElsewhere(request, states: await service.allStates()) { reaskedAt = Date() }
       case .answered:
         unansweredAt[request.botID] = nil
       default:
         break
+      }
+      if let ask = radarLoopAsk, ask.request == request.request {
+        holdRadarLoop(ask.settled(outcome, reaskedAt: reaskedAt))
       }
       if case .answered = outcome, let before = fingerprints.removeValue(forKey: request.request) {
         let after = Self.fingerprint(request.request, sourceBotID: request.botID, states: await service.allStates())
@@ -664,17 +685,22 @@ final class WeatherToolModel {
   /// phase 2). A phone hearing WX-SAT over a bridge that has just dropped gets its answer from the
   /// WX-AUS it can still hear, instead of an "unanswered" and a page still pointed at WX-SAT.
   /// Never a third bot: the second request settles however it settles.
-  private func reaskElsewhere(_ request: WeatherPendingRequest, states: [UInt16: WeatherBotState]) {
+  ///
+  /// - Returns: whether another bot is being asked.
+  private func reaskElsewhere(_ request: WeatherPendingRequest, states: [UInt16: WeatherBotState]) -> Bool {
     let candidates = [builds[selectedPageID]].compactMap { $0 } + Array(builds.values)
     guard let build = candidates.first(where: { $0.snapshot.source?.botID == request.botID }),
       let to = WeatherBotChoice.fallback(
         from: request.botID, states: states, bots: build.context.bots, place: build.snapshot.place,
         coverage: build.snapshot.coverage, conflicts: build.snapshot.conflicts, unansweredAt: unansweredAt,
-        now: Date())
-    else { return }
-    holder?.replace("reask", with: Task { [weak self] in
-      await self?.sendPlanned(request.request, to: to, reask: true)
+        now: Date()),
+      let holder
+    else { return false }
+    holder.replace("reask", with: Task { [weak self] in
+      guard let self, await !sendPlanned(request.request, to: to, reask: true) else { return }
+      if radarLoopAsk?.request == request.request { holdRadarLoop(nil) }
     })
+    return true
   }
 
   private func announce(_ request: WeatherRequest) {
@@ -898,9 +924,7 @@ final class WeatherToolModel {
     let resolved = WeatherPages.selection(id, in: pages)
     let page = pages.first { $0.id == resolved } ?? .myLocation
     let wasOn = selectedPageID
-    selectedPageID = resolved
-    // The panel was about the other place's alert.
-    if wasOn != resolved { mapFocus = .list }
+    selectPage(resolved)
     if let saved = page.savedPlace {
       guard wasOn != resolved || searchedPlace != saved.place else { return }
       searchedPlace = saved.place
@@ -917,6 +941,15 @@ final class WeatherToolModel {
       updatePlaceState()
     }
     scheduleRebuild()
+  }
+
+  /// The one way the page changes. The map's panel goes back to its list: it is about the place
+  /// being left.
+  private func selectPage(_ id: String) {
+    guard id != selectedPageID else { return }
+    selectedPageID = id
+    mapFocus = .list
+    radarPlayer.reset()
   }
 
   /// A place from Places: kept on the phone, and shown.
@@ -1069,7 +1102,7 @@ final class WeatherToolModel {
   /// Back to the phone's location; a stale fix is refreshed, with "Locating…" meanwhile.
   func backToMyLocation() {
     guard let appState else { return }
-    selectedPageID = WeatherPage.myLocationID
+    selectPage(WeatherPage.myLocationID)
     searchedPlace = nil
     if let latestSample { placeSample = latestSample }
     let location = appState.locationService
@@ -1124,7 +1157,7 @@ final class WeatherToolModel {
   func useMyLocation() async {
     guard let appState else { return }
     let location = appState.locationService
-    selectedPageID = WeatherPage.myLocationID
+    selectPage(WeatherPage.myLocationID)
     searchedPlace = nil
     if let latestSample { placeSample = latestSample }
     startLocating(for: 45)
@@ -1251,8 +1284,12 @@ final class WeatherToolModel {
   ///     missed messages the alert status names, or the one an unanswered request is asked again
   ///     of (phase 2).
   ///   - reask: this is the one ask of another bot after a request went unanswered.
-  func send(_ request: WeatherRequest, queued: Bool = false, to: UInt16? = nil, reask: Bool = false) async {
-    guard let service = appState?.services?.weatherService else { return }
+  /// - Returns: whether the request went on the air. An answer can come before this returns, so `pending`
+  ///   does not say.
+  @discardableResult
+  func send(_ request: WeatherRequest, queued: Bool = false, to: UInt16? = nil, reask: Bool = false) async -> Bool {
+    await sendProbe?(request)
+    guard let service = appState?.services?.weatherService else { return false }
     // The announced bot, or a stand-in carrying the two bytes a Request datagram names it by, for
     // one only ever heard on the channel (`WeatherBot.heardOnly`).
     let bot: WeatherBot
@@ -1261,20 +1298,22 @@ final class WeatherToolModel {
     } else if let source = snapshot?.source {
       bot = source.requestBot
     } else {
-      return
+      return false
     }
     switch status(for: request) {
     case .idle, .settled: break
     case .waitingForOther where queued: break
-    case .pending, .waitingForOther, .blocked: return
+    case .pending, .waitingForOther, .blocked: return false
     }
     beginRequest(request)
+    var isSent = false
     let token = UUID()
     if let before = Self.fingerprint(request, sourceBotID: bot.botID, states: await service.allStates()) {
       recordFingerprint(Fingerprint(token: token, value: before.value, kind: before.kind), for: request)
     }
     do {
       if let entry = try await service.send(request, to: bot) {
+        isSent = true
         if reask { reaskIDs.insert(entry.id) }
         if !pending.contains(where: { $0.id == entry.id }) { pending.append(entry) }
         recordRequest(id: entry.id, request: request, botID: bot.botID, at: entry.sentAt)
@@ -1304,6 +1343,32 @@ final class WeatherToolModel {
       outcomes[request] = WeatherSettledOutcome(outcome: .failed(error.localizedDescription), at: now)
     }
     endRequest(request)
+    return isSent
+  }
+
+  /// Asks for the last hour of one square, and holds back the other radar asks while it arrives.
+  func askRadarLoop(_ request: WeatherRequest, square: MeshWXRadarTile) async {
+    // A second tap before the button is redrawn must not touch the hold of the first.
+    guard status(for: request).isAskable else { return }
+    let ask = WeatherRadarLoopAsk(square: square, request: request, sentAt: Date())
+    holdRadarLoop(ask)
+    // Sent, it is left alone: a refusal may already have ended it.
+    if await !send(request), radarLoopAsk == ask { holdRadarLoop(nil) }
+  }
+
+  /// The one place `radarLoopAsk` is written, with the timer that ends it.
+  private func holdRadarLoop(_ ask: WeatherRadarLoopAsk?) {
+    guard radarLoopAsk != ask else { return }
+    radarLoopAsk = ask
+    guard let ask else {
+      holder?.cancel("radarLoop")
+      return
+    }
+    holder?.replace("radarLoop", with: Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(0, WeatherRadarLoopAsk.arrival + ask.sentAt.timeIntervalSinceNow)))
+      guard !Task.isCancelled, let self, radarLoopAsk == ask else { return }
+      radarLoopAsk = nil
+    })
   }
 
   /// Marks a request as being sent, before the first suspension, and clears what its button last
@@ -1612,12 +1677,13 @@ final class WeatherToolModel {
 
   /// A step refused inside the spacing waits it out once rather than being dropped: another
   /// request of the user's own can land between two steps.
-  private func sendPlanned(_ request: WeatherRequest, to: UInt16? = nil, reask: Bool = false) async {
-    await send(request, queued: true, to: to, reask: reask)
-    guard rateLimitedRequest == request else { return }
+  @discardableResult
+  private func sendPlanned(_ request: WeatherRequest, to: UInt16? = nil, reask: Bool = false) async -> Bool {
+    if await send(request, queued: true, to: to, reask: reask) { return true }
+    guard rateLimitedRequest == request else { return false }
     try? await Task.sleep(for: .seconds(WeatherService.requestSpacing))
-    guard !Task.isCancelled, rateLimitedRequest == request else { return }
-    await send(request, queued: true, to: to, reask: reask)
+    guard !Task.isCancelled, rateLimitedRequest == request else { return false }
+    return await send(request, queued: true, to: to, reask: reask)
   }
 
   /// The state storm reports and rainfall ask for on one page: the page's own state, or the one
@@ -1669,9 +1735,119 @@ final class WeatherToolModel {
   func openMap(_ focus: WeatherMapFocus = .list) {
     mapFocus = focus
     mapDetent = .half
+    mapOpenings += 1
     if case .alert = focus { mapShowsAlerts = true }
-    if focus == .radar { mapShowsRadar = true }
+    if focus == .radar {
+      mapShowsRadar = true
+      openRadarSquare()
+    }
     section = .map
+  }
+
+  /// The same from inside the map: the panel turns to one thing and comes up if it is folded. The
+  /// animation is the caller's.
+  func showInPanel(_ focus: WeatherMapFocus) {
+    mapFocus = focus
+    if mapDetent == .peek { mapDetent = .half }
+  }
+
+  // MARK: - The Map's radar page (§18)
+
+  /// The Radar button over the map (`WeatherRadarButtonTap`). Sends nothing.
+  func tapRadarButton() {
+    switch WeatherRadarButtonTap.make(isOn: mapShowsRadar, isPageOpen: mapFocus == .radar) {
+    case .turnOn:
+      mapShowsRadar = true
+      openRadarSquare()
+      showInPanel(.radar)
+    case .openPage:
+      showInPanel(.radar)
+    case .turnOff:
+      mapShowsRadar = false
+      radarPlayer.reset()
+      showInPanel(.list)
+    }
+  }
+
+  /// The square in force on a page: the one stored for it, of the same size over other ground when the
+  /// place has left it, else the one the page would open on. Nil for a page with no coordinate.
+  func radarSquare(forPageID pageID: String) -> MeshWXRadarTile? {
+    guard let build = builds[pageID], let place = build.snapshot.place else { return nil }
+    if let stored = radarSquares[pageID] { return WeatherRadarSquare.kept(stored, place: place) }
+    return WeatherRadarSquare.opening(place: place, tiles: build.context.radarTiles, now: now)
+  }
+
+  /// Stores what `radarSquare(forPageID:)` answers, so that a picture arriving later cannot move it.
+  func settleRadarSquare(forPageID pageID: String) {
+    guard let square = radarSquare(forPageID: pageID) else { return }
+    setRadarSquare(square, forPageID: pageID)
+  }
+
+  /// The one place a square is stored. Only a change is written: the map settles the square from
+  /// what it reads here. The loop was another square's, so the newest picture shows again.
+  func setRadarSquare(_ square: MeshWXRadarTile, forPageID pageID: String) {
+    guard radarSquares[pageID] != square else { return }
+    radarSquares[pageID] = square
+    radarPlayer.reset()
+  }
+
+  /// Play and Pause in the panel's header. A panel over most of the map comes down to half first. Sends
+  /// nothing.
+  func tapRadarPlay(on screen: WeatherPageScreen, reduceMotion: Bool) {
+    guard let loop = screen.radarPage?.loop else { return }
+    if !radarPlayer.isPlaying, mapDetent == .full {
+      withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { mapDetent = .half }
+    }
+    radarPlayer.toggle(loop: loop)
+  }
+
+  /// Radar opened: the square of the best picture held now, whatever size was left there before.
+  private func openRadarSquare() {
+    radarSquares[selectedPageID] = nil
+    // Also when the same square is stored again, or none is.
+    radarPlayer.reset()
+    settleRadarSquare(forPageID: selectedPageID)
+  }
+
+  /// The round refresh button on the Map (`WeatherMapRefreshTap`). It always answers a tap: with a
+  /// request, with the panel coming up, or with why nothing was asked.
+  func tapMapRefresh(on screen: WeatherPageScreen, reduceMotion: Bool) async {
+    let page = screen.radarPage
+    switch WeatherMapRefreshTap.make(
+      isRadarPage: mapFocus == .radar, isFolded: isMapPanelFolded, hasPage: page != nil
+    ) {
+    case .raise:
+      withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { mapDetent = .half }
+    case .sayNoPlace:
+      noteBlockedPull(noPlaceReason)
+    case .askRadar:
+      if screen.arrivingRadarLoop != nil {
+        noteBlockedPull(L10n.Weather.Weather.Request.waiting)
+      } else if let page {
+        await askOrSayWhy(page.ask.request, on: screen)
+      }
+    case .asToday:
+      let refresh = screen.mapRefresh
+      await askOrSayWhy(refresh.request, to: refresh.botID, on: screen)
+    }
+  }
+
+  private func askOrSayWhy(_ request: WeatherRequest, to botID: UInt16? = nil, on screen: WeatherPageScreen) async {
+    if status(for: request).isAskable, freshOwnedReply(for: request) == nil {
+      await send(request, to: botID)
+    } else {
+      noteBlockedPull(statusText(for: request, source: screen.sourceName)
+        ?? L10n.Weather.Weather.Update.justReceived(screen.sourceName))
+    }
+  }
+
+  /// Why nothing can be asked for a page with no coordinate, in the words Now has for it.
+  private var noPlaceReason: String {
+    switch placeState {
+    case .locating: L10n.Weather.Weather.Header.locating
+    case .denied: L10n.Weather.Weather.Header.locationOff
+    case .needsPermission, .unavailable, .resolved: L10n.Weather.Weather.Place.choosePrompt
+    }
   }
 
   /// "Ask for the 3 missing parts" for every part of the map that is short of some.

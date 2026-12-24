@@ -208,7 +208,7 @@ their own `MC1UITests` scheme, so the `MC1` scheme's Test action is still the un
 | Test | What it does |
 |------|--------------|
 | `WeatherPagerSmoke` | Opens Tools → Weather, swipes through every page, screenshots each, asserts each page is named and carries its controls (the place's name and Update). Asks the radio for nothing. |
-| `WeatherMapSmoke` | Opens Map from the switch, then the state picker and the radar and the way back from each, folds the panel and unfolds it, and comes back to the map from Now's alerts line. Changes no states and asks the radio for nothing. |
+| `WeatherMapSmoke` | Opens Map from the switch, then the state picker and the radar and the way back from each, reopens the radar page with one tap and turns radar off with the next, folds the panel and unfolds it, and comes back to the map from Now's alerts line. Changes no states and asks the radio for nothing. |
 | `WeatherDrillInsStayOnPage` | From a non-first page: the station (via the honesty line), the forecast discussion, the radio page. Asserts the station screen names that page's place and that every drill-in returns to the same page. |
 | `WeatherUpdateLive` | **One** request. Taps Update on My location, waits up to 60 s for the caption to settle ("… answered at …", "No answer at …", "Everything is current"), screenshots before and after. |
 | `WeatherPlacesRoundTrip` | Adds "Llano, TX" by search, confirms the page appeared, removes it by swiping the row, confirms the page is gone. Skips if Llano is already saved. |

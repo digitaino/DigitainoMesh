@@ -5,13 +5,10 @@ import SwiftUI
 /// The one request a pushed screen spends airtime on, asked from the bottom bar
 /// (docs/MESHWX_UI.md §3.1 U-51).
 ///
-/// Every screen of the tool now asks from the same place. The place pages had Update at the
-/// bottom right since §3.1.2 V-2, but every screen pushed from them put its Ask at the foot of
-/// its own list: the radar's under the legend, the alert map's under every part, kind and swatch,
-/// the alerts list's under every alert. The answer lands at the **top** of those screens, so a
-/// tap meant a scroll down and a scroll back up to see what it did — the owner's words, 1 October.
-/// The bar is free on every pushed screen (`weatherToolChrome()` hides the app's tab bar), so the
-/// Ask sits where Update does, and what it is doing is said beside the answer, not the button.
+/// The answer lands at the **top** of these screens, so an Ask at the foot of the list would mean a
+/// scroll down to tap it and a scroll back up to see what it did. The bar is free on every pushed
+/// screen (`weatherToolChrome()` hides the app's tab bar), so the Ask sits where Update does, and what
+/// it is doing is said beside the answer, not the button.
 struct WeatherBarAsk: Equatable {
   var title: String
   var request: WeatherRequest
@@ -230,15 +227,11 @@ private struct WeatherAskBarButton: View {
 }
 
 /// What a bar Ask is doing, said beside the answer it is for (§11.2): the blocking reason, the
-/// status while it is on the air and for five minutes after, and before a tap what it costs and
-/// that everyone gets the answer. The shape every inline Ask had, without the button.
+/// status while it is on the air and for five minutes after, and before a tap that everyone gets the
+/// answer. The shape every inline Ask had, without the button.
 struct WeatherAskStatusRow: View {
   let screen: WeatherPageScreen
   let request: WeatherRequest
-  /// "1 packet", said before the tap and never after it.
-  var cost: String?
-  /// One more quiet line before the tap: the radar's "Pictures are made about every 15 minutes."
-  var note: String?
   /// False when the screen already says why nothing can be asked (§3.1 U-24).
   var showsBlockReason = true
 
@@ -277,16 +270,6 @@ struct WeatherAskStatusRow: View {
           if let text {
             Text(text)
               .font(.footnote)
-              .foregroundStyle(.secondary)
-          }
-          if let cost {
-            Text(cost)
-              .font(.footnote)
-              .foregroundStyle(.secondary)
-          }
-          if let note {
-            Text(note)
-              .font(.caption)
               .foregroundStyle(.secondary)
           }
           WeatherAskFootnotes(screen: screen)

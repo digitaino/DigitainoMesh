@@ -10041,8 +10041,10 @@ public enum L10n {
         }
         /// Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down
         public static let panel = L10n.tr("Weather", "weather.map.panel", fallback: "Panel size")
-        /// Location: WeatherMapPanel.swift - Opens the radar screen, with its loop and its wider pictures
-        public static let radarMore = L10n.tr("Weather", "weather.map.radarMore", fallback: "Loop and wider views")
+        /// Location: WeatherMapView.swift - Accessibility label of the round button that frames the map again. %@ is what it frames: a town, states or an alert
+        public static func show(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.map.show", String(describing: p1), fallback: "Show %@")
+        }
       }
       public enum Notifications {
         /// Location: WeatherAlertNotificationsView.swift - Section header over the two opt-in toggles
@@ -10209,10 +10211,12 @@ public enum L10n {
       public enum Radar {
         /// Location: WeatherRadarSection.swift - The ask once a picture is already on screen
         public static let askNewer = L10n.tr("Weather", "weather.radar.askNewer", fallback: "Ask for a newer picture")
-        /// Location: WeatherRadarView.swift - The radar screen's bottom-bar ask, for a width with no picture yet
+        /// Location: WeatherRadarPanel.swift - The radar ask, for a square with no picture yet
         public static let askShort = L10n.tr("Weather", "weather.radar.askShort", fallback: "Ask for radar")
-        /// Location: WeatherRadarView.swift - The radio halved the detail to fit the picture into one packet
-        public static let coarse = L10n.tr("Weather", "weather.radar.coarse", fallback: "A busy picture, sent at half detail to fit one packet.")
+        /// Location: WeatherRadarPanel.swift - A row that shows a smaller square of the map. It asks for nothing
+        public static let closer = L10n.tr("Weather", "weather.radar.closer", fallback: "See closer")
+        /// Location: WeatherRadarPanel.swift - A row that shows a bigger square of the map. It asks for nothing
+        public static let further = L10n.tr("Weather", "weather.radar.further", fallback: "See further out")
         /// Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time
         public static func last(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.last", String(describing: p1), fallback: "Last %@")
@@ -10221,7 +10225,7 @@ public enum L10n {
         public static func mosaic(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.mosaic", String(describing: p1), fallback: "Cut from the %@ mosaic.")
         }
-        /// Location: WeatherCopy.swift - Added to the time line once the picture is half an hour old
+        /// Location: WeatherRadarPanel.swift - A line of its own once the picture is half an hour old
         public static let moved = L10n.tr("Weather", "weather.radar.moved", fallback: "Precipitation has moved since.")
         /// Location: WeatherCopy.swift - The nearest precipitation elsewhere on the picture. %1$@ is a distance like "45 km", %2$@ a compass point like "NW"
         public static func nearest(_ p1: Any, _ p2: Any) -> String {
@@ -10235,20 +10239,16 @@ public enum L10n {
         public static let `none` = L10n.tr("Weather", "weather.radar.none", fallback: "No precipitation on this picture.")
         /// Location: WeatherRadarSection.swift - The radar row when no recent picture is held
         public static let noneRecent = L10n.tr("Weather", "weather.radar.noneRecent", fallback: "No recent radar")
-        /// Location: WeatherRadarView.swift - Nothing held for the width on screen
-        public static let notAsked = L10n.tr("Weather", "weather.radar.notAsked", fallback: "Not asked for yet.")
         /// Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow
         public static let nothing = L10n.tr("Weather", "weather.radar.nothing", fallback: "Nothing on radar")
-        /// Location: WeatherRadarView.swift - Some cells are outside the radar picture and are drawn grey, never as dry
+        /// Location: WeatherRadarPanel.swift - Some cells are outside the radar picture and are drawn gray, never as dry
         public static let partial = L10n.tr("Weather", "weather.radar.partial", fallback: "Part of this area is outside the radar picture.")
         /// Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time
         public static func time(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.time", String(describing: p1), fallback: "Picture from %@")
         }
-        /// Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar screen's title
+        /// Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar page and button on the map
         public static let title = L10n.tr("Weather", "weather.radar.title", fallback: "Radar")
-        /// Location: WeatherRadarView.swift - Accessibility label for the Local / Regional / Wide control
-        public static let width = L10n.tr("Weather", "weather.radar.width", fallback: "Width")
         public enum Ask {
           /// Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made
           public static let footnote = L10n.tr("Weather", "weather.radar.ask.footnote", fallback: "Pictures are made about every 15 minutes.")
@@ -10284,34 +10284,32 @@ public enum L10n {
           }
         }
         public enum Level {
-          /// Location: WeatherRadarView.swift - Legend swatch, 50 dBZ and up
+          /// Location: WeatherCopy.swift - Legend swatch, 50 dBZ and up
           public static let heavy = L10n.tr("Weather", "weather.radar.level.heavy", fallback: "Heavy")
-          /// Location: WeatherRadarView.swift - Legend swatch, 20 dBZ and up
+          /// Location: WeatherCopy.swift - Legend swatch, 20 dBZ and up
           public static let light = L10n.tr("Weather", "weather.radar.level.light", fallback: "Light")
-          /// Location: WeatherRadarView.swift - Legend swatch, 35 dBZ and up
+          /// Location: WeatherCopy.swift - Legend swatch, 35 dBZ and up
           public static let moderate = L10n.tr("Weather", "weather.radar.level.moderate", fallback: "Moderate")
         }
         public enum Loop {
-          /// Location: WeatherRadarView.swift - Asks the radio for the radar pictures of the last hour
+          /// Location: WeatherRadarPanel.swift - Asks the radio for the radar pictures of the last hour
           public static let ask = L10n.tr("Weather", "weather.radar.loop.ask", fallback: "Ask for the last hour")
-          /// Location: WeatherRadarView.swift - Above the loop ask, %lld is the most packets it can cost
+          /// Location: WeatherCopy.swift - Beside the loop ask, %lld is about how many packets can come, two or more
           public static func cost(_ p1: Int) -> String {
             return L10n.tr("Weather", "weather.radar.loop.cost", p1, fallback: "Up to %lld packets")
           }
-          /// Location: WeatherRadarView.swift - Under the loop ask
-          public static let footnote = L10n.tr("Weather", "weather.radar.loop.footnote", fallback: "Pictures this device already has are not sent again.")
-          /// Location: WeatherRadarView.swift - The time line while the loop plays. %1$@ is a clock time, %2$lld the picture on screen, %3$lld how many pictures the loop has
+          /// Location: WeatherCopy.swift - The line under Radar while the loop plays or is paused. %1$@ is a clock time, %2$lld the picture on screen, %3$lld how many pictures the loop has
           public static func frame(_ p1: Any, _ p2: Int, _ p3: Int) -> String {
             return L10n.tr("Weather", "weather.radar.loop.frame", String(describing: p1), p2, p3, fallback: "%1$@ · %2$lld of %3$lld")
           }
-          /// Location: WeatherRadarView.swift - Two pictures of the loop are more than 20 minutes apart
+          /// Location: WeatherRadarStripView.swift - A picture of the last hour is not held
           public static let missing = L10n.tr("Weather", "weather.radar.loop.missing", fallback: "Some pictures from this hour are missing.")
-          /// Location: WeatherRadarView.swift - Pauses the loop on the picture on screen
+          /// Location: WeatherRadarPanel.swift - Pauses the loop on the picture on screen
           public static let pause = L10n.tr("Weather", "weather.radar.loop.pause", fallback: "Pause")
-          /// Location: WeatherRadarView.swift - Plays the last hour of radar pictures as a loop
+          /// Location: WeatherRadarPanel.swift - Plays the last hour of radar pictures as a loop
           public static let play = L10n.tr("Weather", "weather.radar.loop.play", fallback: "Play")
           public enum Request {
-            /// Location: WeatherCopy.swift - What a loop request is called in a request row
+            /// Location: WeatherCopy.swift, WeatherRadarStripView.swift - What a loop request is called in a request row, and what VoiceOver calls the strip of five marks
             public static let title = L10n.tr("Weather", "weather.radar.loop.request.title", fallback: "Radar, last hour")
           }
         }

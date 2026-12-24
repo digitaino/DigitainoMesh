@@ -44,13 +44,14 @@ struct WeatherMapBoundsTests {
     let identity = MeshWXWarningIdentity(event: 22, office: 35, etn: 1)
     var key = WeatherMapSceneKey(
       alerts: [], mapOnly: [WeatherMapList.MapOnly(event: 22, codes: ["TXC453"], builtAt: .distantPast)], isMapOld: false,
-      selection: WeatherAreaSelection(isWholeCountry: false, states: ["TX"]), focus: .list, showsAlerts: true
+      selection: WeatherAreaSelection(isWholeCountry: false, states: ["TX"]), showsAlerts: true,
+      subject: WeatherMapSubject(pageID: "here", focus: .list)
     )
     #expect(WeatherMapScene.make(key, tables: .shared, geometry: .shared).bounds == texas)
     // An alert that is no longer held leaves the map on the choice, not on nothing.
-    key.focus = .alert(identity)
+    key.subject = WeatherMapSubject(pageID: "here", focus: .alert(identity))
     #expect(WeatherMapScene.make(key, tables: .shared, geometry: .shared).bounds == texas)
-    key.focus = .mapOnly(event: 22, area: "TXC453")
+    key.subject = WeatherMapSubject(pageID: "here", focus: .mapOnly(event: 22, area: "TXC453"))
     let county = WeatherMapScene.make(key, tables: .shared, geometry: .shared).bounds
     #expect(county.map { $0.maxLatitude - $0.minLatitude < 1.5 } == true)
     #expect(county.map { ($0.minLatitude...$0.maxLatitude).contains(30.27) } == true)

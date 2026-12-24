@@ -54,7 +54,7 @@ enum WeatherID {
   static func placesBell(_ placeName: String) -> String { "weather.places.bell.\(placeName)" }
 
   /// The Now / Map switch (WeatherToolView.swift), and the map and its panel (WeatherMapView.swift,
-  /// WeatherMapPanel.swift)
+  /// WeatherMapPanel.swift, WeatherRadarPanel.swift)
   static let section = "weather.section"
   static let alertsLine = "weather.alertsLine"
   static let map = "weather.map"
@@ -67,6 +67,17 @@ enum WeatherID {
   static let mapRadar = "weather.map.radar"
   static let mapRefresh = "weather.map.refresh"
   static let mapBell = "weather.map.bell"
+  /// Only while the map has been moved by hand.
+  static let mapRecenter = "weather.map.recenter"
+  static let radarAsk = "weather.radar.ask"
+  /// "Ask for the last hour", the five marks and Play. Only the first sends.
+  static let radarLoopAsk = "weather.radar.loop.ask"
+  static let radarStrip = "weather.radar.strip"
+  static let radarPlay = "weather.radar.loop.play"
+  static let radarWarning = "weather.radar.warning"
+  /// "See further out" and "See closer". They send nothing.
+  static let radarFurther = "weather.radar.further"
+  static let radarCloser = "weather.radar.closer"
 
   // The radio page and Advanced (WeatherRadioView.swift, WeatherRadioAdvancedView.swift)
   static let radioStatus = "weather.radio.status"

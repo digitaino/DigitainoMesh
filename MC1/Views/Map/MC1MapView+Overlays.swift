@@ -58,6 +58,8 @@ extension MC1MapView.Coordinator {
 
     for overlay in currentOverlays {
       let previous = lastAppliedOverlays.first { $0.id == overlay.id }
+      // Handing a source the shapes it already has makes the map cut them all again.
+      if previous == overlay, overlaySources[overlay.id] != nil { continue }
       if let previous, previous.paint != overlay.paint {
         removeOverlay(id: overlay.id, from: style)
       }

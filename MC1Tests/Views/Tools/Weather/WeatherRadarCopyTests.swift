@@ -100,8 +100,7 @@ struct WeatherRadarCopyTests {
     return WeatherRadarPicture(
       stored: stored,
       age: WeatherRadarAge.make(takenMinutes: radar.takenMinutes, now: now),
-      summary: WeatherRadarSummary(here: MeshWXRadarLevel.none, nearest: nil, nearestHeavy: nil),
-      isWiderThanAsked: false)
+      summary: WeatherRadarSummary(here: MeshWXRadarLevel.none, nearest: nil, nearestHeavy: nil))
   }
 
   static func timeLine(minutesOld: Int) -> String {
@@ -117,14 +116,15 @@ struct WeatherRadarCopyTests {
   }
 
   /// Half an hour is two mosaics. The picture stays on screen — where a storm was half an hour
-  /// ago is worth more than nothing — but the line says out loud that it has moved.
+  /// ago is worth more than nothing — and that it has moved is a sentence of its own, so the time line
+  /// stays short enough for the folded panel's one line.
   @Test
-  func `from thirty minutes the time line says the precipitation has moved`() {
+  func `from thirty minutes the picture is old, and the time line stays the time and the age`() {
     #expect(!Self.picture(minutesOld: 29).age.isOld)
     #expect(Self.timeLine(minutesOld: 29) == "Picture from 10:51 PM · 29 min old")
     #expect(Self.picture(minutesOld: 45).age.isOld)
-    #expect(Self.timeLine(minutesOld: 45)
-      == "Picture from 10:35 PM · 45 min old · Precipitation has moved since.")
+    #expect(Self.timeLine(minutesOld: 45) == "Picture from 10:35 PM · 45 min old")
+    #expect(L10n.Weather.Weather.Radar.moved == "Precipitation has moved since.")
   }
 
   // MARK: - Refusals (§3)
@@ -181,7 +181,7 @@ struct WeatherRadarCopyTests {
   }
 
   @Test
-  func `a tile is named by its centre, in the three decimals a request is written in`() {
+  func `a tile is named by its centre, in three decimals`() {
     #expect(WeatherCopy.radarCentre(Self.tile) == "30.000,-98.000")
     #expect(WeatherCopy.radarCentre(MeshWXRadarTile(south: 26, west: -102, zoom: 2))
       == "30.000,-98.000")
@@ -190,7 +190,10 @@ struct WeatherRadarCopyTests {
   // MARK: - Rows elsewhere in the tool (§3, §12)
 
   @Test
-  func `a request row names the picture and the coordinate asked about`() {
+  func `a request row names the picture and the coordinate as it was asked`() {
+    #expect(WeatherCopy.requestName(.radar(latitude: 30, longitude: -98, zoom: 0), tables: .shared)
+      == "Radar picture · 30,-98")
+    // One logged with the place's own coordinate still reads.
     #expect(WeatherCopy.requestName(
       .radar(latitude: 30.2672, longitude: -97.7431, zoom: 0), tables: .shared)
       == "Radar picture · 30.267,-97.743")
@@ -218,8 +221,8 @@ struct WeatherRadarCopyTests {
   @Test
   func `a loop request row reads Radar, last hour`() {
     #expect(WeatherCopy.requestName(
-      .radarLoop(latitude: 30.2672, longitude: -97.7431, zoom: 0, held: [1, 2]), tables: .shared)
-      == "Radar, last hour · 30.267,-97.743")
+      .radarLoop(latitude: 30, longitude: -98, zoom: 0, held: [1, 2]), tables: .shared)
+      == "Radar, last hour · 30,-98")
   }
 
   /// A loop is refused under `x` like any `>radar`, and says the radar's own sentences.
@@ -240,8 +243,6 @@ struct WeatherRadarCopyTests {
     #expect(L10n.Weather.Weather.Radar.Loop.pause == "Pause")
     #expect(L10n.Weather.Weather.Radar.Loop.ask == "Ask for the last hour")
     #expect(L10n.Weather.Weather.Radar.Loop.cost(5) == "Up to 5 packets")
-    #expect(L10n.Weather.Weather.Radar.Loop.footnote
-      == "Pictures this device already has are not sent again.")
     #expect(L10n.Weather.Weather.Radar.Loop.frame("6:08 PM", 2, 5) == "6:08 PM · 2 of 5")
     #expect(L10n.Weather.Weather.Radar.Loop.missing == "Some pictures from this hour are missing.")
     #expect(L10n.Weather.Weather.Radar.Loop.Request.title == "Radar, last hour")

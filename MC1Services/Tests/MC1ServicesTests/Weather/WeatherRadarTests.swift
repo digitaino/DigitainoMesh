@@ -107,7 +107,7 @@ struct WeatherRadarTests {
   }
 
   /// A different zoom over the same centre is a different square and gets a row of its own, which
-  /// is what lets the radar screen say what it holds for each width.
+  /// is what lets the radar page say what it holds for each size.
   @Test
   func `each width is a square of its own`() {
     var state = WeatherBotState(botID: F.botID)

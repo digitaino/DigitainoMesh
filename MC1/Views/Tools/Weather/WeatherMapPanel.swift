@@ -53,27 +53,27 @@ struct WeatherMapPanel: View {
           Text(title)
             .font(.title3.bold())
             .accessibilityAddTraits(.isHeader)
-          if let subtitle {
-            Text(subtitle)
+          switch model.mapFocus {
+          case .list:
+            Text(listSubtitle)
               .font(.subheadline)
+              .monospacedDigit()
               .foregroundStyle(isListOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
+          case .radar:
+            WeatherRadarHeaderLine(screen: screen)
+          case .states, .alert, .mapOnly:
+            EmptyView()
           }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         Spacer(minLength: 0)
+        if model.mapFocus == .radar { WeatherRadarPlayButton(screen: screen) }
         if model.mapFocus != .list {
           Button {
             show(.list)
           } label: {
-            Image(systemName: "xmark")
-              .font(.footnote.weight(.bold))
-              .foregroundStyle(.secondary)
-              .frame(width: 32, height: 32)
-              .background(.quaternary, in: .circle)
-              .padding(6)
-              .contentShape(.circle)
-              .padding(-6)
+            WeatherPanelButtonLabel(symbol: "xmark")
           }
           .buttonStyle(.plain)
           .accessibilityLabel(L10n.Weather.Weather.Map.back)
@@ -113,11 +113,7 @@ struct WeatherMapPanel: View {
     .accessibilityIdentifier("weather.map.handle")
   }
 
-  private var isListOld: Bool { model.mapFocus == .list && list.isMapOld(now: screen.now) }
-
-  private var town: String? {
-    screen.placeName.map { String($0.prefix { $0 != "," }) }
-  }
+  private var isListOld: Bool { list.isMapOld(now: screen.now) }
 
   private var title: String {
     switch model.mapFocus {
@@ -130,7 +126,7 @@ struct WeatherMapPanel: View {
   }
 
   private var listTitle: String {
-    guard let town else { return L10n.Weather.Weather.TitleMenu.alerts }
+    guard let town = screen.town else { return L10n.Weather.Weather.TitleMenu.alerts }
     if let first = list.alerts.first(where: { $0.placement == .here && !$0.isEnded }) {
       return L10n.Weather.Weather.Map.covers(WeatherFormatting.eventName(first.warning.event, tables: .shared), town)
     }
@@ -139,8 +135,7 @@ struct WeatherMapPanel: View {
       : L10n.Weather.Weather.TitleMenu.alerts
   }
 
-  private var subtitle: String? {
-    guard model.mapFocus == .list else { return nil }
+  private var listSubtitle: String {
     let states = WeatherAreaMapCopy.selectionName(model.areaSelection(forPageID: screen.pageID))
     guard let builtAt = list.mapBuiltAt, list.statesWithoutMap.isEmpty else {
       return L10n.Weather.Weather.Map.countKnown(list.count, states)
@@ -162,7 +157,7 @@ struct WeatherMapPanel: View {
     case .states:
       WeatherMapStateList(screen: screen)
     case .radar:
-      WeatherMapRadar(screen: screen)
+      WeatherRadarPanel(screen: screen)
     case let .alert(identity):
       List {
         if let item = screen.snapshot.alerts.first(where: { $0.identity == identity }) {
@@ -180,14 +175,27 @@ struct WeatherMapPanel: View {
   }
 
   private func show(_ focus: WeatherMapFocus) {
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-      model.mapFocus = focus
-      if model.mapDetent == .peek { model.mapDetent = .half }
-    }
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.showInPanel(focus) }
   }
 
   private func move(_ detent: WeatherMapDetent) {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.mapDetent = detent }
+  }
+}
+
+/// A round button in the panel's header, a little easier to hit than it looks.
+struct WeatherPanelButtonLabel: View {
+  let symbol: String
+
+  var body: some View {
+    Image(systemName: symbol)
+      .font(.footnote.weight(.bold))
+      .foregroundStyle(.secondary)
+      .frame(width: 32, height: 32)
+      .background(.quaternary, in: .circle)
+      .padding(6)
+      .contentShape(.circle)
+      .padding(-6)
   }
 }
 
@@ -485,51 +493,6 @@ struct WeatherMapOnlyDetail: View {
     return MeshWXGeo.distanceKilometres(
       fromLat: place.coordinate.latitude, lon: place.coordinate.longitude, toLat: centre.0, lon: centre.1
     )
-  }
-}
-
-// MARK: - The rain
-
-/// The radar picture on the map: what it says about the place, how old it is, a newer one, and the
-/// screen with its loop and its wider squares.
-private struct WeatherMapRadar: View {
-  let screen: WeatherPageScreen
-
-  var body: some View {
-    let held: WeatherRadarPicture? = if case let .held(picture) = screen.radar { picture } else { nil }
-    List {
-      Group {
-        VStack(alignment: .leading, spacing: 4) {
-          if let held {
-            Text(WeatherCopy.radarSummary(held.summary, placeName: screen.placeName ?? "").joined(separator: " "))
-            Text(WeatherCopy.radarTime(
-              held, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
-            ))
-            .font(.footnote)
-            .foregroundStyle(held.age.isOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-          } else {
-            Text(L10n.Weather.Weather.Radar.noneRecent)
-              .foregroundStyle(.secondary)
-          }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        if let request = screen.radarRequest(zoom: WeatherRadarCard.pageZoom) {
-          VStack(alignment: .leading, spacing: 4) {
-            WeatherAskButton(screen: screen, title: L10n.Weather.Weather.Radar.askNewer, request: request)
-            if screen.model.status(for: request).isAskable, screen.model.freshOwnedReply(for: request) == nil {
-              Text(WeatherAreaMapCopy.packets(1))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-          }
-        }
-        NavigationLink(L10n.Weather.Weather.Map.radarMore) {
-          WeatherRadarView(screen: screen, zoom: held?.stored.tile.zoom ?? WeatherRadarCard.pageZoom)
-        }
-        .accessibilityIdentifier("weather.map.radarMore")
-      }
-      .weatherPanelRow()
-    }
   }
 }
 

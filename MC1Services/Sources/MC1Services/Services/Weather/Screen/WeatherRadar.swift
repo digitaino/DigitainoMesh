@@ -33,8 +33,7 @@ public enum WeatherRadarPick {
     best(for: coordinate, zoom: nil, tiles: tiles, now: now)
   }
 
-  /// The best tile held for a coordinate at one width, for the radar screen's Local / Regional /
-  /// Wide control: each width shows the tile held for it, or nothing.
+  /// The best tile held for a coordinate at one zoom, or at any with nil.
   public static func best(
     for coordinate: MeshWXCoordinate,
     zoom: Int?,
@@ -53,12 +52,10 @@ public enum WeatherRadarPick {
   /// The picture held for one **exact** square, whether or not it reaches the place: the newest
   /// of its frames (spec revision 13).
   ///
-  /// This is the radar screen's width control (docs/MESHWX_UI.md §18.2): each width shows the tile
-  /// held for it, and a partial tile whose bounds stop short of the place is still the tile held
-  /// for that width — the screen says "This picture does not reach Austin", which is an answer,
-  /// and a very different one from "Not asked for yet". ``best(for:zoom:tiles:now:)`` is for the
-  /// other question, "which picture answers for this place", and there a tile that does not reach
-  /// it is no answer at all.
+  /// The Map's radar page is about a square (docs/MESHWX_UI.md §18.2), and a partial tile whose bounds
+  /// stop short of the place is still a picture of it: the page says "This picture does not reach
+  /// Austin". ``best(for:zoom:tiles:now:)`` is for the other question, "which picture answers for this
+  /// place", and there a tile that does not reach it is no answer at all.
   public static func held(
     _ tile: MeshWXRadarTile, tiles: [WeatherStoredRadarTile], now: Date
   ) -> WeatherStoredRadarTile? {
@@ -250,20 +247,23 @@ public struct WeatherRadarPicture: Sendable, Hashable {
   public var stored: WeatherStoredRadarTile
   public var age: WeatherRadarAge
   public var summary: WeatherRadarSummary
-  /// The tile is wider than the ask the card offers: the place page asks at zoom 0, so anything
-  /// above it is a picture somebody asked for at another width and the card says so quietly.
-  public var isWiderThanAsked: Bool
 
   public init(
     stored: WeatherStoredRadarTile,
     age: WeatherRadarAge,
-    summary: WeatherRadarSummary,
-    isWiderThanAsked: Bool
+    summary: WeatherRadarSummary
   ) {
     self.stored = stored
     self.age = age
     self.summary = summary
-    self.isWiderThanAsked = isWiderThanAsked
+  }
+
+  /// A held tile as one place reads it.
+  static func make(_ stored: WeatherStoredRadarTile, place: WeatherPlace, now: Date) -> WeatherRadarPicture {
+    WeatherRadarPicture(
+      stored: stored,
+      age: WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now),
+      summary: WeatherRadarSummary.make(tile: stored, coordinate: place.coordinate))
   }
 
   /// The grid this picture was sent at: 16 when the bot had to halve the detail to fit a packet.
@@ -285,10 +285,6 @@ public enum WeatherRadarCard: Sendable, Hashable {
   /// A picture to draw.
   case held(picture: WeatherRadarPicture)
 
-  /// The width the place page's own ask uses: the narrowest, which is the one that is actually
-  /// about the place. The radar screen offers the others.
-  public static let pageZoom = 0
-
   public static func make(
     place: WeatherPlace?,
     tiles: [WeatherStoredRadarTile],
@@ -298,36 +294,7 @@ public enum WeatherRadarCard: Sendable, Hashable {
     guard let stored = WeatherRadarPick.best(for: place.coordinate, tiles: tiles, now: now) else {
       return .missing
     }
-    return .held(picture: WeatherRadarPicture(
-      stored: stored,
-      age: WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now),
-      summary: WeatherRadarSummary.make(tile: stored, coordinate: place.coordinate),
-      isWiderThanAsked: stored.tile.zoom > pageZoom))
-  }
-
-  /// One width of the radar screen's control (docs/MESHWX_UI.md §18.2): the tile held for the
-  /// square this place's ask at that width would name, or ``missing`` — "Not asked for yet".
-  ///
-  /// Not ``make(place:tiles:now:)`` with a zoom, because the two answer different questions. The
-  /// card asks *which picture is this place's*, and a partial tile whose bounds stop short of the
-  /// place is not one. A width asks *what is held for this width*, and that same tile is held for
-  /// it: the summary's ``WeatherRadarSummary/here`` comes back nil and the screen says the picture
-  /// does not reach the place, which is an answer and not an absence.
-  public static func width(
-    _ zoom: Int,
-    place: WeatherPlace?,
-    tiles: [WeatherStoredRadarTile],
-    now: Date
-  ) -> WeatherRadarCard {
-    guard let place else { return .noCoordinate }
-    guard let stored = WeatherRadarPick.held(
-      tile(for: place, zoom: zoom), tiles: tiles, now: now)
-    else { return .missing }
-    return .held(picture: WeatherRadarPicture(
-      stored: stored,
-      age: WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now),
-      summary: WeatherRadarSummary.make(tile: stored, coordinate: place.coordinate),
-      isWiderThanAsked: stored.tile.zoom > pageZoom))
+    return .held(picture: .make(stored, place: place, now: now))
   }
 
   /// Every bot's tiles in one list, which is what ``make(place:tiles:now:)`` wants: a tile is a
@@ -337,20 +304,17 @@ public enum WeatherRadarCard: Sendable, Hashable {
     states.keys.sorted().flatMap { states[$0]?.radarTiles ?? [] }
   }
 
-  /// The ask for a place at one width, or nil when the place has no coordinate to ask about.
+  /// The ask for one square, by its middle.
   ///
-  /// The coordinate, never the place's name: the lattice turns the coordinate into a tile this
-  /// phone can name before the answer arrives, and a place the bot resolves for itself would come
-  /// back as a square nobody here chose (spec revision 11, §13).
-  public static func ask(place: WeatherPlace?, zoom: Int = pageZoom) -> WeatherRequest? {
-    guard let place else { return nil }
-    return .radar(
-      latitude: place.coordinate.latitude, longitude: place.coordinate.longitude, zoom: zoom)
+  /// Never the place's name or its coordinate: the lattice turns the middle back into the same
+  /// square (spec §13), and the request says nothing about where in it the place is.
+  public static func ask(square: MeshWXRadarTile) -> WeatherRequest {
+    let middle = WeatherRadarSquare.middle(square)
+    return .radar(latitude: middle.latitude, longitude: middle.longitude, zoom: square.zoom)
   }
 
-  /// The tile a place's ask at one width would be answered with, for a screen that wants to say
-  /// what it already holds for that width before spending a packet.
-  public static func tile(for place: WeatherPlace, zoom: Int = pageZoom) -> MeshWXRadarTile {
+  /// The place's own square at one zoom, the closest by default.
+  public static func tile(for place: WeatherPlace, zoom: Int = WeatherRadarSquare.closest) -> MeshWXRadarTile {
     MeshWXRadarTile.containing(
       latitude: place.coordinate.latitude, longitude: place.coordinate.longitude, zoom: zoom)
   }
@@ -363,7 +327,7 @@ public enum WeatherRadarCard: Sendable, Hashable {
 
 // MARK: - The loop
 
-/// The last hour of one square, as the radar screen plays it (spec §13.5; docs/MESHWX_UI.md §18.5).
+/// The last hour of one square, as the Map's radar page plays it (spec §13.5; docs/MESHWX_UI.md §18.5).
 ///
 /// Built from the frames held of that **exact** tile, from every bot: a frame is a picture of a
 /// square at a minute, and two bots' copies of the same minute are one frame — the finer copy, by
@@ -372,29 +336,24 @@ public enum WeatherRadarCard: Sendable, Hashable {
 public struct WeatherRadarLoop: Sendable, Hashable {
   /// The frames, **oldest first**: the order they play in.
   public var frames: [WeatherStoredRadarTile]
-  /// Two consecutive frames are more than ``gapMinutes`` apart: a picture of the hour is missing,
-  /// and the screen says so rather than letting a jump in the storm read as its speed.
-  public var hasGap: Bool
   /// The frames' `taken` minutes, **newest first** — the order a loop request lists them in
   /// (``WeatherRequest/radarLoop(latitude:longitude:zoom:held:)``).
   public var held: [UInt32]
 
-  public init(frames: [WeatherStoredRadarTile], hasGap: Bool, held: [UInt32]) {
+  public init(frames: [WeatherStoredRadarTile], held: [UInt32]) {
     self.frames = frames
-    self.hasGap = hasGap
     self.held = held
   }
 
   /// No frames: nothing to play and nothing held.
-  public static let empty = WeatherRadarLoop(frames: [], hasGap: false, held: [])
+  public static let empty = WeatherRadarLoop(frames: [], held: [])
 
   /// The most frames a loop holds: an hour at 15-minute steps, the newest included.
   public static let maxFrames = MeshWXWire.radarLoopMaxFrames
   /// How far back from the newest frame the loop reaches.
   public static let windowMinutes = MeshWXWire.radarLoopWindowMinutes
-  /// Past this between two frames, one is missing. Pictures are made every 15 minutes, so 20 is
-  /// one picture late and not yet one picture lost.
-  public static let gapMinutes = 20
+  /// Held pictures closer together than this are not a quarter-hour series (`packetCost`).
+  static let seriesMinutes: UInt32 = 14
 
   /// Play and Pause are offered from two frames: one frame is a picture, not a loop.
   public var canPlay: Bool { frames.count >= 2 }
@@ -426,17 +385,42 @@ public struct WeatherRadarLoop: Sendable, Hashable {
       byTaken.values.filter { $0.takenMinutes >= floor }
         .sorted { $0.takenMinutes < $1.takenMinutes }
         .suffix(maxFrames))
-    let hasGap = zip(frames, frames.dropFirst()).contains { earlier, later in
-      later.takenMinutes - earlier.takenMinutes > UInt32(gapMinutes)
-    }
-    return WeatherRadarLoop(
-      frames: frames, hasGap: hasGap, held: frames.map(\.takenMinutes).reversed())
+    return WeatherRadarLoop(frames: frames, held: frames.map(\.takenMinutes).reversed())
   }
 
-  /// The ask for the rest of the hour at one width, listing what this loop already holds so the
-  /// bot leaves those pictures out (spec revision 13, §13.5). The coordinate is the place's.
-  public func ask(latitude: Double, longitude: Double, zoom: Int) -> WeatherRequest {
-    .radarLoop(latitude: latitude, longitude: longitude, zoom: zoom, held: held)
+  /// The ask for the rest of the hour of one square, by its middle, listing what this loop already
+  /// holds so the bot leaves those pictures out (spec revision 13, §13.5).
+  public func ask(square: MeshWXRadarTile) -> WeatherRequest {
+    let middle = WeatherRadarSquare.middle(square)
+    return .radarLoop(
+      latitude: middle.latitude, longitude: middle.longitude, zoom: square.zoom, held: held)
+  }
+
+  /// How many packets the ask for the rest of the hour is likely to bring: five, less each held picture
+  /// the bot will leave out, and never under one.
+  ///
+  /// The bot leaves out a picture it would have sent and the request lists. So a held one counts only
+  /// when it is under an hour old, came from that bot and was cut from the mosaic that bot uses now. The
+  /// bot takes pictures at least ten minutes apart, counted back from its newest; when the held ones are
+  /// closer than a quarter of an hour it may choose others, and none is counted. An estimate from what
+  /// the phone knows: more can come.
+  ///
+  /// - Parameter sourceTiles: the frames held from the bot this ask goes to.
+  public func packetCost(square: MeshWXRadarTile, sourceTiles: [WeatherStoredRadarTile], now: Date) -> Int {
+    let middle = WeatherRadarSquare.middle(square)
+    let listed = WeatherRequest.radarLoopListed(
+      latitude: middle.latitude, longitude: middle.longitude, zoom: square.zoom, held: held)
+    let nowMinutes = MeshWXPresentation.unixMinutes(for: now)
+    let own = sourceTiles.filter { $0.tile == square }.sorted { $0.takenMinutes < $1.takenMinutes }
+    let recent = own.filter {
+      WeatherRadarPick.age(ofTakenMinutes: $0.takenMinutes, nowMinutes: nowMinutes) < Self.windowMinutes
+    }
+    let isSeries = zip(recent, recent.dropFirst()).allSatisfy {
+      $1.takenMinutes - $0.takenMinutes >= Self.seriesMinutes
+    }
+    guard isSeries, let product = own.last?.radar.product else { return Self.maxFrames }
+    let counted = recent.filter { listed.contains($0.takenMinutes) && $0.radar.product == product }
+    return max(1, Self.maxFrames - counted.count)
   }
 }
 

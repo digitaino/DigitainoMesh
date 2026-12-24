@@ -1388,7 +1388,7 @@
 
 // MARK: - Radar, revision 11
 
-/* Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar screen's title */
+/* Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar page and button on the map */
 "weather.radar.title" = "雷达";
 
 /* Location: WeatherRadarSection.swift - The ask once a picture is already on screen */
@@ -1397,10 +1397,16 @@
 /* Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made */
 "weather.radar.ask.footnote" = "雷达图大约每 15 分钟生成一次。";
 
+/* Location: WeatherRadarPanel.swift - A row that shows a bigger square of the map. It asks for nothing */
+"weather.radar.further" = "查看更大范围";
+
+/* Location: WeatherRadarPanel.swift - A row that shows a smaller square of the map. It asks for nothing */
+"weather.radar.closer" = "查看更小范围";
+
 /* Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time */
 "weather.radar.time" = "%@ 的图";
 
-/* Location: WeatherCopy.swift - Added to the time line once the picture is half an hour old */
+/* Location: WeatherRadarPanel.swift - A line of its own once the picture is half an hour old */
 "weather.radar.moved" = "此后降水已经移动。";
 
 /* Location: WeatherCopy.swift - Light precipitation over the place, %@ is the place */
@@ -1427,17 +1433,14 @@
 /* Location: WeatherCopy.swift - Nothing at all on this picture */
 "weather.radar.none" = "这张图上没有降水。";
 
-/* Location: WeatherRadarView.swift - Legend swatch, 20 dBZ and up */
+/* Location: WeatherCopy.swift - Legend swatch, 20 dBZ and up */
 "weather.radar.level.light" = "小";
 
-/* Location: WeatherRadarView.swift - Legend swatch, 35 dBZ and up */
+/* Location: WeatherCopy.swift - Legend swatch, 35 dBZ and up */
 "weather.radar.level.moderate" = "中等";
 
-/* Location: WeatherRadarView.swift - Legend swatch, 50 dBZ and up */
+/* Location: WeatherCopy.swift - Legend swatch, 50 dBZ and up */
 "weather.radar.level.heavy" = "强";
-
-/* Location: WeatherRadarView.swift - Accessibility label for the Local / Regional / Wide control */
-"weather.radar.width" = "范围";
 
 /* Location: WeatherCopy.swift - The narrowest width, a 2 degree square */
 "weather.radar.width.local" = "本地";
@@ -1448,14 +1451,8 @@
 /* Location: WeatherCopy.swift - An 8 degree square */
 "weather.radar.width.wide" = "广域";
 
-/* Location: WeatherRadarView.swift - Nothing held for the width on screen */
-"weather.radar.notAsked" = "尚未请求。";
-
-/* Location: WeatherRadarView.swift - Some cells are outside the radar picture and are drawn grey, never as dry */
+/* Location: WeatherRadarPanel.swift - Some cells are outside the radar picture and are drawn gray, never as dry */
 "weather.radar.partial" = "该区域的一部分在雷达图之外。";
-
-/* Location: WeatherRadarView.swift - The radio halved the detail to fit the picture into one packet */
-"weather.radar.coarse" = "画面内容较多，已按一半的精细度发送，以便装入一个数据包。";
 
 /* Location: WeatherCopy.swift - Which of the Weather Service mosaics the tile was cut from, %@ is its name */
 "weather.radar.mosaic" = "取自 %@ 拼图。";
@@ -1483,34 +1480,31 @@
 
 // MARK: - Radar loops, revision 13
 
-/* Location: WeatherRadarView.swift - Plays the last hour of radar pictures as a loop */
+/* Location: WeatherRadarPanel.swift - Plays the last hour of radar pictures as a loop */
 "weather.radar.loop.play" = "播放";
 
-/* Location: WeatherRadarView.swift - Pauses the loop on the picture on screen */
+/* Location: WeatherRadarPanel.swift - Pauses the loop on the picture on screen */
 "weather.radar.loop.pause" = "暂停";
 
-/* Location: WeatherRadarView.swift - Asks the radio for the radar pictures of the last hour */
+/* Location: WeatherRadarPanel.swift - Asks the radio for the radar pictures of the last hour */
 "weather.radar.loop.ask" = "请求最近一小时";
 
-/* Location: WeatherRadarView.swift - Above the loop ask, %lld is the most packets it can cost */
+/* Location: WeatherCopy.swift - Beside the loop ask, %lld is about how many packets can come, two or more */
 "weather.radar.loop.cost" = "最多 %lld 个数据包";
 
-/* Location: WeatherRadarView.swift - Under the loop ask */
-"weather.radar.loop.footnote" = "本设备已有的图不会重新发送。";
-
-/* Location: WeatherRadarView.swift - The time line while the loop plays. %1$@ is a clock time, %2$lld the picture on screen, %3$lld how many pictures the loop has */
+/* Location: WeatherCopy.swift - The line under Radar while the loop plays or is paused. %1$@ is a clock time, %2$lld the picture on screen, %3$lld how many pictures the loop has */
 "weather.radar.loop.frame" = "%1$@ · 第 %2$lld 张，共 %3$lld 张";
 
-/* Location: WeatherRadarView.swift - Two pictures of the loop are more than 20 minutes apart */
+/* Location: WeatherRadarStripView.swift - A picture of the last hour is not held */
 "weather.radar.loop.missing" = "这一小时缺少部分图。";
 
-/* Location: WeatherCopy.swift - What a loop request is called in a request row */
+/* Location: WeatherCopy.swift, WeatherRadarStripView.swift - What a loop request is called in a request row, and what VoiceOver calls the strip of five marks */
 "weather.radar.loop.request.title" = "雷达，最近一小时";
 
 /* Location: WeatherCopy.swift - On the Cached screen, how many pictures of one square are held, %lld is two or more */
 "weather.radar.cached.frames" = "%lld 张图";
 
-/* Location: WeatherRadarView.swift - The radar screen's bottom-bar ask, for a width with no picture yet */
+/* Location: WeatherRadarPanel.swift - The radar ask, for a square with no picture yet */
 "weather.radar.askShort" = "请求雷达图";
 
 /* Location: WeatherAskBar.swift - The capsule over the bottom bar: scrolls back up to where a screen's answer landed */
@@ -1702,11 +1696,11 @@
 /* Location: WeatherMapPanel.swift - Under a state in the picker with no map of it */
 "weather.map.noMap" = "尚无地图";
 
-/* Location: WeatherMapPanel.swift - Opens the radar screen, with its loop and its wider pictures */
-"weather.map.radarMore" = "动画和更大范围";
-
 /* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
 "weather.map.panel" = "面板大小";
+
+/* Location: WeatherMapView.swift - Accessibility label of the round button that frames the map again. %@ is what it frames: a town, states or an alert */
+"weather.map.show" = "显示 %@";
 
 /* Location: WeatherRadioView.swift - Title of the weather radio's own page */
 "weather.radio.title" = "气象电台";

@@ -25,6 +25,11 @@ enum WeatherFormatting {
     return date.formatted(base.month(.abbreviated).day().hour().minute())
   }
 
+  /// "11:02 PM", and never the day: for a picture under two hours old, on a button with no room for more.
+  static func timeOfDay(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+    date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+  }
+
   /// "40 s", "2 min", "3 h", "2 d": the largest unit that fits, rounded down.
   static func duration(seconds: TimeInterval) -> String {
     let seconds = max(0, Int(seconds))
