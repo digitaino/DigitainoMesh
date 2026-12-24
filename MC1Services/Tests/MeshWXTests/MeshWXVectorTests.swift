@@ -44,6 +44,12 @@ struct MeshWXVectorTests {
     // Packed text: the flag that asks for it, a whole reply, and the ways a body can end.
     #expect(MeshWXVectors.all.contains { $0.name == "request_reads_packed_text" })
     #expect(MeshWXVectors.all.filter { $0.decoded.type == 13 }.count == 9)
+    // The alert count at each of its positions: after entries, after none, after stations, after
+    // the ages.
+    #expect(MeshWXVectors.all.filter { $0.decoded.alertsSent != nil }.map(\.name) == [
+      "digest_three_entries_alerts_sent", "digest_empty_alerts_sent",
+      "observations_three_stations_alerts_sent", "observations_three_stations_ages_alerts_sent"
+    ])
   }
 
   /// Spec revision 11, §13, against the publisher's own bytes: the Dallas tile of 20 September
@@ -504,6 +510,7 @@ struct MeshWXVectorTests {
   private func expectDigest(_ digest: MeshWXDigest, matches want: MeshWXVectors.Decoded) throws {
     #expect(digest.nowMinutes == want.nowMin)
     #expect(digest.feedHealth == want.feedHealth)
+    #expect(digest.alertsSent == want.alertsSent)
     let wantEntries = try #require(want.entries?.digest)
     #expect(digest.entries.count == wantEntries.count)
     for (entry, expected) in zip(digest.entries, wantEntries) {
@@ -568,6 +575,7 @@ struct MeshWXVectorTests {
     _ observations: MeshWXObservations, matches want: MeshWXVectors.Decoded
   ) throws {
     #expect(observations.timestampMinutes == want.tsMin)
+    #expect(observations.alertsSent == want.alertsSent)
     let wantStations = try #require(want.stations?.list)
     #expect(observations.stations.count == wantStations.count)
     for (station, expected) in zip(observations.stations, wantStations) {

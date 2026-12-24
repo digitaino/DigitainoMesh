@@ -292,6 +292,32 @@ struct WeatherStateReducerTests {
   }
 
   @Test
+  func `a list with the alert count leaves the same state as one without it, apart from the count`() {
+    func applied(_ alertsSent: UInt8?) -> (state: WeatherBotState, changes: [WeatherStateChange]) {
+      var state = fresh()
+      _ = WeatherStateReducer.apply(
+        F.warning(seq: 1, identity: F.svw42), to: &state, receivedAt: F.t0.addingTimeInterval(-600))
+      _ = WeatherStateReducer.apply(
+        F.warning(seq: 3, identity: F.wsw7), to: &state, receivedAt: F.t0.addingTimeInterval(-300))
+      let changes = WeatherStateReducer.apply(
+        F.digest(seq: 4, entries: [(F.svw42, 60), (F.svw43, 30)], alertsSent: alertsSent),
+        to: &state, receivedAt: F.t0)
+      return (state, changes)
+    }
+    let without = applied(nil)
+    var with = applied(37)
+    #expect(with.changes == without.changes)
+    #expect(with.state.digest?.digest.alertsSent == 37)
+    #expect(without.state.digest?.digest.alertsSent == nil)
+
+    // The count is in the content a copy is recognised by, so the last fingerprint differs too.
+    #expect(with.state.recentMessages.last != without.state.recentMessages.last)
+    with.state.recentMessages = without.state.recentMessages
+    with.state.digest?.digest.alertsSent = nil
+    #expect(with.state == without.state)
+  }
+
+  @Test
   func `a full list says nothing about a warning expiring after its last entry`() {
     let earlier = F.t0.addingTimeInterval(-3600)
     let late = MeshWXWarningIdentity(event: 3, office: 35, etn: 900)

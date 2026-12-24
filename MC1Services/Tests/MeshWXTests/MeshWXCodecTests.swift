@@ -832,6 +832,75 @@ struct MeshWXCodecTests {
     #expect(data.count <= MeshWXWire.maxData)
   }
 
+  // MARK: - Alert count (spec §5, §6)
+
+  private func digestBody(_ data: Data) throws -> MeshWXDigest? {
+    guard case let .digest(digest) = try MeshWXDecoder.decode(data).payload else { return nil }
+    return digest
+  }
+
+  private func digest(entries count: Int, alertsSent: UInt8?) throws -> Data {
+    try MeshWXEncoder.digest(
+      seq: 20, bot: 19578, nowMinutes: 29_823_900, feedHealth: 7,
+      entries: (0..<count).map {
+        (MeshWXWarningIdentity(event: 3, office: 35, etn: UInt16($0)), 29_823_945)
+      },
+      alertsSent: alertsSent)
+  }
+
+  /// The byte after the entries, at `10 + 6 × count`, for an empty, a short and a full list. The
+  /// full one is 161 bytes, the one message past the send limit and still under the transport's.
+  @Test(arguments: [(0, 11), (3, 29), (24, 155), (25, 161)])
+  func aDigestCarriesTheAlertCountAfterItsEntries(count: Int, bytes: Int) throws {
+    let without = try digest(entries: count, alertsSent: nil)
+    #expect(try #require(try digestBody(without)).alertsSent == nil)
+    for value: UInt8 in [0, 37, 255] {
+      let data = try digest(entries: count, alertsSent: value)
+      #expect(data.count == bytes)
+      #expect(data == without + Data([value]))
+      let decoded = try #require(try digestBody(data))
+      #expect(decoded.alertsSent == value)
+      #expect(decoded.entries.count == count)
+      #expect(try MeshWXEncoder.encode(try MeshWXDecoder.decode(data)) == data)
+    }
+    #expect(bytes <= MeshWXWire.maxData)
+  }
+
+  /// After the age nibbles, or after the stations in a batch without ages. One to three stations,
+  /// so the nibble block ends on both a full and a padded byte.
+  @Test(arguments: [1, 2, 3], [true, false])
+  func anObservationsBatchCarriesTheAlertCountAfterItsLastField(count: Int, hasAges: Bool) throws {
+    let stations = (0..<count).map { station(UInt16($0), age: hasAges ? 150 : nil) }
+    func batch(_ alertsSent: UInt8?) throws -> Data {
+      try MeshWXEncoder.observations(
+        seq: 21, bot: 19578, timestampMinutes: 29_823_893, stations: stations,
+        alertsSent: alertsSent)
+    }
+    let without = try batch(nil)
+    #expect(try #require(try observationsBody(without)).alertsSent == nil)
+    for value: UInt8 in [0, 128, 255] {
+      let data = try batch(value)
+      #expect(data == without + Data([value]))
+      let decoded = try #require(try observationsBody(data))
+      #expect(decoded.alertsSent == value)
+      #expect(decoded.stations == stations)
+      #expect(try MeshWXEncoder.encode(try MeshWXDecoder.decode(data)) == data)
+    }
+  }
+
+  @Test func whateverFollowsTheAlertCountIsIgnored() throws {
+    let list = try digest(entries: 3, alertsSent: 37)
+    #expect(try digestBody(list + Data([0xAB])) == digestBody(list))
+    #expect(try digestBody(list + Data([0xAB, 0xCD])) == digestBody(list))
+
+    for age: UInt16? in [nil, 20] {
+      let batch = try MeshWXEncoder.observations(
+        seq: 21, bot: 19578, timestampMinutes: 29_823_893, stations: [station(202, age: age)],
+        alertsSent: 128)
+      #expect(try observationsBody(batch + Data([0xAB])) == observationsBody(batch))
+    }
+  }
+
   // MARK: - Data source (spec §2.2, revision 7)
 
   private func textBody(_ data: Data) throws -> MeshWXText? {

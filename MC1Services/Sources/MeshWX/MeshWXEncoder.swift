@@ -244,14 +244,15 @@ public enum MeshWXEncoder {
 
   /// Entries carry an *absolute* expiry; the wire gets `expires − now`, clamped into a
   /// u16 (spec §5). A warning already expired when the digest was built encodes as 0
-  /// rather than wrapping to 18 hours.
+  /// rather than wrapping to 18 hours. `alertsSent` is the last byte, written only when set.
   public static func digest(
     seq: UInt8,
     bot: UInt16,
     nowMinutes: UInt32,
     feedHealth: UInt8,
     entries: [(identity: MeshWXWarningIdentity, expiresMinutes: UInt32)],
-    source: MeshWXDataSource = .unstated
+    source: MeshWXDataSource = .unstated,
+    alertsSent: UInt8? = nil
   ) throws -> Data {
     guard entries.count <= MeshWXWire.maxDigestEntries else {
       throw MeshWXEncodeError.badCount(
@@ -268,6 +269,7 @@ public enum MeshWXEncoder {
       out.appendU16(entry.identity.etn)
       out.appendU16(UInt16(relative))
     }
+    if let alertsSent { out.append(alertsSent) }
     return try checkSize(out, "digest")
   }
 
@@ -280,7 +282,8 @@ public enum MeshWXEncoder {
       nowMinutes: digest.nowMinutes,
       feedHealth: digest.feedHealth,
       entries: digest.entries.map { ($0.identity, $0.expiresMinutes) },
-      source: source
+      source: source,
+      alertsSent: digest.alertsSent
     )
   }
 
@@ -290,10 +293,11 @@ public enum MeshWXEncoder {
   /// revision 5 form: flags nibble bit 0 and a trailing block of age nibbles (spec §6.1). The
   /// ages are all or nothing, and because the block costs `ceil(n / 2)` bytes on top of an
   /// already 163-byte full batch, 14 stations with ages do not fit in one packet — the size
-  /// check below is what refuses them (``MeshWXWire/maxStationsWithAges``).
+  /// check below is what refuses them (``MeshWXWire/maxStationsWithAges``). `alertsSent` is the
+  /// last byte, after the ages, or after the stations when there are none; written only when set.
   public static func observations(
     seq: UInt8, bot: UInt16, timestampMinutes: UInt32, stations: [MeshWXStationObservation],
-    source: MeshWXDataSource = .unstated
+    source: MeshWXDataSource = .unstated, alertsSent: UInt8? = nil
   ) throws -> Data {
     guard (1...MeshWXWire.maxStations).contains(stations.count) else {
       throw MeshWXEncodeError.badCount(
@@ -325,6 +329,7 @@ public enum MeshWXEncoder {
       out.append(UInt8(bitPattern: station.feelsDeltaF))
     }
     if hasAges { out.append(encodeAges(known)) }
+    if let alertsSent { out.append(alertsSent) }
     return try checkSize(out, "observations")
   }
 
@@ -334,7 +339,7 @@ public enum MeshWXEncoder {
   ) throws -> Data {
     try self.observations(
       seq: seq, bot: bot, timestampMinutes: observations.timestampMinutes,
-      stations: observations.stations, source: source)
+      stations: observations.stations, source: source, alertsSent: observations.alertsSent)
   }
 
   /// The per-station age block: one nibble each, two stations to a byte, station `i` in the low

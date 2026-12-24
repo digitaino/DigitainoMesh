@@ -89,6 +89,7 @@ enum WeatherFixture {
     nowMinutes: UInt32 = t0Minutes,
     feedHealth: UInt8 = 7,
     entries: [(MeshWXWarningIdentity, UInt16)],
+    alertsSent: UInt8? = nil,
     bot: UInt16 = botID
   ) -> MeshWXMessage {
     MeshWXMessage(
@@ -98,7 +99,8 @@ enum WeatherFixture {
         feedHealth: feedHealth,
         entries: entries.map {
           MeshWXDigest.Entry(identity: $0.0, expiresRelativeMinutes: $0.1, expiresMinutes: nowMinutes + UInt32($0.1))
-        }
+        },
+        alertsSent: alertsSent
       ))
     )
   }

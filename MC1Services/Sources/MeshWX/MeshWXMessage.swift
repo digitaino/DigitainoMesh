@@ -489,11 +489,17 @@ public struct MeshWXDigest: Sendable, Hashable, Codable {
   /// 255. Above ~60 the bot's silence stops meaning "calm weather" (spec §5).
   public var feedHealth: UInt8
   public var entries: [Entry]
+  /// The Warnings and Cancels the bot had handed to its radio before this packet, mod 256
+  /// (spec §5). Nil when the packet ends at its entries: the bot states no count, which is not 0.
+  public var alertsSent: UInt8?
 
-  public init(nowMinutes: UInt32, feedHealth: UInt8, entries: [Entry]) {
+  public init(
+    nowMinutes: UInt32, feedHealth: UInt8, entries: [Entry], alertsSent: UInt8? = nil
+  ) {
     self.nowMinutes = nowMinutes
     self.feedHealth = feedHealth
     self.entries = entries
+    self.alertsSent = alertsSent
   }
 }
 
@@ -576,10 +582,17 @@ public struct MeshWXObservations: Sendable, Hashable, Codable {
   /// (``MeshWXStationObservation/ageMinutes``), and ``reportMinutes(for:)`` is the time to show.
   public var timestampMinutes: UInt32
   public var stations: [MeshWXStationObservation]
+  /// The Warnings and Cancels the bot had handed to its radio before this packet, mod 256
+  /// (spec §6). Nil when the packet ends at its last field: the bot states no count, which is
+  /// not 0.
+  public var alertsSent: UInt8?
 
-  public init(timestampMinutes: UInt32, stations: [MeshWXStationObservation]) {
+  public init(
+    timestampMinutes: UInt32, stations: [MeshWXStationObservation], alertsSent: UInt8? = nil
+  ) {
     self.timestampMinutes = timestampMinutes
     self.stations = stations
+    self.alertsSent = alertsSent
   }
 
   /// Whether this batch carries per-station ages. All or nothing (spec §6.1): the flag means

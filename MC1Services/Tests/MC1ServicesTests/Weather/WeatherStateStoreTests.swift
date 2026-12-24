@@ -121,6 +121,33 @@ struct WeatherStateStoreTests {
     #expect(decoded.warnings[warning.identity]?.warning.beginsBeforeMinutes == 30)
   }
 
+  @Test
+  func `a list's alert count round-trips, and a file without it decodes with it absent`() throws {
+    var state = WeatherBotState(botID: 7)
+    guard case let .digest(digest) = WeatherFixture.digest(
+      seq: 1, entries: [(WeatherFixture.svw42, 45)]).payload else {
+      Issue.record("expected a digest")
+      return
+    }
+    state.digest = WeatherStoredDigest(
+      digest: digest, receivedAt: Date(timeIntervalSince1970: 1_789_440_000))
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .secondsSince1970
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .secondsSince1970
+
+    let old = try encoder.encode(state)
+    #expect(!String(decoding: old, as: UTF8.self).contains("alertsSent"))
+    let fromOldFile = try decoder.decode(WeatherBotState.self, from: old)
+    #expect(fromOldFile == state)
+    #expect(fromOldFile.digest?.digest.alertsSent == nil)
+
+    state.digest?.digest.alertsSent = 0
+    let decoded = try decoder.decode(WeatherBotState.self, from: encoder.encode(state))
+    #expect(decoded == state)
+    #expect(decoded.digest?.digest.alertsSent == 0)
+  }
+
   /// Spec §10. A file written before the bot could state its coverage is still the last picture
   /// it sent: the field decodes as absent, which falls back to the station footprint.
   @Test

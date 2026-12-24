@@ -232,7 +232,9 @@ public enum MeshWXDecoder {
         ))
       offset += MeshWXWire.digestEntrySize
     }
-    return MeshWXDigest(nowMinutes: now, feedHealth: feedHealth, entries: entries)
+    return MeshWXDigest(
+      nowMinutes: now, feedHealth: feedHealth, entries: entries,
+      alertsSent: alertCount(bytes, at: offset))
   }
 
   // MARK: - Observations (type 4, spec §6)
@@ -251,8 +253,10 @@ public enum MeshWXDecoder {
     // does not know the flag reads the batch exactly as it always did. Read ahead of the station
     // loop because each station carries its own age.
     var ages = [UInt16?](repeating: nil, count: count)
+    var fieldsEnd = stationsEnd
     if header.flags & MeshWXWire.flagObservationAges != 0 {
-      try need(bytes, stationsEnd + (count + 1) / 2, "observation ages")
+      fieldsEnd += (count + 1) / 2
+      try need(bytes, fieldsEnd, "observation ages")
       for index in 0..<count {
         let byte = bytes[stationsEnd + index / 2]
         let nibble = index % 2 == 0 ? byte & 0x0F : byte >> 4
@@ -286,7 +290,15 @@ public enum MeshWXDecoder {
         ))
       offset += MeshWXWire.observationStationSize
     }
-    return MeshWXObservations(timestampMinutes: timestamp, stations: stations)
+    return MeshWXObservations(
+      timestampMinutes: timestamp, stations: stations,
+      alertsSent: alertCount(bytes, at: fieldsEnd))
+  }
+
+  /// The alert count of a Digest or of Observations: the one byte after the last field. No flag
+  /// announces it, so it is found by length, and whatever follows it is ignored.
+  private static func alertCount(_ bytes: [UInt8], at offset: Int) -> UInt8? {
+    bytes.count > offset ? bytes[offset] : nil
   }
 
   // MARK: - Forecast (type 5, spec §7)

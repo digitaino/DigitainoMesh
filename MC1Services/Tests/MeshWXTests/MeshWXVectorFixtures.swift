@@ -92,6 +92,8 @@ enum MeshWXVectors {
     let nowMin: UInt32?
     let feedHealth: UInt8?
     let entries: EntriesField?
+    /// The alert count at the end of a Digest or of Observations; no key when the packet has none.
+    let alertsSent: UInt8?
 
     // Area sweep (spec §12). `group`, `idx` and `total` are shared with Text above; the build
     // time is read under either spelling, because the wire field is `built` and every other time

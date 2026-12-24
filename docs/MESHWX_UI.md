@@ -345,14 +345,15 @@ under Advanced. The look of Now and the weather card in Tools are built (§21).
 ### 3.4 Missed messages, 24 December 2026
 
 The line "This phone missed messages from WX-AUS. Some alerts may be missing." stayed after a tap on
-*Ask for alerts*, and came up for any lost packet. Rafael approved four changes. Step 1 of six is built.
+*Ask for alerts*, and came up for any lost packet. Rafael approved four changes, in
+six steps. Steps 1, 2 and 4 are built.
 
 | # | Question | Rafael's answer | What it changes | Built |
 |---|---|---|---|---|
 | M-1 | May the line clear more easily? | **Yes.** A list you asked for clears what was noticed missing before you tapped; a late message that fills a hole clears that hole; once the bot counts its alerts, any list that arrives in order clears what came before it | R-3 (a list must be 2 minutes newer than the gap) and R-2 (every out-of-order message counts as a gap). The 2 minutes stay for scheduled lists and other phones' answers, and for which held alerts have ended | The first part |
 | M-2 | May "No alerts here as of 8:02 PM" show while something is unexplained? | **Yes**, always with the time and the caution, never with the check mark | §3.3, "A quiet day", which allowed it only on a status that can carry the claim | No |
-| M-3 | May the bot send its alert list by itself 5 minutes after an alert? | **Yes**, at most once every 15 minutes | The list came every 3 hours, or a minute after a cancel | No |
-| M-4 | May a one-byte count of the warnings and cancels sent be added at the tail of Digest and Observations? | **Yes** | The published format, by addition; old apps ignore it | No |
+| M-3 | May the bot send its alert list by itself 5 minutes after an alert? | **Yes**, at most once every 15 minutes | The list came every 3 hours, or a minute after a cancel | On the bot |
+| M-4 | May a one-byte count of the warnings and cancels sent be added at the tail of Digest and Observations? | **Yes** | The published format, by addition; old apps ignore it | On the bot. Both apps read the count and do not use it |
 
 **Step 1**, app and web, no new words and no bot change. The live answer to this phone's own `>d` or
 bare `>w` clears every gap noticed before the request was first sent. A gap noticed later stays, and
@@ -364,9 +365,19 @@ list named stops counting as missing once the radio is heard after that warning'
 Update caption names the warning, the county or the list it will ask for. Every break in the numbering,
 and what cleared it, is in the debug log.
 
-**Approved and not built**: the rest of M-1, and M-2 to M-4. Until they are, every out-of-order message
-counts as a gap, "No alerts here" gives way to the line, and the bot's timetable and the packet format
-are unchanged.
+**Step 2**, bot only. The bot sends its alert list five minutes after it broadcasts a warning or a
+cancel, counted from the first one no list has followed, at most once every 15 minutes, besides the list
+every 3 hours. Both go out when the bot's hourly ceiling is spent, and one the radio does not take is
+tried again after five minutes. Every list, a requested one too, is built as it is transmitted, so it
+names every alert active in the bot's area at that moment, unless the list is cut.
+
+**Step 4**, the count. The last byte of a Digest and of Observations says how many warnings and cancels
+the bot has sent (meshwx spec §5). Both apps decode it; nothing on screen and no rule uses it. A bot
+with no saved count leaves it off for its first 7 hours of running. What an app may conclude from it
+is in meshwx spec §17.8.
+
+**Approved and not built**: the rest of M-1, which includes using the count, and M-2. Until they are,
+every out-of-order message counts as a gap and "No alerts here" gives way to the line.
 
 ## 4. Information architecture
 

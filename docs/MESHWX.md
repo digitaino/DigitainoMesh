@@ -64,7 +64,10 @@ other place's. The header reads "Searched ZIP 78701". `MeshWXZipTests` hashes al
 Conformance: `MeshWXTests` decodes every vector in the bot's `meshwx_v5_vectors.json` (a copy is
 `Tests/MeshWXTests/Fixtures/meshwx_v5_vectors.json`; the count is read from the file, not fixed)
 to its `decoded` JSON and re-encodes to the same hex. That suite is the tie-breaker when a screen looks wrong.
-`PreloadBundle/protocol.json` is the bot's own file too, at `version` 18.
+`PreloadBundle/protocol.json` is the bot's own file too, at `version` 19.
+
+A Digest and an Observations batch carry `alertsSent`, the bot's count of the warnings and cancels it
+has sent (spec §5), `nil` when the bot states none. It is decoded and not used.
 
 **Packed text** (type 13, spec §8.1) is a Text whose words are codes of a table both ends hold.
 `MeshWXDecoder` turns it into the same `MeshWXText` a Text chunk gives, with `packed` beside it (the
@@ -196,8 +199,8 @@ Three words carry the honesty of the whole tool, and none is ever when the packe
   stale two hours before the batch does. The batch time itself stays on `lastBatchMinutes`, which
   is membership of a scheduled broadcast — the evidence the bot's area is read from — and never a
   reading's age. A batch from a bot that sends no ages leaves every station reading the batch
-  `ts`. The block costs the thirteenth station: a full batch with ages is 12 stations (147
-  bytes), the cap a bot's Coverage states.
+  `ts`. The block costs the thirteenth station: a full batch with ages is 12 stations (148
+  bytes with the alert count), the cap a bot's Coverage states.
 - **issued** — a warning, from `expires − issued_before`, and a forecast, from `issued`. Flags
   nibble bit 1 on a warning says the last two bytes are a u16 of the minutes between the NWS
   product's own issuance and its expiry (65535 saturates: "at least that long ago"). It is the

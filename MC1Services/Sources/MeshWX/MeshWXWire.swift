@@ -23,7 +23,7 @@ public enum MeshWXWire {
   /// Largest `data` payload a bot sends since 1 October 2026 (spec §2.1). A bot confirms a send by
   /// hearing a repeater's copy, and the companion firmware reports a heard packet only up to 169
   /// raw bytes: 157 bytes of data come back as 167, 158 to 165 as 183. A full Digest of 25
-  /// entries (160 bytes) is the one exception.
+  /// entries (161 bytes with its alert count) is the one exception.
   public static let maxSend = 157
 
   /// Size of the common header (spec §2.2).
