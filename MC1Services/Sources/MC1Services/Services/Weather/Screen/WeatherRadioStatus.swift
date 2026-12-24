@@ -9,7 +9,7 @@ import MeshWX
 public enum WeatherRadioStatus: Sendable, Hashable {
   /// The reason alerts may be missing from this phone although the radio is in range.
   public enum Gap: Sendable, Hashable {
-    /// A break in its messages, a warning its list named that never came, or an unfinished upgrade.
+    /// A break in its messages, a warning its list named that still counts as missing, or an unfinished upgrade.
     case missedMessages
     case listOld(asOf: Date)
     case noList
@@ -51,7 +51,7 @@ public enum WeatherRadioStatus: Sendable, Hashable {
     let feed = state?.digest?.feed
     if feed == .neverReceived { return .noFeed }
     guard let state, let digest = state.digest else { return .mayMiss(.noList) }
-    if state.needsDigest || !state.missingFromDigest.isEmpty || !state.pendingUpgrades.isEmpty {
+    if WeatherAlertStatus.hasMissedMessages(state, at: now) {
       return .mayMiss(.missedMessages)
     }
     if now.timeIntervalSince(digest.builtAt) > WeatherAlertStatus.listFreshFor {

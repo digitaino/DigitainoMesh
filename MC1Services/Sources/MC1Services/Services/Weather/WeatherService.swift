@@ -405,6 +405,10 @@ public actor WeatherService {
 
   private var pending: [UUID: PendingEntry] = [:]
   private var lastSendAt: Date?
+  /// This phone's list requests still waiting for their list, and whether a gap was noticed since
+  /// each went out: what lets an answer clear a gap however recent. In memory only, so after a
+  /// relaunch a list goes by the two-minute rule.
+  private var listAsks = WeatherListAsks()
   /// This phone's own request counter (spec §11): one more for every channel datagram this phone
   /// sends — a resend takes the next one too, so it is not the same bytes as the first send
   /// (spec §20) — wrapping 255 to 0. Informational to the bot, which keys copies on the
@@ -571,6 +575,7 @@ public actor WeatherService {
     weatherSlots = []
     foreignSlotsCheckedAt = [:]
     unmatchedAcknowledgements = []
+    listAsks = WeatherListAsks()
     let acknowledgements = await transport.acknowledgements()
     acknowledgementTask = Task { [weak self] in
       for await code in acknowledgements {
@@ -612,6 +617,7 @@ public actor WeatherService {
     for id in pending.keys {
       settle(id: id, outcome: .failed("disconnected"))
     }
+    listAsks = WeatherListAsks()
   }
 
   /// Loads persisted state once. Safe to call repeatedly.
@@ -717,6 +723,7 @@ public actor WeatherService {
     await loadIfNeeded()
     states.removeValue(forKey: botID)
     lastAnswers = lastAnswers.filter { slot, _ in slot.botID != botID }
+    listAsks.forget(botID: botID)
     await persist()
   }
 
@@ -740,6 +747,7 @@ public actor WeatherService {
     while states.count > Self.maxBotStates, !candidates.isEmpty {
       let botID = candidates.removeFirst()
       states.removeValue(forKey: botID)
+      listAsks.forget(botID: botID)
       evicted.append(botID)
     }
     if !evicted.isEmpty {
@@ -840,8 +848,29 @@ public actor WeatherService {
     let botID = message.header.bot
     let receivedAt = now()
     var state = states[botID] ?? WeatherBotState(botID: botID)
+    // A live list may be the answer to this phone's own request, which clears the gaps noticed
+    // before that request went out (`WeatherListAsks`). A backlog was sent before it was drained.
+    var ask: WeatherListAsks.Ask?
+    if !isBacklog, case let .digest(digest) = message.payload {
+      ask = listAsks.answering(botID: botID, builtAt: Date(unixMinutes: digest.nowMinutes), at: receivedAt)
+    }
+    let answersOwnRequest = ask.map { !$0.gapSinceSend } ?? false
+    let before = state
     let changes = WeatherStateReducer.apply(
-      message, to: &state, receivedAt: receivedAt, areaCentre: areaCentre)
+      message, to: &state, receivedAt: receivedAt, areaCentre: areaCentre,
+      answersOwnRequest: answersOwnRequest)
+    for change in changes {
+      switch change {
+      case .sequenceGap, .sequenceRestart, .outOfOrder: listAsks.gapNoticed(botID: botID)
+      case .digestApplied: if let ask { listAsks.close(id: ask.id) }
+      default: break
+      }
+    }
+    for line in WeatherNumberingLog.lines(
+      before: before, after: state, message: message, changes: changes, receivedAt: receivedAt,
+      isBacklog: isBacklog, hasOwnRequest: ask != nil, answersOwnRequest: answersOwnRequest) {
+      logger.notice(line)
+    }
     for case let .futureTimeRejected(minutes) in changes {
       logger.warning(
         "Refused a time from bot \(botID) stamped at Unix minute \(minutes), more than 15 minutes ahead of this phone's clock")
@@ -1008,7 +1037,7 @@ public actor WeatherService {
     if let answer = answerSlots(for: request, botID: bot.botID).compactMap({ lastAnswers[$0] })
       .max(by: { $0.receivedAt < $1.receivedAt }),
        sentAt.timeIntervalSince(answer.receivedAt) < Self.recentAnswerWindow,
-       !answerLeavesSomethingOutstanding(request, answer: answer, botID: bot.botID, now: sentAt) {
+       !answerLeavesSomethingOutstanding(request, botID: bot.botID, now: sentAt) {
       let served = WeatherPendingRequest(
         request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt
       )
@@ -1027,6 +1056,10 @@ public actor WeatherService {
     // Claim the slot before the await so a second caller inside the window is refused even
     // while this request is still going out.
     lastSendAt = sentAt
+    // Opened here, before the radio is handed anything, so that a gap noticed while the send is
+    // still running counts as noticed after it.
+    let id = UUID()
+    if request.isAnsweredWithList { listAsks.open(id: id, botID: bot.botID, at: sentAt) }
 
     // One wire timestamp and one text for the request's life: the resend repeats both
     // (`handleTimeout`), which is what makes it a copy rather than a second request (the bot keys
@@ -1037,10 +1070,11 @@ public actor WeatherService {
       let sent = try await transport.sendChannelRequest(
         text: request.wireText, botID: bot.botID, timestamp: sentAt, seq: seq,
         readsPackedText: readsPackedText)
+      listAsks.sent(id: id, at: sentAt)
       await recordSent(sent, botID: bot.botID)
       nextRequestSeq &+= 1
       let entry = WeatherPendingRequest(
-        request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt,
+        id: id, request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt,
         transportKind: .channel, timestamp: sentAt, seq: seq
       )
       pending[entry.id] = PendingEntry(
@@ -1055,23 +1089,27 @@ public actor WeatherService {
       // Unless the bot was only ever heard and never seen to advertise: a DM needs its whole
       // key, and two bytes of it are all its packets carry.
       guard bot.isAnnounced else {
+        listAsks.close(id: id)
         throw WeatherRequestError.transport(
           "this radio cannot send a channel request, and the weather radio has not announced itself for a direct message")
       }
       logger.notice("Channel requests unavailable (\(reason)); sending \(request.wireText) as a DM")
     } catch {
+      listAsks.close(id: id)
       throw WeatherRequestError.transport(error.localizedDescription)
     }
 
     var entry = WeatherPendingRequest(
-      request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt,
+      id: id, request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: sentAt,
       transportKind: .dm, timestamp: sentAt
     )
     let ackCode: Data
     do {
       ackCode = try await transport.sendRequest(
         to: bot.publicKey, text: request.wireText, timestamp: entry.timestamp, attempt: 0)
+      listAsks.sent(id: id, at: sentAt)
     } catch {
+      listAsks.close(id: id)
       throw WeatherRequestError.transport(error.localizedDescription)
     }
     entry.ackCodes.insert(ackCode)
@@ -1149,17 +1187,11 @@ public actor WeatherService {
   /// Whether an alert request goes out although its answer arrived in the last five minutes,
   /// because that answer cannot speak for what the addressed bot's state has outstanding now:
   ///
-  /// - A gap detected after the answer arrived: what was missed came later, and only a new
-  ///   answer can say what it was.
-  /// - A gap at or before an answer built too soon after it to clear it (a list inside
-  ///   `WeatherStateReducer.digestMargin` of the gap, including the list whose own `seq`
-  ///   revealed it), once a list built now would. Before then a new list could not clear it
-  ///   either, and would carry nothing the one just received does not.
-  /// - For `>w` and `>w <area>`: a warning a list named that never arrived, or an upgrade whose
-  ///   replacement never came. Whatever arrived evidently did not carry it.
+  /// - A gap: whatever arrived did not clear it, and the answer to a request sent now can.
+  /// - For all but `>w <identity>`: a warning a list named that still counts as missing, or an
+  ///   upgrade whose replacement never came. Whatever arrived evidently did not carry it.
   private func answerLeavesSomethingOutstanding(
     _ request: WeatherRequest,
-    answer: AnswerRecord,
     botID: UInt16,
     now: Date
   ) -> Bool {
@@ -1168,19 +1200,12 @@ public actor WeatherService {
     default: return false
     }
     guard let state = states[botID] else { return false }
-    if state.needsDigest, let gap = state.gapDetectedAt {
-      if gap > answer.receivedAt { return true }
-      let margin = WeatherStateReducer.digestMargin
-      if let builtAt = answer.contentAsOf, gap >= builtAt.addingTimeInterval(-margin),
-         now >= gap.addingTimeInterval(margin) {
-        return true
-      }
-    }
+    if state.needsDigest { return true }
     switch request {
     // `>d` is where asking for missing warnings one at a time ends, once the bot has said it has
     // none of them, so it must not wait out the five minutes either.
     case .digest, .activeWarnings, .warningsTouching:
-      return !state.missingFromDigest.isEmpty || !state.pendingUpgrades.isEmpty
+      return !state.missingWarnings(at: now).isEmpty || !state.pendingUpgrades.isEmpty
     default:
       return false
     }
@@ -1283,6 +1308,7 @@ public actor WeatherService {
       ackCode = try await transport.sendRequest(
         to: entry.request.botPublicKey, text: entry.request.request.wireText,
         timestamp: entry.request.timestamp, attempt: UInt8(next))
+      listAsks.sent(id: id, at: entry.request.sentAt)
     } catch {
       settle(id: id, outcome: .failed(error.localizedDescription))
       return
@@ -1327,6 +1353,7 @@ public actor WeatherService {
         text: entry.request.request.wireText, botID: entry.request.botID,
         timestamp: entry.request.timestamp, seq: entry.request.seq,
         readsPackedText: entry.readsPackedText)
+      listAsks.sent(id: id, at: entry.request.sentAt)
       // The resend is its own row: a second transmission went on the air, and a screen about
       // airtime must show both.
       await recordSent(sent, botID: entry.request.botID)
@@ -1452,6 +1479,9 @@ public actor WeatherService {
   private func settle(id: UUID, outcome: WeatherRequestOutcome) {
     guard let entry = pending.removeValue(forKey: id) else { return }
     entry.timer?.cancel()
+    // An answered `>w` is settled by its first warning while its list is still on the way, so an
+    // answer leaves the ask open for the list to close.
+    if outcome != .answered { listAsks.close(id: id) }
     eventBroadcaster.yield(.requestSettled(entry.request, outcome))
   }
 

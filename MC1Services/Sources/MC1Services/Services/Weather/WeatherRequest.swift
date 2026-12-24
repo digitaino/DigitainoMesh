@@ -272,6 +272,15 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
     }
   }
 
+  /// Whether the answer contains the bot's alert list: `>d`, and a bare `>w`, whose list follows its
+  /// warnings.
+  var isAnsweredWithList: Bool {
+    switch self {
+    case .digest, .activeWarnings: true
+    default: false
+    }
+  }
+
   /// Whether another bot's message carrying exactly what was asked for settles it.
   ///
   /// Only the addressed bot answers a DM (spec §20, revision 2), so this is not about who

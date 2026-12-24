@@ -377,7 +377,7 @@ public enum WeatherAlertStatus: Sendable, Hashable {
   case feedNeverReceived
   case radioOffline(listAsOf: Date)
   /// A bot covering the place, heard live in the last ``gapWindow``, missed messages: a gap, a
-  /// warning its list named that never arrived, or an upgrade whose replacement never came.
+  /// warning its list named that still counts as missing, or an upgrade whose replacement never came.
   /// `botID` is that bot, which the line names and its Ask asks (phase 2) — the page's source when
   /// it is one of them.
   case missedMessages(botID: UInt16)
@@ -462,10 +462,11 @@ public enum WeatherAlertStatus: Sendable, Hashable {
     return .clear(asOf: digest.builtAt)
   }
 
-  /// Whether a bot's state has something outstanding: a gap, a warning its list named that never
-  /// arrived, or an upgrade whose replacement never came.
-  public static func hasMissedMessages(_ state: WeatherBotState) -> Bool {
-    state.needsDigest || !state.missingFromDigest.isEmpty || !state.pendingUpgrades.isEmpty
+  /// Whether a bot's state has something outstanding at `now`: a gap, a warning its list named that
+  /// still counts as missing (`WeatherBotState.missingWarnings(at:)`), or an upgrade whose
+  /// replacement never came.
+  public static func hasMissedMessages(_ state: WeatherBotState, at now: Date) -> Bool {
+    state.needsDigest || !state.pendingUpgrades.isEmpty || !state.missingWarnings(at: now).isEmpty
   }
 
   /// The bot whose missed messages the line is about (phase 2): among `botIDs`, those heard live
@@ -476,7 +477,7 @@ public enum WeatherAlertStatus: Sendable, Hashable {
   ) -> UInt16? {
     let gapped = botIDs.filter { botID in
       guard let state = states[botID], let heard = state.lastLiveHeardAt else { return false }
-      return now.timeIntervalSince(heard) <= gapWindow && hasMissedMessages(state)
+      return now.timeIntervalSince(heard) <= gapWindow && hasMissedMessages(state, at: now)
     }
     if let sourceBotID, gapped.contains(sourceBotID) { return sourceBotID }
     return gapped.max { lhs, rhs in

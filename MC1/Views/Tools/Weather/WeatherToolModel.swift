@@ -109,6 +109,13 @@ struct WeatherPageScreen {
     model.alertsRequest(for: status, in: context)
   }
 
+  /// "Ask for alerts" on the Weather radio page, whose sentence is about the page's own source:
+  /// chosen from the source's state and sent to it, whichever bot the alert status names.
+  func radioAlertsRequest(for status: WeatherRadioStatus) -> WeatherRequest {
+    guard case .mayMiss(.missedMessages) = status, let source = context.sourceState else { return .digest }
+    return model.missedMessagesRequest(from: source, in: context)
+  }
+
   /// The bot "Ask for alerts" goes to: the bot whose missed messages the status names when that
   /// is not the page's source (phase 2), else nil for the source.
   func alertsBotID(for status: WeatherAlertStatus) -> UInt16? {
@@ -123,7 +130,7 @@ struct WeatherPageScreen {
     return model.botLabel(botID)
   }
 
-  var missingWarnings: [MeshWXWarningIdentity] { context.sourceState?.missingFromDigest ?? [] }
+  var missingWarnings: [MeshWXWarningIdentity] { context.sourceState?.missingWarnings(at: now) ?? [] }
   var missingWarningsRequest: WeatherRequest? { model.missingWarningsRequest(in: context) }
   var missingNotAvailable: Set<MeshWXWarningIdentity> { model.missingNotAvailable(in: context) }
 
@@ -1416,9 +1423,16 @@ final class WeatherToolModel {
   /// is in, never for the county of whatever page the pager last built.
   func alertsRequest(for status: WeatherAlertStatus, in context: WeatherScreenContext) -> WeatherRequest {
     guard case .missedMessages = status, let source = context.gapState ?? context.sourceState else { return .digest }
-    return WeatherAlertRequests.missedMessages(
-      source: source, placeCountyUGC: context.placeCounty?.ugc, placeOffice: context.placeOffice,
-      notAvailable: missingNotAvailable(in: context), tables: .shared)
+    return missedMessagesRequest(from: source, in: context)
+  }
+
+  /// The request that repairs what one bot's state has outstanding. What the bot has said it does
+  /// not have is counted from the arrival of that bot's own list.
+  func missedMessagesRequest(from state: WeatherBotState, in context: WeatherScreenContext) -> WeatherRequest {
+    WeatherAlertRequests.missedMessages(
+      source: state, placeCountyUGC: context.placeCounty?.ugc, placeOffice: context.placeOffice,
+      notAvailable: Self.notAvailableIdentities(outcomes: outcomes, since: state.digest?.receivedAt),
+      tables: .shared, now: now)
   }
 
   /// The request for the warnings the list named that never arrived ("Listed, not received ·
@@ -1427,7 +1441,7 @@ final class WeatherToolModel {
     context.sourceState.flatMap {
       WeatherAlertRequests.missingWarnings(
         source: $0, placeOffice: context.placeOffice, notAvailable: missingNotAvailable(in: context),
-        tables: .shared)
+        tables: .shared, now: now)
     }
   }
 

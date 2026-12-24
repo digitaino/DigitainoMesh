@@ -15,12 +15,15 @@ public enum WeatherAlertRequests {
   /// - Warnings the list named that never arrived: one of them by identity, per tap
   ///   (`missingWarnings`).
   /// - A gap with nothing known to be missing: `>d`, the list that says what is active.
+  ///
+  /// `now` decides which of the listed warnings still count (`WeatherBotState.missingWarnings(at:)`).
   public static func missedMessages(
     source: WeatherBotState,
     placeCountyUGC: String?,
     placeOffice: String?,
     notAvailable: Set<MeshWXWarningIdentity> = [],
-    tables: MeshWXTables
+    tables: MeshWXTables,
+    now: Date
   ) -> WeatherRequest {
     if !source.pendingUpgrades.isEmpty {
       if let placeCountyUGC { return .warningsTouching(ugc: placeCountyUGC) }
@@ -30,7 +33,8 @@ public enum WeatherAlertRequests {
       }
       return .activeWarnings
     }
-    return missingWarnings(source: source, placeOffice: placeOffice, notAvailable: notAvailable, tables: tables)
+    return missingWarnings(
+      source: source, placeOffice: placeOffice, notAvailable: notAvailable, tables: tables, now: now)
       ?? .digest
   }
 
@@ -48,10 +52,12 @@ public enum WeatherAlertRequests {
     source: WeatherBotState,
     placeOffice: String?,
     notAvailable: Set<MeshWXWarningIdentity> = [],
-    tables: MeshWXTables
+    tables: MeshWXTables,
+    now: Date
   ) -> WeatherRequest? {
-    guard !source.missingFromDigest.isEmpty else { return nil }
-    let spellable = source.missingFromDigest.compactMap { identity in
+    let missing = source.missingWarnings(at: now)
+    guard !missing.isEmpty else { return nil }
+    let spellable = missing.compactMap { identity in
       identityString(identity, tables: tables).map { (identity: identity, text: $0) }
     }
     guard !spellable.isEmpty else { return .activeWarnings }

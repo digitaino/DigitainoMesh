@@ -341,6 +341,21 @@ struct WeatherAlertStatusTests {
     #expect(status([P.botID: old], place: P.place(P.austin)) == .listOld(asOf: Date(unixMinutes: P.nowMinutes - 200)))
   }
 
+  @Test
+  func `the status forgets a listed warning that has ended`() {
+    let identity = MeshWXWarningIdentity(event: 3, office: 35, etn: 42)
+    func heard(_ secondsAgo: TimeInterval) -> WeatherAlertStatus {
+      status(listening {
+        $0.digest?.digest.entries = [MeshWXDigest.Entry(
+          identity: identity, expiresRelativeMinutes: 10, expiresMinutes: P.nowMinutes - 10)]
+        $0.missingFromDigest = [identity]
+        $0.lastLiveHeardAt = P.now.addingTimeInterval(-secondsAgo)
+      }, place: P.place(P.austin))
+    }
+    #expect(heard(15 * 60) == .missedMessages(botID: P.botID))
+    #expect(heard(60) == .clear(asOf: Date(unixMinutes: P.nowMinutes - 20)))
+  }
+
   /// Spec §5: a quiet home office passes four hours on a healthy feed, so it says nothing is wrong
   /// and yields to whatever asks for something; only a feed that never delivered comes first.
   @Test

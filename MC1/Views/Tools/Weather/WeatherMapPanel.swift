@@ -270,7 +270,8 @@ struct WeatherMapAlertList: View {
         case .askForAlerts:
           let request = screen.alertsRequest(for: screen.snapshot.alertStatus)
           WeatherAskButton(
-            screen: screen, title: WeatherCopy.askAlertsTitle(for: request, tables: .shared), request: request
+            screen: screen, title: WeatherCopy.askAlertsTitle(for: request, tables: .shared), request: request,
+            botID: screen.alertsBotID(for: screen.snapshot.alertStatus)
           )
         case .updateLocation:
           Button(L10n.Weather.Weather.Place.updateLocation) { model.updateLocation() }

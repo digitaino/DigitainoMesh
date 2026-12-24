@@ -119,6 +119,21 @@ struct WeatherUpdatePlanTests {
     #expect(plan(state).steps.map(\.request) == [.warning(identity: text)])
   }
 
+  @Test
+  func `Update forgets a listed warning that has ended`() {
+    let identity = MeshWXWarningIdentity(event: 14, office: 35, etn: 3)
+    let entry = MeshWXDigest.Entry(
+      identity: identity, expiresRelativeMinutes: 10, expiresMinutes: P.nowMinutes - 10)
+    var state = withDigest(P.state(), builtMinutesAgo: 20, entries: [entry])
+    #expect(state.missingFromDigest == [identity])
+    // The fixture's own messages skip a number; this test is about the listed warning alone.
+    state.needsDigest = false
+    state.gapDetectedAt = nil
+    #expect(plan(state).items.contains(.alerts), "not heard since it ended")
+    state.lastLiveHeardAt = P.now.addingTimeInterval(-60)
+    #expect(!plan(state).items.contains(.alerts))
+  }
+
   // MARK: - Outside the bot's area
 
   @Test

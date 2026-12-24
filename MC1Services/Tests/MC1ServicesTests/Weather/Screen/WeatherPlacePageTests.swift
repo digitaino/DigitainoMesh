@@ -321,6 +321,21 @@ struct WeatherPlacePageTests {
     #expect(status(missing) == .mayMiss(.missedMessages))
   }
 
+  @Test
+  func `the radio row forgets a listed warning that has ended`() {
+    let identity = MeshWXWarningIdentity(event: 14, office: 35, etn: 3)
+    let ended = UInt32(now.timeIntervalSince1970 / 60) - 10
+    var held = state(listMinutesAgo: 20)
+    held.digest?.digest.entries = [
+      MeshWXDigest.Entry(identity: identity, expiresRelativeMinutes: 10, expiresMinutes: ended)
+    ]
+    held.missingFromDigest = [identity]
+    held.lastLiveHeardAt = now.addingTimeInterval(-15 * 60)
+    #expect(status(held) == .mayMiss(.missedMessages))
+    held.lastLiveHeardAt = now.addingTimeInterval(-120)
+    #expect(status(held).isWorking)
+  }
+
   /// The cadence is three hours; the row waits the quarter-hour of grace the status line waits.
   @Test
   func `the list goes old on the same cadence the alert status uses`() {

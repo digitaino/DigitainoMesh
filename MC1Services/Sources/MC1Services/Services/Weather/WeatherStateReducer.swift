@@ -90,6 +90,9 @@ public enum WeatherStateReducer {
   /// phone's clock and building on the bot's, so a margin absorbs the difference between the two
   /// clocks and the minute the bot truncates `now` to. Nothing else: the bot keeps no answer
   /// cache (spec §14, revision 2), so a digest is built when it is sent.
+  ///
+  /// The same margin decides whether a digest was built after a numbering gap, except for the
+  /// answer to this phone's own request, which rests on the order of events (`WeatherListAsks`).
   static let digestMargin: TimeInterval = 2 * 60
   /// How long a cancel is remembered, so a late copy of the warning it ended is not stored again.
   static let recentCancelRetention: TimeInterval = 60 * 60
@@ -150,11 +153,17 @@ public enum WeatherStateReducer {
   /// because an ETN is never reissued; a digest goes through the same build-time check as any
   /// other; observations, forecasts and text already keep the newest by their own times; a
   /// coverage statement has no time of its own, so it yields to one already held.
+  ///
+  /// - Parameter answersOwnRequest: `message` is the digest that answers this phone's own request,
+  ///   and no gap was noticed since that request was first sent. The digest then clears the held
+  ///   gap however recent, unless this message reveals a gap itself or the digest leaves out a
+  ///   warning heard just before it was built.
   public static func apply(
     _ message: MeshWXMessage,
     to state: inout WeatherBotState,
     receivedAt: Date,
-    areaCentre: WeatherAreaCentre? = nil
+    areaCentre: WeatherAreaCentre? = nil,
+    answersOwnRequest: Bool = false
   ) -> [WeatherStateChange] {
     let seq = message.header.seq
     let fingerprint = fingerprint(of: message)
@@ -166,6 +175,7 @@ public enum WeatherStateReducer {
 
     var changes: [WeatherStateChange] = []
     var isOutOfOrder = false
+    var noticedGap = false
     if let lastSeq = state.lastSeq {
       let forward = seq &- lastSeq
       // After a long silence nothing about the old `seq` can be trusted: anything but the next
@@ -175,14 +185,17 @@ public enum WeatherStateReducer {
         state.lastSeq = seq
       case .ahead:
         changes.append(.sequenceGap(expected: lastSeq &+ 1, received: seq))
+        noticedGap = true
         markGap(&state, at: receivedAt)
         state.lastSeq = seq
       case .behind:
         isOutOfOrder = true
+        noticedGap = true
         changes.append(.outOfOrder(seq: seq))
         markGap(&state, at: receivedAt)
       case .restart:
         changes.append(.sequenceRestart(last: lastSeq, received: seq))
+        noticedGap = true
         markGap(&state, at: receivedAt)
         state.lastSeq = seq
         state.recentMessages = []
@@ -219,7 +232,9 @@ public enum WeatherStateReducer {
     case let .cancel(cancel):
       changes.append(remove(cancel, from: &state, receivedAt: receivedAt, isOutOfOrder: isOutOfOrder))
     case let .digest(digest):
-      changes.append(applyDigest(digest, to: &state, receivedAt: receivedAt, areaCentre: areaCentre))
+      changes.append(applyDigest(
+        digest, to: &state, receivedAt: receivedAt, areaCentre: areaCentre,
+        answersOwnRequest: answersOwnRequest && !noticedGap))
     case let .observations(batch):
       changes.append(store(batch, in: &state, receivedAt: receivedAt, source: source))
     case let .forecast(forecast):
@@ -677,7 +692,8 @@ public enum WeatherStateReducer {
     _ digest: MeshWXDigest,
     to state: inout WeatherBotState,
     receivedAt: Date,
-    areaCentre: WeatherAreaCentre?
+    areaCentre: WeatherAreaCentre?,
+    answersOwnRequest: Bool
   ) -> WeatherStateChange {
     if let held = state.digest, digest.nowMinutes < held.digest.nowMinutes {
       return .digestIgnoredOlder(builtMinutes: digest.nowMinutes)
@@ -687,7 +703,8 @@ public enum WeatherStateReducer {
     // A full list is sorted soonest expiry first and cut (at 25 by older bots, 24 under the send
     // limit), so it says nothing about a warning expiring at or after its last entry: that one may
     // be among the cut (ties included, since the cut can fall between equal expiries).
-    let horizon: UInt32? = digest.entries.count >= MeshWXWire.digestMayBeCutAt
+    let mayBeCut = digest.entries.count >= MeshWXWire.digestMayBeCutAt
+    let horizon: UInt32? = mayBeCut
       ? digest.entries.map(\.expiresMinutes).max()
       : nil
 
@@ -734,13 +751,22 @@ public enum WeatherStateReducer {
     state.pendingUpgrades = state.pendingUpgrades.filter {
       $0.value.cancelledAt >= speaksBefore || !speaksFor($0.value.warning)
     }
-    if let gap = state.gapDetectedAt {
-      if gap < speaksBefore {
+    // A list that may have been cut may have left out the very warning the gap hid, so it settles
+    // no gap.
+    if !mayBeCut {
+      // `state.warnings` here is what is left after the list has ended what it can. A warning heard
+      // just before the list was built, and absent from it, means its cancel was lost or the list
+      // was built before it: either way this answer cannot vouch for the gap.
+      let isInDoubt = state.warnings.values.contains {
+        !listed.contains($0.identity) && $0.receivedAt >= speaksBefore
+          && $0.warning.expiresMinutes > digest.nowMinutes && speaksFor($0.warning)
+      }
+      let settlesAsAnswer = answersOwnRequest && !isInDoubt
+      let isSettled = state.gapDetectedAt.map { settlesAsAnswer || $0 < speaksBefore } ?? true
+      if isSettled {
         state.needsDigest = false
         state.gapDetectedAt = nil
       }
-    } else {
-      state.needsDigest = false
     }
     state.digest = WeatherStoredDigest(digest: digest, receivedAt: receivedAt)
     state.missingFromDigest = missing

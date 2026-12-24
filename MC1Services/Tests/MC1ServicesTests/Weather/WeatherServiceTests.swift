@@ -500,7 +500,7 @@ struct WeatherServiceTests {
   }
 
   @Test
-  func `a list built too soon after a gap to clear it is asked for again once a new one would`() async throws {
+  func `a list built too soon after a gap to clear it is asked for again at once`() async throws {
     let h = makeHarness()
     _ = await h.service.ingest(F.observations(seq: 1, stations: [(202, 88), (860, 84)]))
     _ = await h.service.ingest(F.observations(seq: 3, stations: [(202, 88), (860, 84)]))
@@ -508,9 +508,7 @@ struct WeatherServiceTests {
     _ = await h.service.ingest(F.digest(seq: 4, nowMinutes: F.t0Minutes, entries: []))
     #expect(await h.service.state(for: F.botID)?.needsDigest == true)
     h.clock.advance(by: 30)
-    #expect(try await h.service.send(.digest, to: F.bot) == nil, "a list built now could not clear the gap either")
-    h.clock.advance(by: 100)
-    #expect(try await h.service.send(.digest, to: F.bot) != nil)
+    #expect(try await h.service.send(.digest, to: F.bot) != nil, "the answer to this request clears the gap")
   }
 
   @Test

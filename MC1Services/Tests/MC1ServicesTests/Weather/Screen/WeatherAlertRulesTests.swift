@@ -196,7 +196,8 @@ struct WeatherAlertRulesTests {
   // MARK: - Requests
 
   func missedMessages(_ source: WeatherBotState, county: String?, office: String? = "EWX") -> WeatherRequest {
-    WeatherAlertRequests.missedMessages(source: source, placeCountyUGC: county, placeOffice: office, tables: tables)
+    WeatherAlertRequests.missedMessages(
+      source: source, placeCountyUGC: county, placeOffice: office, tables: tables, now: P.now)
   }
 
   @Test
@@ -236,7 +237,7 @@ struct WeatherAlertRulesTests {
     let tornadoFortWorth = MeshWXWarningIdentity(event: 1, office: fortWorth, etn: 20)
     let tornadoAustin = MeshWXWarningIdentity(event: 1, office: 35, etn: 30)
     func ask(_ state: WeatherBotState, office: String?, refused: Set<MeshWXWarningIdentity> = []) -> WeatherRequest? {
-      WeatherAlertRequests.missingWarnings(source: state, placeOffice: office, notAvailable: refused, tables: tables)
+      WeatherAlertRequests.missingWarnings(source: state, placeOffice: office, notAvailable: refused, tables: tables, now: P.now)
     }
 
     var state = WeatherBotState(botID: P.botID)
@@ -256,6 +257,62 @@ struct WeatherAlertRulesTests {
     // Nothing the bundle can spell: the whole list.
     state.missingFromDigest = [MeshWXWarningIdentity(event: 250, office: 35, etn: 1)]
     #expect(ask(state, office: "EWX") == .activeWarnings)
+  }
+
+  /// A state whose list named these warnings, each with its end time, and holds none of them.
+  func listing(_ entries: [(MeshWXWarningIdentity, UInt32)], heardAt: Date?) -> WeatherBotState {
+    let built = P.nowMinutes - 20
+    var state = WeatherBotState(botID: P.botID)
+    state.digest = WeatherStoredDigest(
+      digest: MeshWXDigest(nowMinutes: built, feedHealth: 3, entries: entries.map {
+        MeshWXDigest.Entry(identity: $0.0, expiresRelativeMinutes: UInt16($0.1 - built), expiresMinutes: $0.1)
+      }),
+      receivedAt: Date(unixMinutes: built))
+    state.missingFromDigest = entries.map(\.0)
+    state.lastLiveHeardAt = heardAt
+    return state
+  }
+
+  @Test
+  func `a listed warning stops counting as missing once its bot is heard after its end time`() {
+    let end = Date(unixMinutes: P.nowMinutes)
+    func counts(at now: Date, heardAt: Date?) -> Bool {
+      let state = listing([(Self.svw42, P.nowMinutes)], heardAt: heardAt)
+      let missing = state.missingWarnings(at: now)
+      #expect(WeatherAlertStatus.hasMissedMessages(state, at: now) == !missing.isEmpty)
+      return missing == [Self.svw42]
+    }
+    let before = end.addingTimeInterval(-1)
+    let after = end.addingTimeInterval(1)
+    #expect(counts(at: before, heardAt: before))
+    #expect(!counts(at: end, heardAt: end))
+    #expect(!counts(at: after, heardAt: after))
+    // An extension the phone missed is unknown until the bot is heard again.
+    #expect(counts(at: after, heardAt: before))
+    #expect(counts(at: after, heardAt: nil))
+
+    var unlisted = listing([(Self.svw42, P.nowMinutes)], heardAt: after)
+    unlisted.missingFromDigest = [Self.svw43, Self.svw42]
+    #expect(unlisted.missingWarnings(at: after) == [Self.svw43], "no entry says when it ends")
+    unlisted.digest = nil
+    #expect(unlisted.missingWarnings(at: after) == [Self.svw43, Self.svw42])
+  }
+
+  @Test
+  func `with one listed warning ended the button asks for the other, with all ended for the list`() {
+    func ask(_ state: WeatherBotState) -> WeatherRequest? {
+      WeatherAlertRequests.missingWarnings(source: state, placeOffice: "EWX", tables: tables, now: P.now)
+    }
+    var state = listing([(Self.svw42, P.nowMinutes - 5), (Self.svw43, P.nowMinutes + 30)], heardAt: P.now)
+    #expect(ask(state) == .warning(identity: "SV.W.EWX.43"))
+    #expect(missedMessages(state, county: "TXC453") == .warning(identity: "SV.W.EWX.43"))
+
+    state = listing([(Self.svw42, P.nowMinutes - 5), (Self.svw43, P.nowMinutes - 1)], heardAt: P.now)
+    #expect(ask(state) == nil)
+    #expect(!WeatherAlertStatus.hasMissedMessages(state, at: P.now))
+    state.needsDigest = true
+    #expect(missedMessages(state, county: "TXC453") == .digest)
+    #expect(WeatherAlertStatus.hasMissedMessages(state, at: P.now))
   }
 
   @Test

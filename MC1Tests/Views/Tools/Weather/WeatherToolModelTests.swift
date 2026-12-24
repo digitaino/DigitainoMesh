@@ -123,6 +123,45 @@ struct WeatherToolModelTests {
       == [MeshWXWarningIdentity(event: 3, office: 35, etn: 42)])
   }
 
+  /// The alert line may be about another bot than the page's source, and its button follows it. The
+  /// Weather radio page's sentence is about the source, and so is its button.
+  @Test
+  func `the alerts button asks the bot the sentence names`() {
+    let now = WeatherFormattingTests.now
+    let otherID: UInt16 = 0x112B
+    var source = WeatherBotState(botID: Self.botID)
+    source.lastHeardAt = now
+    source.lastLiveHeardAt = now
+    var other = WeatherBotState(botID: otherID)
+    other.missingFromDigest = [MeshWXWarningIdentity(event: 3, office: 35, etn: 42)]
+    let snapshot = WeatherScreenSnapshot.make(
+      WeatherScreenSnapshot.Inputs(
+        states: [Self.botID: source], bots: [], pick: nil, place: nil, isRadioConnected: true,
+        firmwareSupportsWeather: true, firmwareVersion: "v1.15.0", hasWeatherChannel: true,
+        session: WeatherSessionInfo(startedAt: now), now: now, calendar: WeatherFormattingTests.calendar),
+      geometry: MeshWXGeometry.shared, tables: .shared)
+    #expect(snapshot.source?.botID == Self.botID)
+    func screen(source: WeatherBotState, gap: WeatherBotState?) -> WeatherPageScreen {
+      var context = WeatherScreenContext()
+      context.sourceState = source
+      context.gapState = gap
+      return WeatherPageScreen(
+        model: WeatherToolModel(), opened: WeatherPageBuild(snapshot: snapshot, context: context))
+    }
+
+    let another = screen(source: source, gap: other)
+    #expect(another.alertsBotID(for: .missedMessages(botID: otherID)) == otherID)
+    #expect(another.alertsRequest(for: .missedMessages(botID: otherID)) == .warning(identity: "SV.W.EWX.42"))
+    #expect(another.radioAlertsRequest(for: .mayMiss(.missedMessages)) == .digest)
+
+    source.missingFromDigest = [MeshWXWarningIdentity(event: 3, office: 35, etn: 43)]
+    let own = screen(source: source, gap: nil)
+    #expect(own.alertsBotID(for: .missedMessages(botID: Self.botID)) == nil)
+    #expect(own.alertsRequest(for: .missedMessages(botID: Self.botID)) == .warning(identity: "SV.W.EWX.43"))
+    #expect(own.radioAlertsRequest(for: .mayMiss(.missedMessages)) == .warning(identity: "SV.W.EWX.43"))
+    #expect(own.radioAlertsRequest(for: .mayMiss(.noList)) == .digest)
+  }
+
   @Test
   func `a second call clears only the fingerprint it recorded`() {
     let model = WeatherToolModel()

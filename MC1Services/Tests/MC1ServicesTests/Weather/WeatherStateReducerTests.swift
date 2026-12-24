@@ -2047,3 +2047,124 @@ struct WeatherDigestCoverageTests {
     #expect(Array(state.pendingUpgrades.keys) == [Self.houston])
   }
 }
+
+// MARK: - What a list does to a numbering gap
+
+extension WeatherStateReducerTests {
+  /// Sequence 1, then 3, with the gap noticed at `gapAt`.
+  private func gapped(at gapAt: Date = F.t0) -> WeatherBotState {
+    var state = WeatherBotState(botID: F.botID)
+    _ = WeatherStateReducer.apply(F.observations(seq: 1, stations: [(202, 88)]), to: &state, receivedAt: gapAt)
+    _ = WeatherStateReducer.apply(F.observations(seq: 3, stations: [(202, 88)]), to: &state, receivedAt: gapAt)
+    return state
+  }
+
+  private func heatAdvisories(_ count: Int) -> [(MeshWXWarningIdentity, UInt16)] {
+    (1...count).map { (etn: Int) in
+      (MeshWXWarningIdentity(event: 14, office: 35, etn: UInt16(etn)), UInt16(60 + etn))
+    }
+  }
+
+  @Test
+  func `a list that answers this phone's request clears a gap however recent`() {
+    for answers in [true, false] {
+      var state = gapped()
+      _ = WeatherStateReducer.apply(
+        F.digest(seq: 4, entries: []), to: &state, receivedAt: F.t0.addingTimeInterval(10),
+        answersOwnRequest: answers)
+      #expect(state.needsDigest == !answers)
+      #expect(state.gapDetectedAt == (answers ? nil : F.t0))
+    }
+  }
+
+  @Test
+  func `a list that reveals a gap itself does not clear it as an answer`() {
+    var state = WeatherBotState(botID: F.botID)
+    _ = WeatherStateReducer.apply(F.observations(seq: 1, stations: [(202, 88)]), to: &state, receivedAt: F.t0)
+    _ = WeatherStateReducer.apply(
+      F.digest(seq: 3, entries: []), to: &state, receivedAt: F.t0.addingTimeInterval(10), answersOwnRequest: true)
+    #expect(state.needsDigest)
+    #expect(state.gapDetectedAt == F.t0.addingTimeInterval(10))
+  }
+
+  @Test
+  func `a late list does not clear a gap as an answer`() {
+    var state = WeatherBotState(botID: F.botID)
+    for seq: UInt8 in [1, 2, 4] {
+      _ = WeatherStateReducer.apply(F.observations(seq: seq, stations: [(202, 88)]), to: &state, receivedAt: F.t0)
+    }
+    let changes = WeatherStateReducer.apply(
+      F.digest(seq: 3, entries: []), to: &state, receivedAt: F.t0.addingTimeInterval(10), answersOwnRequest: true)
+    #expect(changes == [.outOfOrder(seq: 3), .digestApplied(missing: [], removed: [])])
+    #expect(state.needsDigest)
+  }
+
+  @Test
+  func `a list of 23 clears a gap, one of 24 or 25 never does`() {
+    for count in 23...25 {
+      let entries = heatAdvisories(count)
+      var answer = gapped()
+      _ = WeatherStateReducer.apply(
+        F.digest(seq: 4, entries: entries), to: &answer, receivedAt: F.t0.addingTimeInterval(10),
+        answersOwnRequest: true)
+      #expect(answer.needsDigest == (count >= 24), "\(count) entries, as an answer")
+      #expect(answer.digest?.digest.entries.count == count, "the list is held either way")
+
+      var later = gapped()
+      _ = WeatherStateReducer.apply(
+        F.digest(seq: 4, nowMinutes: F.t0Minutes + 5, entries: entries), to: &later,
+        receivedAt: F.t0.addingTimeInterval(300))
+      #expect(later.needsDigest == (count >= 24), "\(count) entries, five minutes later")
+    }
+  }
+
+  @Test
+  func `a list that may have been cut leaves a gap without a time open`() {
+    for count in [23, 24] {
+      var state = gapped()
+      state.gapDetectedAt = nil
+      _ = WeatherStateReducer.apply(F.digest(seq: 4, entries: heatAdvisories(count)), to: &state, receivedAt: F.t0)
+      #expect(state.needsDigest == (count == 24))
+    }
+  }
+
+  @Test
+  func `an older or future list clears nothing though it answers this phone's request`() {
+    var state = gapped()
+    _ = WeatherStateReducer.apply(F.digest(seq: 4, entries: []), to: &state, receivedAt: F.t0)
+    #expect(state.needsDigest)
+    let older = WeatherStateReducer.apply(
+      F.digest(seq: 5, nowMinutes: F.t0Minutes - 1, entries: []), to: &state, receivedAt: F.t0, answersOwnRequest: true)
+    #expect(older == [.digestIgnoredOlder(builtMinutes: F.t0Minutes - 1)])
+    #expect(state.needsDigest)
+    let future = WeatherStateReducer.apply(
+      F.digest(seq: 6, nowMinutes: F.t0Minutes + 60, entries: []), to: &state, receivedAt: F.t0, answersOwnRequest: true)
+    #expect(future == [.futureTimeRejected(minutes: F.t0Minutes + 60)])
+    #expect(state.needsDigest)
+  }
+
+  @Test
+  func `an answer that leaves out a warning heard just before it keeps the gap`() {
+    let houston = [
+      MeshWXCoordinate(latitude: 29.85, longitude: -95.45), MeshWXCoordinate(latitude: 29.85, longitude: -95.25),
+      MeshWXCoordinate(latitude: 29.65, longitude: -95.35)
+    ]
+    func answered(polygon: [MeshWXCoordinate], listed: Bool) -> WeatherBotState {
+      var state = WeatherBotState(botID: F.botID)
+      _ = WeatherStateReducer.apply(F.coverage(seq: 1), to: &state, receivedAt: F.t0.addingTimeInterval(-40))
+      _ = WeatherStateReducer.apply(
+        F.warning(seq: 2, polygon: polygon, areas: nil), to: &state, receivedAt: F.t0.addingTimeInterval(-30))
+      _ = WeatherStateReducer.apply(
+        F.observations(seq: 4, stations: [(202, 88)]), to: &state, receivedAt: F.t0.addingTimeInterval(-10))
+      _ = WeatherStateReducer.apply(
+        F.digest(seq: 5, entries: listed ? [(F.svw42, UInt16(45))] : []), to: &state,
+        receivedAt: F.t0.addingTimeInterval(5), answersOwnRequest: true)
+      return state
+    }
+    let unlisted = answered(polygon: F.austinPolygon, listed: false)
+    #expect(unlisted.warnings[F.svw42] != nil)
+    #expect(unlisted.needsDigest)
+    #expect(!answered(polygon: F.austinPolygon, listed: true).needsDigest)
+    #expect(!answered(polygon: houston, listed: false).needsDigest, "the list does not speak for Houston")
+  }
+}

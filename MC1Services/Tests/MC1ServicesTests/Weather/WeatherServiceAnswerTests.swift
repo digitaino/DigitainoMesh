@@ -769,3 +769,337 @@ struct WeatherServiceRevisionTenTests {
     #expect(log.last?.at == F.t0.addingTimeInterval(304))
   }
 }
+
+// MARK: - The answer that clears a gap
+
+/// The answer to this phone's own `>d` or bare `>w` accounts for every gap noticed before the
+/// request went out; any other list keeps the two-minute rule.
+extension WeatherServiceAnswerTests {
+  private static let otherID: UInt16 = 0x0102
+  private static let other = WeatherBot(
+    publicKey: Data([0x02, 0x01]) + Data(repeating: 0x22, count: 30), name: "WX-SAT", latitude: 29.4,
+    longitude: -98.5, lastAdvert: nil)
+
+  private func askHarness(
+    store: InMemoryWeatherStateStore = InMemoryWeatherStateStore(), clock: WeatherTestClock = WeatherTestClock(),
+    channelAnswerTimeout: Duration = .seconds(10)
+  ) -> Harness {
+    let transport = FakeWeatherTransport()
+    let service = WeatherService(
+      transport: transport, store: store, now: { clock.now }, channelAnswerTimeout: channelAnswerTimeout,
+      tables: .shared)
+    return Harness(transport: transport, clock: clock, service: service, events: service.events())
+  }
+
+  private func hear(_ seq: UInt8, _ h: Harness, bot: UInt16 = F.botID) async {
+    _ = await h.service.ingest(F.observations(seq: seq, stations: [(202, 88)], bot: bot))
+  }
+
+  /// Sequence 1, then 3.
+  private func openGap(_ h: Harness, bot: UInt16 = F.botID) async {
+    await hear(1, h, bot: bot)
+    await hear(3, h, bot: bot)
+  }
+
+  private func list(
+    _ seq: UInt8, _ h: Harness, nowMinutes: UInt32 = F.t0Minutes, count: Int = 0, bot: UInt16 = F.botID,
+    isBacklog: Bool = false
+  ) async {
+    let entries = (0..<count).map { (index: Int) in
+      (MeshWXWarningIdentity(event: 14, office: 35, etn: UInt16(index + 1)), UInt16(60))
+    }
+    _ = await h.service.ingest(
+      F.digest(seq: seq, nowMinutes: nowMinutes, entries: entries, bot: bot), isBacklog: isBacklog)
+  }
+
+  private func hasGap(_ h: Harness, bot: UInt16 = F.botID) async -> Bool? {
+    await h.service.state(for: bot)?.needsDigest
+  }
+
+  @Test
+  func `asking for the list straight after a gap clears it`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try #require(try await h.service.send(.digest, to: F.bot))
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 3)
+    await list(4, h)
+    #expect(await hasGap(h) == false)
+    #expect(await h.service.state(for: F.botID)?.gapDetectedAt == nil)
+  }
+
+  @Test
+  func `the answer to a request sent as a direct message clears the gap too`() async throws {
+    let h = askHarness()
+    await h.transport.setChannelRequestsSupported(false)
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try #require(try await h.service.send(.digest, to: F.bot))
+    #expect(await h.transport.sent.count == 1)
+    h.clock.advance(by: 3)
+    await list(4, h)
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `while the send is still running a list is no answer and a gap counts as noticed after it`() async throws {
+    for gapDuringSend in [false, true] {
+      let h = askHarness()
+      await openGap(h)
+      h.clock.advance(by: 5)
+      await h.transport.setHoldsSends(true)
+      let send = Task { try await h.service.send(.digest, to: F.bot) }
+      #expect(await weatherWaitUntil { await h.transport.isHoldingSend })
+      if gapDuringSend { await hear(5, h) } else { await list(4, h) }
+      #expect(await hasGap(h) == true)
+      await h.transport.releaseSend()
+      _ = try #require(try await send.value)
+      h.clock.advance(by: 3)
+      await list(gapDuringSend ? 6 : 5, h)
+      #expect(await hasGap(h) == gapDuringSend)
+    }
+  }
+
+  @Test
+  func `a request for one warning or one area never makes a list its answer`() async throws {
+    for request in [WeatherRequest.warning(identity: "SV.W.EWX.42"), .warningsTouching(ugc: "TXC453")] {
+      let h = askHarness()
+      await openGap(h)
+      h.clock.advance(by: 5)
+      _ = try #require(try await h.service.send(request, to: F.bot))
+      h.clock.advance(by: 3)
+      await list(4, h)
+      #expect(await hasGap(h) == true)
+    }
+  }
+
+  @Test
+  func `a gap noticed between the request and its answer stays`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    h.clock.advance(by: 1)
+    await hear(5, h)
+    h.clock.advance(by: 2)
+    await list(6, h)
+    #expect(await hasGap(h) == true)
+  }
+
+  @Test
+  func `the answer to the automatic resend clears what was noticed before the first send`() async throws {
+    for gapBetween in [false, true] {
+      let h = askHarness(channelAnswerTimeout: .milliseconds(400))
+      await openGap(h)
+      h.clock.advance(by: 5)
+      _ = try await h.service.send(.digest, to: F.bot)
+      h.clock.advance(by: 10)
+      if gapBetween { await hear(5, h) }
+      #expect(await weatherWaitUntil { await h.transport.channelSent.count == 2 })
+      h.clock.advance(by: 3)
+      await list(gapBetween ? 6 : 4, h)
+      #expect(await hasGap(h) == gapBetween)
+    }
+  }
+
+  @Test
+  func `a list that was not asked for keeps the two-minute rule`() async {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 60)
+    await list(4, h, nowMinutes: F.t0Minutes + 1)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 120)
+    await list(5, h, nowMinutes: F.t0Minutes + 3)
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `another bot's list clears nothing here`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    await openGap(h, bot: Self.otherID)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    h.clock.advance(by: 2)
+    await list(4, h, bot: Self.otherID)
+    #expect(await hasGap(h) == true)
+    #expect(await hasGap(h, bot: Self.otherID) == true)
+    await list(4, h)
+    #expect(await hasGap(h) == false)
+    #expect(await hasGap(h, bot: Self.otherID) == true)
+  }
+
+  @Test
+  func `a request to a second bot clears only that bot's gap`() async throws {
+    let h = askHarness(channelAnswerTimeout: .milliseconds(150))
+    let settled = collectSettlements(h.events)
+    await openGap(h)
+    await openGap(h, bot: Self.otherID)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    #expect(await weatherWaitUntil { settled.value.count == 1 })
+    #expect(settled.value.first?.1 == .timedOut(botWasHeard: false))
+    h.clock.advance(by: 6)
+    _ = try #require(try await h.service.send(.digest, to: Self.other))
+    h.clock.advance(by: 2)
+    await list(4, h, bot: Self.otherID)
+    #expect(await hasGap(h, bot: Self.otherID) == false)
+    #expect(await hasGap(h) == true)
+    await list(4, h)
+    #expect(await hasGap(h) == true, "its request had stopped waiting")
+  }
+
+  @Test
+  func `a bare warnings request clears the gap with the list that ends its answer`() async throws {
+    for skipsOne in [false, true] {
+      let h = askHarness()
+      await openGap(h)
+      h.clock.advance(by: 5)
+      _ = try await h.service.send(.activeWarnings, to: F.bot)
+      h.clock.advance(by: 2)
+      _ = await h.service.ingest(F.warning(seq: 4, identity: F.svw42))
+      #expect(await h.service.pendingRequests().isEmpty, "the first warning settles the request")
+      #expect(await hasGap(h) == true)
+      h.clock.advance(by: 2)
+      _ = await h.service.ingest(F.digest(seq: skipsOne ? 6 : 5, entries: [(F.svw42, 45)]))
+      #expect(await hasGap(h) == skipsOne)
+    }
+  }
+
+  @Test
+  func `a list drained from the radio's queue is not this phone's answer`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    h.clock.advance(by: 1)
+    await list(4, h, isBacklog: true)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 2)
+    await list(5, h)
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `an older list does not use up the request`() async throws {
+    let h = askHarness()
+    await list(1, h)
+    await hear(3, h)
+    h.clock.advance(by: 5)
+    _ = try #require(try await h.service.send(.digest, to: F.bot))
+    h.clock.advance(by: 1)
+    await list(4, h, nowMinutes: F.t0Minutes - 1)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 2)
+    await list(5, h)
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `a refused or unanswered request leaves later lists to the two-minute rule`() async throws {
+    let refused = askHarness()
+    await openGap(refused)
+    refused.clock.advance(by: 5)
+    _ = try await refused.service.send(.digest, to: F.bot)
+    _ = await refused.service.ingest(F.notAvailable(seq: 4, letter: "d", reason: .rateLimited))
+    #expect(await refused.service.pendingRequests().isEmpty)
+    await list(5, refused)
+    #expect(await hasGap(refused) == true)
+
+    let silent = askHarness(channelAnswerTimeout: .milliseconds(40))
+    let settled = collectSettlements(silent.events)
+    await openGap(silent)
+    silent.clock.advance(by: 5)
+    _ = try await silent.service.send(.digest, to: F.bot)
+    #expect(await weatherWaitUntil { settled.value.count == 1 })
+    await list(4, silent)
+    #expect(await hasGap(silent) == true)
+
+    let failed = askHarness()
+    await openGap(failed)
+    await failed.transport.setFailNextSend(true)
+    await #expect(throws: WeatherRequestError.self) { try await failed.service.send(.digest, to: F.bot) }
+    await list(4, failed)
+    #expect(await hasGap(failed) == true)
+  }
+
+  @Test
+  func `after a relaunch the answer falls back to the two-minute rule`() async throws {
+    let store = InMemoryWeatherStateStore()
+    let h = askHarness(store: store)
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+
+    let relaunched = askHarness(store: store, clock: h.clock)
+    #expect(await hasGap(relaunched) == true)
+    #expect(await relaunched.service.state(for: F.botID)?.gapDetectedAt == F.t0)
+    h.clock.advance(by: 3)
+    await list(4, relaunched)
+    #expect(await hasGap(relaunched) == true)
+  }
+
+  @Test
+  func `two list requests in flight are answered in order`() async throws {
+    let h = askHarness()
+    await hear(1, h)
+    _ = try await h.service.send(.digest, to: F.bot)
+    h.clock.advance(by: 1)
+    await hear(3, h)
+    h.clock.advance(by: 6)
+    _ = try #require(try await h.service.send(.activeWarnings, to: F.bot))
+    h.clock.advance(by: 1)
+    await list(4, h)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 2)
+    await list(5, h)
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `a second tap is sent while a gap is outstanding, and not once it is cleared`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    await hear(5, h)
+    h.clock.advance(by: 3)
+    await list(6, h)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 5)
+    #expect(try await h.service.send(.digest, to: F.bot) != nil)
+    h.clock.advance(by: 3)
+    await list(7, h)
+    #expect(await hasGap(h) == false)
+    h.clock.advance(by: 5)
+    #expect(try await h.service.send(.digest, to: F.bot) == nil)
+    #expect(await h.transport.channelSent.count == 2)
+  }
+
+  @Test
+  func `a second tap is sent after a list that may have been cut`() async throws {
+    let h = askHarness()
+    await openGap(h)
+    h.clock.advance(by: 5)
+    _ = try await h.service.send(.digest, to: F.bot)
+    h.clock.advance(by: 3)
+    await list(4, h, count: 24)
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 5)
+    #expect(try await h.service.send(.digest, to: F.bot) != nil)
+  }
+
+  @Test
+  func `a listed warning that has ended does not let a second tap out`() async throws {
+    let h = askHarness()
+    _ = await h.service.ingest(F.digest(seq: 1, entries: [(F.svw43, 2)]))
+    h.clock.advance(by: 130)
+    #expect(try await h.service.send(.digest, to: F.bot) != nil, "the bot has not been heard since it ended")
+    await hear(2, h)
+    h.clock.advance(by: 6)
+    #expect(try await h.service.send(.digest, to: F.bot) == nil)
+    #expect(await h.service.state(for: F.botID)?.missingFromDigest == [F.svw43])
+  }
+}

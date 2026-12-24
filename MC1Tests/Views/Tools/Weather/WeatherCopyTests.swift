@@ -225,6 +225,26 @@ struct WeatherCopyTests {
   }
 
   @Test
+  func `the Update caption names the warning, the county or the list`() {
+    func asks(_ steps: [(WeatherUpdatePlan.Item, WeatherRequest)]) -> String {
+      var plan = WeatherUpdatePlan.empty
+      plan.steps = steps.map { WeatherUpdatePlan.Step(item: $0.0, request: $0.1) }
+      return WeatherCopy.updateAsks(plan, source: "WX-AUS")
+    }
+    #expect(asks([(.alerts, .digest), (.readings, .observations)]) == "Update will ask WX-AUS for: alert list, readings")
+    #expect(asks([(.alerts, .activeWarnings)]) == "Update will ask WX-AUS for: alert list")
+    #expect(asks([(.alerts, .warning(identity: "TO.W.EWX.30")), (.forecast, .forecast(point: 103))])
+      == "Update will ask WX-AUS for: Tornado Warning, forecast")
+    #expect(asks([(.alerts, .warning(identity: "ZZ.W.EWX.30"))]) == "Update will ask WX-AUS for: alert list")
+    #expect(asks([(.alerts, .warningsTouching(ugc: "TXC453"))])
+      == "Update will ask WX-AUS for: Alerts for Travis County")
+    #expect(asks([(.alerts, .warningsTouching(ugc: "TXC999"))]) == "Update will ask WX-AUS for: Alerts for TXC999")
+    #expect(asks([
+      (.areaAlerts, .warningsTouching(ugc: "TXZ103")), (.areaAlerts, .warningsTouching(ugc: "TXC113"))
+    ]) == "Update will ask WX-AUS for: alerts for this county and zone")
+  }
+
+  @Test
   func `refusals name the radio and a failed send names your radio`() {
     #expect(request(.settled(.notAvailable(.noData), at: Self.now)) == "WX-AUS has no data for that yet")
     #expect(request(.settled(.notAvailable(.unknownLocation), at: Self.now)) == "WX-AUS didn't recognize that place")

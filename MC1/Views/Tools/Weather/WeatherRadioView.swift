@@ -78,7 +78,7 @@ struct WeatherRadioView: View {
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("weather.radio.status")
           if case .mayMiss = status {
-            let request = screen.alertsRequest(for: screen.snapshot.alertStatus)
+            let request = screen.radioAlertsRequest(for: status)
             WeatherAskButton(
               screen: screen, title: WeatherCopy.askAlertsTitle(for: request, tables: .shared), request: request
             )

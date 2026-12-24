@@ -109,14 +109,17 @@ One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced 
   restart, which starts a new stream,
   is applied normally and counts as a gap. A gap sets `needsDigest` (the cue for `>d`),
   cleared by a digest built more than 2 min after the gap was seen: the margin is the two
-  clocks' disagreement only, since the bot keeps no answer cache.
+  clocks' disagreement only, since the bot keeps no answer cache. It is also cleared by the live
+  answer to this phone's own `>d` or bare `>w`, for the gaps noticed before it was first sent
+  (`WeatherListAsks`, in memory only), unless that answer leaves out a warning heard in the 2 min
+  before it was built. A list of 24 or more entries clears none.
 - Warnings keyed by `(event, office, etn)`; a message with a known identity
   replaces the stored one. Cancel removes; a cancel flagged "upgraded" leaves a
   marker until an overlapping warning or a later digest arrives. Out of order, a warning is
   stored unless its identity is held or was cancelled in the last hour (`recentCancels`), and
   a cancel always applies (an ETN is never reissued). A digest removes
   identities it does not list, but never a warning received after the digest was
-  built (2 min margin), nor, when it is full (25 entries, soonest expiry first), one expiring
+  built (2 min margin), nor, when it may have been cut (24 or more entries, soonest expiry first), one expiring
   at or after its last entry; it only extends expiries of newer ones; an older digest is
   ignored, in order or not. With the bot's last **complete** Coverage statement held, it removes
   only identities whose area touches that statement (spec §17.3: a zone it lists,
@@ -277,8 +280,7 @@ etiquette only, since the bot rebuilds every answer. Slots
 are filled on ingest, whoever asked, but only by a message the reducer applied and
 that was not backlog; they carry the content's own time. `>w` is not served from a
 slot while the bot still has a missing identity or an unfinished upgrade, and no alert request
-is while a gap newer than the held answer is outstanding (or, once a list built now could
-clear a gap the held list was built too soon to clear). `>w <area>` is keyed by the code asked:
+is while a gap is outstanding. `>w <area>` is keyed by the code asked:
 a warning fills the slot of every area it names, and of the area this phone asked about when it
 settled the ask; the bot's list answers it only for an area the list speaks for (spec §17.3).
 

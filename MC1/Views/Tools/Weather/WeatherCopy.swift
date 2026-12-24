@@ -586,9 +586,30 @@ enum WeatherCopy {
   // MARK: - Update (§11)
 
   /// "Asks WX-AUS for: alert list, readings" — every tap says what it will spend airtime on
-  /// before it spends it.
-  static func updateAsks(_ plan: WeatherUpdatePlan, source: String) -> String {
-    L10n.Weather.Weather.Update.asks(source, plan.items.map(itemName).joined(separator: ", "))
+  /// before it spends it. Each step is named from its request, in send order, each name once.
+  static func updateAsks(_ plan: WeatherUpdatePlan, source: String, tables: MeshWXTables = .shared) -> String {
+    var seen: Set<String> = []
+    let names = plan.steps.map { stepName($0, tables: tables) }.filter { seen.insert($0).inserted }
+    return L10n.Weather.Weather.Update.asks(source, names.joined(separator: ", "))
+  }
+
+  /// "Tornado Warning", "Alerts for Travis County" or "alert list" for the alerts step, whichever
+  /// it asks for; the item's own name for every other step.
+  static func stepName(_ step: WeatherUpdatePlan.Step, tables: MeshWXTables) -> String {
+    guard step.item == .alerts else { return itemName(step.item) }
+    switch step.request {
+    case let .warning(identity):
+      guard let parsed = WeatherAlertRequests.identity(from: identity, tables: tables) else {
+        return itemName(step.item)
+      }
+      return WeatherFormatting.eventName(parsed.event, tables: tables)
+    case let .warningsTouching(ugc):
+      let area = tables.county(ugc).map { L10n.Weather.Weather.Area.county($0.name) }
+        ?? tables.zone(ugc)?.name ?? ugc
+      return L10n.Weather.Weather.RequestName.areaWarnings(area)
+    default:
+      return itemName(step.item)
+    }
   }
 
   static func itemName(_ item: WeatherUpdatePlan.Item) -> String {

@@ -372,6 +372,9 @@ actor FakeWeatherTransport: WeatherTransport {
   var failNextSend = false
   /// Confirms each send before the send returns, as a fast link can.
   private var confirmsDuringSend = false
+  /// Keeps a channel request's send call running until `releaseSend`, as a slow link does.
+  private var holdsSends = false
+  private var heldSend: CheckedContinuation<Void, Never>?
   private var continuations: [AsyncStream<MeshEvent>.Continuation] = []
   private var acknowledgementContinuations: [AsyncStream<Data>.Continuation] = []
 
@@ -468,6 +471,7 @@ actor FakeWeatherTransport: WeatherTransport {
       throw MeshCoreError.deviceError(code: 1)
     }
     channelSent.append((text, botID, timestamp, seq, readsPackedText))
+    if holdsSends { await withCheckedContinuation { heldSend = $0 } }
     // The bytes the radio would have taken, on slot 3 — the slot fixture datagrams arrive on —
     // so the channel traffic log gets a real Request datagram to show (spec §11).
     let request = MeshWXRequest(
@@ -478,6 +482,17 @@ actor FakeWeatherTransport: WeatherTransport {
       text: text,
       readsPackedText: readsPackedText)
     return WeatherChannelRequestSent(channelIndex: 3, request: request, payload: try request.encode())
+  }
+
+  func setHoldsSends(_ holds: Bool) {
+    holdsSends = holds
+  }
+
+  var isHoldingSend: Bool { heldSend != nil }
+
+  func releaseSend() {
+    heldSend?.resume()
+    heldSend = nil
   }
 
   func setChannelRequestsSupported(_ supported: Bool) {

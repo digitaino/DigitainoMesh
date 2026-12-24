@@ -591,11 +591,14 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   /// a bot that went silent hours ago would otherwise look current. Nil for a state file from
   /// before the distinction.
   public var lastLiveHeardAt: Date?
-  /// Set on a `seq` gap or an out-of-order message; cleared only by a digest built after the
-  /// gap was seen — the cue that `>d` would help and that "no alerts" cannot be claimed.
+  /// Set on a `seq` gap, a restart or an out-of-order message: the cue that `>d` would help and
+  /// that "no alerts" cannot be claimed. Cleared by a digest built more than two minutes after the
+  /// gap was seen, or by the live answer to a request this phone sent after seeing it
+  /// (`WeatherListAsks`). A digest that may have been cut clears nothing.
   public var needsDigest: Bool
-  /// Phone time the outstanding gap was detected, so a digest built before it — delivered late,
-  /// or drained from the radio's queue — does not clear it.
+  /// Phone time the newest outstanding gap was detected, so a digest this phone did not ask for
+  /// and that was built before it, delivered late or drained from the radio's queue, does not
+  /// clear it.
   public var gapDetectedAt: Date?
   public var warnings: [MeshWXWarningIdentity: WeatherStoredWarning]
   /// Upgraded warnings whose replacement has not been received.
@@ -613,7 +616,7 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   public var endings: [MeshWXWarningIdentity: Date]
   public var digest: WeatherStoredDigest?
   /// Identities the last digest listed that the app does not hold: each is one
-  /// `>w <identity>` away (spec §5).
+  /// `>w <identity>` away (spec §5). Which of them still count is ``missingWarnings(at:)``.
   public var missingFromDigest: [MeshWXWarningIdentity]
   /// By wire station index.
   public var observations: [UInt16: WeatherStoredObservation]
@@ -783,6 +786,25 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
         if lhs.expiresAt != rhs.expiresAt { return lhs.expiresAt < rhs.expiresAt }
         return lhs.identity.etn < rhs.identity.etn
       }
+  }
+
+  /// The warnings of ``missingFromDigest`` that still count as missing at `now`, in stored order.
+  ///
+  /// One stops counting once the end time the list gave it has passed and the bot has been heard
+  /// live at or after that time. An extended warning goes out as a new message, and only the next
+  /// message heard shows that one was lost, so the end time alone does not settle it. An identity
+  /// the held list has no entry for counts.
+  public func missingWarnings(at now: Date) -> [MeshWXWarningIdentity] {
+    guard !missingFromDigest.isEmpty else { return [] }
+    let entries = digest?.digest.entries ?? []
+    return missingFromDigest.filter { identity in
+      guard let minutes = entries.filter({ $0.identity == identity }).map(\.expiresMinutes).max() else {
+        return true
+      }
+      let expiresAt = Date(unixMinutes: minutes)
+      let isOver = expiresAt <= now && (lastLiveHeardAt.map { $0 >= expiresAt } ?? false)
+      return !isOver
+    }
   }
 
   /// The newest reading held, by the time its station measured it (spec §6.1), if any.

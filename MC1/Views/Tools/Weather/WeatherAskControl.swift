@@ -15,6 +15,9 @@ struct WeatherAskButton: View {
   let screen: WeatherPageScreen
   let title: String
   let request: WeatherRequest
+  /// The bot the request goes to when that is not the page's source: the one the sentence above
+  /// the button names (`WeatherPageScreen.alertsBotID`).
+  var botID: UInt16?
   var showsFootnotes = false
   /// False where the section's own footer already says the answer goes to everyone; the quiet-
   /// radio caption, which nothing else says, stays.
@@ -29,7 +32,7 @@ struct WeatherAskButton: View {
 
   var body: some View {
     let status = model.status(for: request)
-    let text = model.statusText(for: request, source: screen.sourceName)
+    let text = model.statusText(for: request, source: botID.map { model.botName($0) } ?? screen.sourceName)
     let saysBlock = isBlocked(status) && showsBlockReason
     VStack(alignment: .leading, spacing: 4) {
       if saysBlock {
@@ -45,7 +48,7 @@ struct WeatherAskButton: View {
         .foregroundStyle(.secondary)
       } else {
         Button {
-          Task { await model.send(request) }
+          Task { await model.send(request, to: botID) }
         } label: {
           HStack(spacing: 8) {
             if case .pending = status {

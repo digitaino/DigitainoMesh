@@ -412,7 +412,7 @@ public struct WeatherUpdateRuns: Sendable, Hashable {
 /// ago. Nothing at all is asked for what the channel delivered in the last five minutes, which
 /// is airtime etiquette rather than a claim about the bot (spec §19).
 public struct WeatherUpdatePlan: Sendable, Hashable {
-  /// What a step is for, in the order the steps are sent. One word each on the button's caption.
+  /// What a step is for, in the order the steps are sent.
   public enum Item: Sendable, Hashable {
     /// The bot's own alert list, or the one warning it named that never arrived.
     case alerts
@@ -455,7 +455,7 @@ public struct WeatherUpdatePlan: Sendable, Hashable {
   public var isEmpty: Bool { steps.isEmpty }
   public var requests: [WeatherRequest] { steps.map(\.request) }
 
-  /// Each item once, in send order: what the caption names.
+  /// Each item once, in send order.
   public var items: [Item] {
     var seen: Set<Item> = []
     return steps.compactMap { seen.insert($0.item).inserted ? $0.item : nil }
@@ -531,16 +531,14 @@ public struct WeatherUpdatePlan: Sendable, Hashable {
       return now.timeIntervalSince(receivedAt) < WeatherService.recentAnswerWindow
     }
 
-    // Alerts. A gap, a warning the list named that never arrived, or an upgrade whose
+    // Alerts. A gap, a warning the list named that still counts as missing, or an upgrade whose
     // replacement never came is outstanding whatever the list's age, and the five-minute rule
     // never holds it back: what was missed came after the answer that was received (§3.1 R-3).
-    let outstanding = sourceState.map {
-      $0.needsDigest || !$0.missingFromDigest.isEmpty || !$0.pendingUpgrades.isEmpty
-    } ?? false
+    let outstanding = sourceState.map { WeatherAlertStatus.hasMissedMessages($0, at: now) } ?? false
     if let state = sourceState, outstanding {
       steps.append(Step(item: .alerts, request: WeatherAlertRequests.missedMessages(
         source: state, placeCountyUGC: placeCountyUGC, placeOffice: placeOffice,
-        notAvailable: notAvailable, tables: tables)))
+        notAvailable: notAvailable, tables: tables, now: now)))
     } else if let digest = sourceState?.digest {
       if now.timeIntervalSince(digest.builtAt) > WeatherAlertStatus.listFreshFor {
         if isJustReceived(digest.receivedAt) {
