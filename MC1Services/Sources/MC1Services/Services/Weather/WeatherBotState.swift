@@ -591,14 +591,14 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   /// a bot that went silent hours ago would otherwise look current. Nil for a state file from
   /// before the distinction.
   public var lastLiveHeardAt: Date?
-  /// Set on a `seq` gap, a restart or an out-of-order message: the cue that `>d` would help and
-  /// that "no alerts" cannot be claimed. Cleared by a digest built more than two minutes after the
-  /// gap was seen, or by the live answer to a request this phone sent after seeing it
-  /// (`WeatherListAsks`). A digest that may have been cut clears nothing.
+  /// Which of the bot's numbers are missing, and what its alert count says about them. While it has a
+  /// doubt, "no alerts" cannot be claimed.
+  public var numbering: WeatherNumbering
+  /// ``numbering`` has a doubt. Stored beside it so that an app version that reads only this stays
+  /// cautious; no rule and no screen reads it, and setting it has no effect.
   public var needsDigest: Bool
-  /// Phone time the newest outstanding gap was detected, so a digest this phone did not ask for
-  /// and that was built before it, delivered late or drained from the radio's queue, does not
-  /// clear it.
+  /// When the newest doubt with a known time was noticed. Stored for the same reader as
+  /// ``needsDigest``.
   public var gapDetectedAt: Date?
   public var warnings: [MeshWXWarningIdentity: WeatherStoredWarning]
   /// Upgraded warnings whose replacement has not been received.
@@ -683,6 +683,7 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
     recentMessages = []
     lastHeardAt = nil
     lastLiveHeardAt = nil
+    numbering = WeatherNumbering()
     needsDigest = false
     gapDetectedAt = nil
     warnings = [:]
@@ -701,8 +702,8 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case botID, lastSeq, recentMessages, lastHeardAt, lastLiveHeardAt, needsDigest, gapDetectedAt, warnings,
-      pendingUpgrades, recentCancels, endings, digest, missingFromDigest, observations, forecasts,
+    case botID, lastSeq, recentMessages, lastHeardAt, lastLiveHeardAt, numbering, needsDigest, gapDetectedAt,
+      warnings, pendingUpgrades, recentCancels, endings, digest, missingFromDigest, observations, forecasts,
       unbundledForecasts, texts, coverage, areaSweeps, radarTiles
   }
 
@@ -730,6 +731,13 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
     lastLiveHeardAt = try container.decodeIfPresent(Date.self, forKey: .lastLiveHeardAt)
     needsDigest = try container.decode(Bool.self, forKey: .needsDigest)
     gapDetectedAt = try container.decodeIfPresent(Date.self, forKey: .gapDetectedAt)
+    // A file without the numbering, or with one that cannot be read or does not stand at `lastSeq`,
+    // says only whether something was missing. That stays a doubt until a list settles it.
+    if let held = try? container.decode(WeatherNumbering.self, forKey: .numbering), held.agrees(with: lastSeq) {
+      numbering = held
+    } else {
+      numbering = WeatherNumbering(lastSeq: lastSeq, hasGap: needsDigest, gapAt: gapDetectedAt)
+    }
     warnings = try container.decode([MeshWXWarningIdentity: WeatherStoredWarning].self, forKey: .warnings)
     pendingUpgrades = try container.decodeIfPresent(
       [MeshWXWarningIdentity: WeatherPendingUpgrade].self, forKey: .pendingUpgrades) ?? [:]
@@ -766,6 +774,7 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
     // zoom −1, saved by the build that had a detail level — is dropped here and the rest kept.
     radarTiles = (try container.decodeIfPresent([WeatherStoredRadarTile].self, forKey: .radarTiles) ?? [])
       .filter(\.isOnWireLattice)
+    updateNumberingMirrors()
   }
 
   /// The newest sweep held, whatever its scope. What a caller wants when it needs one sweep and

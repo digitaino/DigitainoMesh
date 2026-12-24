@@ -368,7 +368,7 @@ alerts that are active, qualify for a watched place, and have never been posted:
 2. **Everything else**: one alert gets its own banner-without-sound with the same line; two or more
    get **one summary notification** for the whole drain (identifier `wx-catchup`, replaced by the
    next drain's), no sound.
-3. If the reducer recorded a gap in `seq` (the `needsDigest` flag that already turns the radio row
+3. If the reducer recorded a gap in `seq` (the numbering's `hasDoubt`, which already turns the radio row
    orange), the summary or the single notification adds "Some messages were missed." Never a
    claim that the list is complete.
 4. Start reminders for anything in the drain that starts later are scheduled as usual; one whose

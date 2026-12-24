@@ -203,7 +203,7 @@ struct WeatherAlertRulesTests {
   @Test
   func `missed messages ask for the list, one missing warning, or the county under an upgrade`() {
     var gap = WeatherBotState(botID: P.botID)
-    gap.needsDigest = true
+    gap.raiseUnknown(at: nil)
     #expect(missedMessages(gap, county: "TXC453") == .digest)
 
     var one = gap
@@ -310,7 +310,7 @@ struct WeatherAlertRulesTests {
     state = listing([(Self.svw42, P.nowMinutes - 5), (Self.svw43, P.nowMinutes - 1)], heardAt: P.now)
     #expect(ask(state) == nil)
     #expect(!WeatherAlertStatus.hasMissedMessages(state, at: P.now))
-    state.needsDigest = true
+    state.raiseUnknown(at: nil)
     #expect(missedMessages(state, county: "TXC453") == .digest)
     #expect(WeatherAlertStatus.hasMissedMessages(state, at: P.now))
   }

@@ -5,9 +5,9 @@ import Foundation
 ///
 /// A bot builds its answer after it receives the request, so everything this phone noticed missing
 /// before it sent the request went out before the list was built, and the list accounts for it. That
-/// rests on the order of events: the phone's clock and the bot's are not compared to the minute, and
-/// `gapDetectedAt` holds only the newest gap, so each ask records whether a gap was noticed since it
-/// was first sent. Kept in memory only.
+/// rests on the order of events: the phone's clock and the bot's are not compared to the minute, so
+/// each ask records whether something was noticed missing since it was first sent. Kept in memory
+/// only.
 struct WeatherListAsks: Sendable {
   struct Ask: Sendable, Hashable {
     /// The pending request's id.

@@ -170,6 +170,107 @@ struct WeatherStateStoreTests {
     #expect(decoded.coverage?.coverage.radiusKilometres == 120)
     #expect(decoded.coverage?.coverage.covers(ugc: "TXZ192", states: MeshWXTables.shared.states) == true)
   }
+
+  // MARK: - Numbering
+
+  private static func encoded(_ state: WeatherBotState) throws -> [String: Any] {
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .secondsSince1970
+    return try #require(try JSONSerialization.jsonObject(with: encoder.encode(state)) as? [String: Any])
+  }
+
+  private static func decoded(_ json: [String: Any]) throws -> WeatherBotState {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .secondsSince1970
+    return try decoder.decode(WeatherBotState.self, from: JSONSerialization.data(withJSONObject: json))
+  }
+
+  private static func readings(_ seq: UInt8, _ count: UInt8? = nil) -> MeshWXMessage {
+    WeatherFixture.observations(seq: seq, stations: [(202, 88)], alertsSent: count)
+  }
+
+  /// Heard live, two seconds apart from `t0`.
+  private static func heard(_ messages: [MeshWXMessage]) -> WeatherBotState {
+    var state = WeatherBotState(botID: WeatherFixture.botID)
+    for (index, message) in messages.enumerated() {
+      let receivedAt = WeatherFixture.t0.addingTimeInterval(Double(index) * 2)
+      _ = WeatherStateReducer.apply(message, to: &state, receivedAt: receivedAt)
+      state.lastLiveHeardAt = receivedAt
+    }
+    return state
+  }
+
+  @Test
+  func `a flag saved by the older app loads as an unknown, with and without a time`() throws {
+    let now = WeatherFixture.t0
+    for time in [now, nil] {
+      var json = try Self.encoded(Self.heard([
+        Self.readings(1), WeatherFixture.digest(seq: 2, entries: []), Self.readings(3)
+      ]))
+      json.removeValue(forKey: "numbering")
+      json["needsDigest"] = true
+      json["gapDetectedAt"] = time?.timeIntervalSince1970
+      var state = try Self.decoded(json)
+      #expect(state.numbering.position == 3)
+      #expect(state.numbering.unknown == WeatherNumbering.Unknown(before: 4, noticedAt: time))
+      #expect(state.needsDigest)
+      #expect(state.gapDetectedAt == time)
+      #expect(WeatherAlertStatus.hasMissedMessages(state, at: now))
+      #expect(!state.isWaiting(at: now))
+      #expect(state.missedSince(at: now) == nil, "a caution without a time")
+      _ = WeatherStateReducer.apply(
+        WeatherFixture.digest(seq: 4, nowMinutes: WeatherFixture.t0Minutes + 5, entries: []), to: &state,
+        receivedAt: now.addingTimeInterval(300))
+      #expect(!state.numbering.hasDoubt)
+    }
+
+    var calm = try Self.encoded(Self.heard([Self.readings(1), Self.readings(2)]))
+    calm.removeValue(forKey: "numbering")
+    #expect(try !Self.decoded(calm).numbering.hasDoubt)
+
+    // Saved before any number was: the entry stands before the first one heard.
+    var empty = try Self.encoded(WeatherBotState(botID: 7))
+    empty.removeValue(forKey: "numbering")
+    empty["needsDigest"] = true
+    #expect(try Self.decoded(empty).numbering.unknown == WeatherNumbering.Unknown(before: 0, noticedAt: nil))
+  }
+
+  @Test
+  func `numbers, carriers and alerts survive a save`() throws {
+    let before = Self.heard([Self.readings(10, 5), WeatherFixture.warning(seq: 11), WeatherFixture.forecast(seq: 13)])
+    var state = try Self.decoded(Self.encoded(before))
+    #expect(state == before)
+    #expect(state.numbering.openNumbers.map(\.position) == [12])
+    #expect(state.numbering.alerts == [11])
+    _ = WeatherStateReducer.apply(
+      Self.readings(14, 6), to: &state, receivedAt: WeatherFixture.t0.addingTimeInterval(60))
+    #expect(!state.numbering.hasDoubt)
+  }
+
+  @Test
+  func `the file still tells an older app that something is missing`() throws {
+    let json = try Self.encoded(Self.heard([Self.readings(1), Self.readings(3)]))
+    #expect(json["needsDigest"] as? Bool == true)
+    #expect(json["gapDetectedAt"] as? Double == WeatherFixture.t0.timeIntervalSince1970 + 2)
+    let calm = try Self.encoded(Self.heard([Self.readings(1), Self.readings(2)]))
+    #expect(calm["needsDigest"] as? Bool == false)
+    #expect(calm["gapDetectedAt"] == nil)
+  }
+
+  @Test
+  func `numbering that disagrees with the last number, or cannot be read, is read as an older file`() throws {
+    let json = try Self.encoded(Self.heard([Self.readings(1), Self.readings(3)]))
+    var disagrees = json
+    disagrees["lastSeq"] = 9
+    var unreadable = json
+    unreadable["numbering"] = ["position": "three"]
+    for (file, before) in [(disagrees, 10), (unreadable, 4)] {
+      let state = try Self.decoded(file)
+      #expect(state.numbering.missing.isEmpty)
+      #expect(state.numbering.unknown?.before == before)
+      #expect(state.needsDigest)
+    }
+  }
 }
 
 @Suite("Weather digest margin")

@@ -123,8 +123,8 @@ Further defects in the same data:
 | I-A | First-time user review: on a storm night Now fell below the fold; "none has arrived" read as "no alerts"; "radio" meant two things; rows never said they covered you; a purple crosshair pin; taps with no visible result | **Adopted.** Source footer folded into the status line, one-line header, "Alerts for Austin", "your radio" only for the user's device, answer confirmations with "nothing new", a bottom pending bar, plainer picker, station and detail wording. Drawing the coverage footprint on a map: not in this cut |
 | O-1 | Rafael, 2026-09-15: search was hard to find, picking a town fetched nothing, and San Juan showed no current conditions | **Decided by Rafael.** A "Search a town" button under the header's second line. Picking a place asks for its forecast once, from the first build that shows it, when no fresh forecast is held and nothing blocks asking: the only request without its own button, and picking is the tap. With no held reading within 80 km, the Now card names the nearest bundled station within 80 km and offers "Ask for current conditions" (`>o <ICAO>`). The picker also finds stations by airport-code prefix |
 | R-1 | With a snapshot and nothing blocking, every request read "No weather radio to ask yet" and nothing was sent, picking a town included | **Adopted.** Only a missing snapshot means no bot |
-| R-2 | The bot's `seq` started at random on every restart and a resend lands 8–10 s late, behind newer packets: a restart read as reordering set its warnings aside, and a reused `seq` was dropped as a copy | **Adopted.** Up to 32 behind is out of order; further behind, or the newest `seq` with new content, is a restart that starts a new stream and counts as a gap. Copies match `seq` and a content fingerprint. Out of order, a warning is stored unless held or cancelled in the last hour, a cancel always applies, a digest takes the build-time check. *Clearing relaxed by M-1 (§3.4); not built.* |
-| R-3 | Spec revision 2: the bot keeps no answer cache | **Adopted.** Digest margin 10 → 2 min (clock difference only). The five-minute rule stays as airtime etiquette ("already received") but never holds back an alert request while a gap newer than the held answer is outstanding, nor once a list built now could clear a gap the held list could not. *Relaxed by M-1 (§3.4): the answer to this phone's own request needs no margin, and no alert request is held back while a gap is outstanding.* |
+| R-2 | The bot's `seq` started at random on every restart and a resend lands 8–10 s late, behind newer packets: a restart read as reordering set its warnings aside, and a reused `seq` was dropped as a copy | **Adopted.** Up to 32 behind is out of order; further behind, or the newest `seq` with new content, is a restart that starts a new stream and counts as a gap. Copies match `seq` and a content fingerprint. Out of order, a warning is stored unless held or cancelled in the last hour, a cancel always applies, a digest takes the build-time check. *Changed by M-1 (§3.4): a late packet that fills a missing number ends it; one that fits none still needs a list.* |
+| R-3 | Spec revision 2: the bot keeps no answer cache | **Adopted.** Digest margin 10 → 2 min (clock difference only). The five-minute rule stays as airtime etiquette ("already received") but never holds back an alert request while a gap newer than the held answer is outstanding, nor once a list built now could clear a gap the held list could not. *Relaxed by M-1 (§3.4): the answer to this phone's own request needs no margin, nor does a list that carries the alert count, and no alert request is held back while anything is unexplained.* |
 | R-4 | A full digest lists the 25 soonest expiries and cuts the rest; the app removed those | **Adopted.** With 25 entries, a held warning expiring at or after the last entry is kept |
 | R-5 | `>w <identity>` settled on any warning, `>w <area>` on any warning or on a digest that never follows it, bare `>o` never on a batch of one, `>f <point>` never on a substituted point | **Adopted.** By identity; by the warning's own area list; any batch from the bot asked; the point, or from the bot asked `0xFFFF` or a point within 80 km |
 | R-6 | "Missed messages" never cleared: `>w <county>` finds no zone-coded warning, `>w` and `>w <county>` stop at six, and every tap spent airtime | **Adopted.** One `>w <identity>` per tap, most important first (priority, the place's office, identity), named on the button ("Ask for Tornado Warning"); one the bot says it lacks is passed over, then `>d`. An unfinished upgrade keeps `>w <county>`, a plain gap `>d` |
@@ -330,7 +330,7 @@ disagree, this one is right.
 |---|---|---|
 | Shape | **Three views, one switch: Now · Map · Alerts** (at the bottom since §21; **two since §23**, Now · Map) (`WeatherToolSection`). The alert map and the alerts leave the title menu | §3.2 Q8, §3.1 U-32 and U-52's title-menu rows |
 | A warning over the place | **First on the page, white on red** (ranks 0–5) **or burnt orange** (rank 6). Watches and advisories keep the quiet row, also first | §3.2 Q1 (weather first) and Q7 (always the same size), for warnings |
-| A quiet day | **It says so**: "No alerts here as of 8:02 PM", or what is wrong with the list, and how many alerts are out in the wider area. Only on a status that can carry the claim (`WeatherCopy.alertsLine`) | §3.2 Q13 |
+| A quiet day | **It says so**: "No alerts here as of 8:02 PM", or what is wrong with the list, and how many alerts are out in the wider area. With a check mark only on a status that can carry the claim (`WeatherCopy.alertsLine`); while something is unexplained, without it and with a caution (§3.4 M-2) | §3.2 Q13 |
 | The forecast discussion | Its key messages are **"What to know"** on the page (§19) | §3.2 Q8's five report rows |
 | Radar | A row under the key points, and a map only with rain on it (§21). It stood above the forecast for one build | §18.1's place |
 | The rest of the app | **A warning covering the user shows on every screen** (§20) | — |
@@ -346,24 +346,25 @@ under Advanced. The look of Now and the weather card in Tools are built (§21).
 
 The line "This phone missed messages from WX-AUS. Some alerts may be missing." stayed after a tap on
 *Ask for alerts*, and came up for any lost packet. Rafael approved four changes, in
-six steps. Steps 1, 2 and 4 are built.
+six steps. Steps 1 to 5 are built. Step 6, reading a phone's debug log to see how often each case
+happens, is open.
 
 | # | Question | Rafael's answer | What it changes | Built |
 |---|---|---|---|---|
-| M-1 | May the line clear more easily? | **Yes.** A list you asked for clears what was noticed missing before you tapped; a late message that fills a hole clears that hole; once the bot counts its alerts, any list that arrives in order clears what came before it | R-3 (a list must be 2 minutes newer than the gap) and R-2 (every out-of-order message counts as a gap). The 2 minutes stay for scheduled lists and other phones' answers, and for which held alerts have ended | The first part |
-| M-2 | May "No alerts here as of 8:02 PM" show while something is unexplained? | **Yes**, always with the time and the caution, never with the check mark | §3.3, "A quiet day", which allowed it only on a status that can carry the claim | No |
+| M-1 | May the line clear more easily? | **Yes.** A list you asked for clears what was noticed missing before you tapped; a late message that fills a hole clears that hole; once the bot counts its alerts, any list that arrives in order clears what came before it | R-3 (a list must be 2 minutes newer than the gap) and R-2 (every out-of-order message counts as a gap). The 2 minutes stay for scheduled lists without a count and other phones' answers, and for which held alerts have ended | Yes |
+| M-2 | May "No alerts here as of 8:02 PM" show while something is unexplained? | **Yes**, always with the time and the caution, never with the check mark | §3.3, "A quiet day", which allowed it only on a status that can carry the claim | Yes |
 | M-3 | May the bot send its alert list by itself 5 minutes after an alert? | **Yes**, at most once every 15 minutes | The list came every 3 hours, or a minute after a cancel | On the bot |
-| M-4 | May a one-byte count of the warnings and cancels sent be added at the tail of Digest and Observations? | **Yes** | The published format, by addition; old apps ignore it | On the bot. Both apps read the count and do not use it |
+| M-4 | May a one-byte count of the warnings and cancels sent be added at the tail of Digest and Observations? | **Yes** | The published format, by addition; old apps ignore it | Yes, on the bot and in both apps |
 
 **Step 1**, app and web, no new words and no bot change. The live answer to this phone's own `>d` or
 bare `>w` clears every gap noticed before the request was first sent. A gap noticed later stays, and
-so does one the answer itself reveals: the next tap clears either. A gap also stays when the answer
-leaves out a warning heard just before it, and a tap a few minutes later clears that one. A list of 24
-or more entries may have been cut and clears no gap. *Ask for alerts* asks the radio its sentence names.
-An alert request is never answered with "already received" while a gap is outstanding. A warning the
-list named stops counting as missing once the radio is heard after that warning's own end time. The
-Update caption names the warning, the county or the list it will ask for. Every break in the numbering,
-and what cleared it, is in the debug log.
+so does one the answer itself reveals: the next tap clears either, or the list's own count does (step 5).
+A gap also stays when the answer leaves out a warning heard just before it, and a tap a few minutes later
+clears that one. A list of 24 or more entries may have been cut and clears no gap. *Ask for alerts* asks
+the radio its sentence names. An alert request is never answered with "already received" while a gap is
+outstanding. A warning the list named stops counting as missing once the radio is heard after that
+warning's own end time. The Update caption names the warning, the county or the list it will ask for.
+Every break in the numbering, and what cleared it, is in the debug log.
 
 **Step 2**, bot only. The bot sends its alert list five minutes after it broadcasts a warning or a
 cancel, counted from the first one no list has followed, at most once every 15 minutes, besides the list
@@ -371,13 +372,48 @@ every 3 hours. Both go out when the bot's hourly ceiling is spent, and one the r
 tried again after five minutes. Every list, a requested one too, is built as it is transmitted, so it
 names every alert active in the bot's area at that moment, unless the list is cut.
 
-**Step 4**, the count. The last byte of a Digest and of Observations says how many warnings and cancels
-the bot has sent (meshwx spec §5). Both apps decode it; nothing on screen and no rule uses it. A bot
-with no saved count leaves it off for its first 7 hours of running. What an app may conclude from it
-is in meshwx spec §17.8.
+**Step 3**, app and web: the phone keeps which numbers are missing from each radio (`WeatherNumbering`),
+where it kept one flag. What the rules rest on is in meshwx spec §17.2 and §17.4.
 
-**Approved and not built**: the rest of M-1, which includes using the count, and M-2. Until they are,
-every out-of-order message counts as a gap and "No alerts here" gives way to the line.
+- A missing number ends when its own message arrives late: heard live, within 2 minutes of the last
+  message heard from that radio.
+- One missing number inside a text report or an alert map ends when a later piece of the same answer
+  arrives. Two missing before the same piece do not.
+- What cannot be counted is one "unknown before this", and only a list ends it: a restart, a long silence,
+  a late message that fits no hole, a number more than 128 back, and the flag saved by an older build.
+- The caution has a time only when everything unexplained came after the list the phone holds.
+- The check mark goes at once. The caution waits 30 seconds for a message that is only late, and only
+  where the line shown meanwhile is still true. The last row on Now is orange from the first second.
+
+**Step 4**, the count. The last byte of a Digest and of Observations says how many warnings and cancels
+the bot has sent (meshwx spec §5). A bot with no saved count leaves it off for its first 7 hours of
+running.
+
+**Step 5**, app and web: both apps use the count (meshwx spec §17.8). They compare two messages that carry
+it, by position, within six hours and never across a restart.
+
+- Every warning and cancel sent between the two arrived: the numbers missing between them are explained,
+  with no tap. With an updated radio that is usually the next hourly station report.
+- More were sent than arrived: an alert message was lost, and the line says so.
+- A list that carries the count and arrives in order explains everything before it, whoever asked,
+  unless it has 24 or more entries, leaves out a warning heard just before it, or came out of the radio's
+  queue too old to place.
+- Anything else leaves the numbers unexplained.
+
+**The four sentences** (Rafael, 24 December 2026). The first two replace existing ones.
+
+| Sentence | Means |
+|---|---|
+| "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert." | Something was lost after the list the phone holds, and nobody knows what |
+| "It could also have been a reading or a radar picture. The full alert list will tell. It comes every 3 hours, or ask for it now." | The same, on the radio's page |
+| "WX-AUS lists an alert this phone didn't get: Tornado Warning. It may cover this place." | The list names an alert that never arrived. The most dangerous one is named |
+| "This phone missed an alert message from WX-AUS." | The count shows a warning or a cancel was lost. It may have been a repeat |
+
+Every other case uses a sentence the tool already had: "No alerts here as of 8:02 PM", "Some alerts may be
+missing", "Last alert list as of 8:02 PM". Where each one shows is in §7.4 and §24.
+
+**On the web** the first, third and fourth are in the status card of the alerts list, and the radio row
+turns orange. There is no alerts row, map title or status on the radio's page, so the second is not used.
 
 ## 4. Information architecture
 
@@ -587,10 +623,10 @@ the 14 September cut grew with the storm and moved everything under it, which is
 ### 7.4 The status line
 
 **On Now and on Map** (§3.3, §23). Now shows the line in its alerts row when no alert covers the place;
-under an alert that does, the radio row (§10) carries the caution alone. Map shows it above the list,
-with the action beside it. `WeatherCopy.alertStatus` returns nothing for `.clear` and `.noneHere`: on
-those two Now says "No alerts here as of 8:02 PM" and Map's title "No alerts in Austin". The radio page
-has its own sentence, about its own radio (§24).
+under an alert that does, only the lines named below the table stay. Map shows the line above the list,
+with the action beside it. `WeatherCopy.alertStatus` returns nothing for `.clear` and `.noneHere`: on those two Now
+says "No alerts here as of 8:02 PM" with the check mark and Map's title says "No alerts in Austin". The
+radio page has its own sentence, about its own radio (§24).
 
 Evaluated in this order; the first that applies wins.
 
@@ -601,8 +637,12 @@ Evaluated in this order; the first that applies wins.
 | No digest from any covering bot | "This phone hasn't received WX-AUS's alert list yet, so it can't tell whether any alerts are active. The list comes every 3 hours." | Ask for alerts |
 | Feed never received (`feed_health` 255) | "WX-AUS hasn't received anything from the Weather Service. New alerts may not reach you." | — |
 | Your radio not connected | "Your radio isn't connected. Last alert list as of 11:02 PM." | Connect caption |
-| Gap, listed warning not received that still counts, or upgrade marker, on a covering bot heard live in the last 3 h | "This phone missed messages from WX-AUS. Some alerts may be missing." | Ask, from the state of the bot the line names, and to that bot |
+| Listed alert that never arrived and still counts, on a covering bot | "WX-AUS lists an alert this phone didn't get: Tornado Warning. It may cover this place." | Ask for that alert |
+| The count shows a lost alert, on a covering bot | "This phone missed an alert message from WX-AUS." | Ask for alerts |
 | Digest built more than 3 h 15 min ago, or before this radio session started | "Last alert list as of 8:02 PM." | Ask for alerts |
+| Something else missed on a covering bot; every loss came after its list, the list is current, no alert is here or still being placed, and no caution below would show | "No alerts here as of 8:02 PM", and small under it "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert." | Ask, from the state of the bot the line names, and to that bot |
+| The same, but a caution below would show, an alert is here or still being placed, or that list is old while another radio's is current | "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert." | The same |
+| The same, but a loss may be older than the list; or an unfinished upgrade; or a listed alert only another radio delivered | "Some alerts may be missing" | The same |
 | Last-known location | "Your location is 3 h old." | Update location |
 | No multi-station batch from any bot in 24 h | "WX-AUS hasn't sent its station report yet, so the area it covers isn't known. It comes about every hour." | — |
 | Every bot that could answer has stated its offices, none cut, none carrying the place's | "WX-AUS may not carry alerts for Bell County (NWS Fort Worth)." | — |
@@ -610,10 +650,28 @@ Evaluated in this order; the first that applies wins.
 | Home office quiet (`feed_health` above 60) | "WX-AUS hasn't had anything from its home Weather Service office for 5 h. That's normal on a quiet night, but its feed could also be down." | — |
 | Alerts only elsewhere, or nothing anywhere | (nothing) | — |
 
-A listed warning counts until the radio is heard after its end time. What clears a gap is in §3.4.
+**The first 30 seconds** of a loss after a current list show "No alerts here as of 8:02 PM" alone, without
+the check mark and with no action. Where a caution below would show, or an alert is here or still being
+placed, that shows instead. Where neither would be true the caution shows at once, and an "unknown before
+this" (§3.4) never waits.
+
+**Under an alert that covers the place** Now keeps the listed-alert and the lost-alert lines. Something
+else missed is left to the last row, unless the line names another radio than the page's: that row speaks
+only for its own, so the line shows too.
+
+**The shield** on Now has a check mark for `.clear`, for `.noneHere`, and for `.rowsSpeak` when the only
+alerts are near the place or elsewhere. Every other line has an exclamation mark. A tap on the row opens
+Map and sends nothing.
+
+**Which radio.** Only a covering bot counts, or every bot when none is known to cover the place. It must
+have been heard live in the last 3 hours, or be the one whose current list the page rests on. The line
+names it, takes its time from that bot's list, and asks it; "Some alerts may be missing" has no room for a
+name. One radio never vouches for another.
+
+A listed warning counts until the radio is heard after its end time. What ends a loss is in §3.4.
 
 The **radio row** (§10) carries the caution on every place page, whatever the line says: an old or
-missing alert list, or messages missed, turns that row orange.
+missing alert list, or anything missed and unexplained, turns that row orange, from the first second.
 
 ## 8. The temperature block
 
@@ -745,8 +803,10 @@ WX-AUS · heard 2 min ago · alerts as of 8:02 PM                               
   row never leaves the list out — it is the only thing on the page that mentions it, so saying
   nothing would be saying nothing at all.
 - **Orange** when the list is old (past its 3 h 15 min cadence) or missing, or when this phone
-  missed messages from the radio — a gap, a warning the list named that never arrived (until the
-  radio is heard after its end time), or an unfinished upgrade (`WeatherRadioRow.needsAttention`).
+  missed something from the radio: a number missing and unexplained, an alert lost by the count, a
+  warning the list named that never arrived (until the radio is heard after its end time), or an
+  unfinished upgrade (`WeatherRadioRow.needsAttention`). It turns orange at once, without the 30
+  seconds of §7.4, and stays orange when an alert already covers the place.
   Nothing else on the page changes colour with the data, so orange here reads as the one thing
   worth opening.
 
@@ -798,7 +858,7 @@ how the gesture says it.
 
 | Item | Asked for when | What is sent |
 |---|---|---|
-| alerts | no list is held; the list was built more than 3 h 15 min ago; or a gap, a warning the list named that never arrived (until the radio is heard after its end time), or an unfinished upgrade is outstanding | `>d`, or the missed-messages request of §7.4 (`>w <identity>` by priority, `>w <county>` under an upgrade) |
+| alerts | no list is held; the list was built more than 3 h 15 min ago; or a number is missing and unexplained, the count shows a lost alert, a warning the list named never arrived (until the radio is heard after its end time), or an upgrade is unfinished; from the first second | `>d`, or the missed-messages request of §7.4 (`>w <identity>` by priority, `>w <county>` under an upgrade) |
 | alerts outside the bot's area | the evidence puts the place **outside** — a complete statement, or a footprint from a bot that has stated none (§6). `.unknown` never fires it | `>w <zone>` then `>w <county>` for the place's own codes — the bot serves place-named requests nationwide |
 | readings | read off `WeatherConditions` (§8, §3.1 U-2a): a nearer station than the one shown or held, within 40 km; or the reading was read more than 70 minutes ago (an hourly batch plus ten); or none is held. Nothing when no station within 40 km could answer with something the page would show | `>o <ICAO>` for the station the page named — and since spec revision 8, when that station has nothing fresh, the bot answers with the nearest one within 40 km that does, which settles the request (Dayton: Wright-Patterson never reports, Dayton International does), and since 2026-10-17, with nothing fresh within 40 km, the newest report up to 12 hours old, which the page shows with its age (§3.1 U-62); bare `>o` when a stale station is in the bot's **newest** batch; bare `>o` when nothing at all is held, which brings the whole batch for one packet |
 | forecast | none is held for the place's point, or it was issued more than 12 h ago | `>f <point>` |
@@ -810,10 +870,10 @@ appears in a capsule over the foot of the page for four seconds with a warning h
 offering the pull.
 
 Nothing is planned for anything the channel delivered in the last five minutes; that reads
-"WX-AUS answered in the last 5 minutes", which is not a claim that it is current. A gap is never
-held back by that rule (§3.1 R-3). With nothing to ask for, the button is disabled and the caption
-says "Everything is current · WX-AUS 4:25 PM" — the time is the **oldest** of the things checked,
-so the sentence is true as of it, and the pull sends nothing. The steps go out five seconds apart,
+"WX-AUS answered in the last 5 minutes", which is not a claim that it is current. An alert
+request is never held back by that rule while anything is unexplained (§3.1 R-3). With nothing to ask
+for, the button is disabled and the caption says "Everything is current · WX-AUS 4:25 PM" — the time is
+the **oldest** of the things checked, so the sentence is true as of it, and the pull sends nothing. The steps go out five seconds apart,
 the spacing the service enforces; a step refused inside the window waits it out once rather than
 being dropped. Progress shows in the caption, and in the bottom bar on a screen whose control does
 not speak for it.
@@ -1109,7 +1169,7 @@ so the text ends where a sentence does.
   `WeatherScreenSnapshot`, `WeatherUpdatePlan` (§11.1), `WeatherSavedPlace` / `WeatherSavedPlaces`
   (§5), `WeatherPage` / `WeatherPages` (§4), `WeatherConditions` / `WeatherNearbyStation` /
   `WeatherPlaceRowReading` (§8, §12), `WeatherWarningBanner` (§7.3), `WeatherRadioRow` (§10), `WeatherAlertSubscriptions` / `WeatherAlertWatch` / `WeatherAlertGate` and
-  `WeatherAlertNotificationRules` (§16); `WeatherTextMatch` beside the service. The saved list is
+  `WeatherAlertNotificationRules` (§16); `WeatherTextMatch` and `WeatherNumbering` (§3.4) beside the service. The saved list is
   one JSON blob under one defaults key (`WeatherSavedPlacesStore`), and it moved into the service
   layer when the alert notifier started reading it: a watched place is a saved place with its
   bell on, and there is one of it. Tested against the phone's real state and the kit vectors.
@@ -1693,7 +1753,8 @@ sits beside it, as in every other tool: it was left out of the first build, and 
 
 **The card in Tools** (`WeatherToolsCard.swift`) shows My location, from what the phone already holds: it
 asks the radio for nothing and never prompts for location. Only a fresh reading from here makes a card;
-otherwise it is a row like the others. It says "No alerts here" only when the page would.
+otherwise it is a row like the others. It says "No alerts here" only when the page would say it with the
+check mark.
 
 **The zoom**: the card grows into the page. Two things it needed:
 
@@ -1763,7 +1824,8 @@ things up:
   after three hours, a flash flood warning after six. They have ended, and the map cannot say so.
 
 The title answers first ("No alerts in Austin", "Tornado Warning covers Austin"), then the count for the
-chosen states and the map's own time. "No alerts" is said only when Now's alerts line would say it.
+chosen states and the map's own time. "No alerts" is said only when Now's alerts line would say it with
+the check mark; while something is unexplained and no alert covers the place, the title is "Alerts".
 
 **The panel is one place that changes** (`WeatherMapFocus`): the list, an alert, a kind known only from the
 map, the states, the radar. Each has the same ✕ back to the list. It folds to its title, stands at half
@@ -1805,17 +1867,30 @@ approved as drawn. **This replaces the radio row of §10, the radio page of §12
 
 **One answer** (`WeatherRadioStatus`), said by the last row on Now and by the top of the page, so the two
 cannot disagree. Green is a promise that alerts are arriving, so it takes all of: heard live within 90
-minutes, a Weather Service feed, an alert list held and current, and nothing missed. Everything short of
-that has its own words:
+minutes, a Weather Service feed, an alert list held and current, and nothing missed or unexplained.
+Everything short of that has its own words:
 
 | Status | Says | When |
 |---|---|---|
 | `working` | "WX-AUS is working" | All of the above. A Weather Service office silent for over four hours is said in the line under it, and is not an alarm (§7.4) |
 | `notHeard` | "Not hearing WX-AUS" | Nothing live for 90 minutes: stations are hourly, so at least one report was missed. Adds *What to check* |
-| `mayMiss` | "Some alerts may be missing" | A gap, a list older than 3 h 15 min, or none at all. Carries the ask, to the page's radio: the list, or what §7.4 asks for when messages were missed |
+| `mayMiss` | "Some alerts may be missing" | Something missed and unexplained, a list older than 3 h 15 min, or none at all. The line under it says which, below. Carries the ask, to the page's radio |
 | `noFeed` | "WX-AUS isn't getting weather data" | It has never had a product to pass on |
 | `offline` | "Your radio isn't connected" | The user's own radio, before anything about the other one |
 | `noRadio`, `blocked` | "No weather radio heard yet", "Weather can't reach this phone" | None known; or the firmware, the channel, or two radios under one name |
+
+**What `mayMiss` says under it**, on the page only. The first that holds, about the page's own radio, and
+with none of the 30 seconds of §7.4:
+
+| When | Under "Some alerts may be missing" | Asks for |
+|---|---|---|
+| No list held | That the list has not come yet | The list |
+| A listed alert never arrived | "WX-AUS lists an alert this phone didn't get: Tornado Warning. It may cover this place." | That alert |
+| The count shows a lost alert | "This phone missed an alert message from WX-AUS." | The list |
+| The list is old | "The last full alert list is from 2:02 AM. A new one comes every 3 hours." | The list |
+| Something else missed, all of it after the list | "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert.", then on a new line "It could also have been a reading or a radar picture. The full alert list will tell. It comes every 3 hours, or ask for it now." | What §7.4 asks for |
+| Something else missed, its time not known | The second of those sentences alone | The same |
+| An unfinished upgrade, or a listed alert only another radio delivered | The line of an old list, with its time | The same |
 
 **What comes, and how old it is.** Two lists, because this is the thing nobody could guess: *Comes by
 itself* (alerts as they happen, the full list every 3 hours, stations every hour) and *Only when someone

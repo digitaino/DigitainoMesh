@@ -105,17 +105,35 @@ datagram (`CMD_SEND_CHANNEL_DATA`, 0x3E, added in the same firmware): the contai
 One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced by
 `WeatherStateReducer` — a pure function so every rule in spec §2.4, §3 to §13 and §17 has a test:
 
-- `(bot, seq)` dedupe over the last 16 accepted messages, by `seq` and a fingerprint of the
+- `(bot, seq)` dedupe over the last 33 accepted messages, by `seq` and a fingerprint of the
   content, so a new message that reuses a `seq` is not dropped as a copy. A `seq` 1–128 ahead
   is a gap past 1; up to 32 behind is out of order (the bot resends an unechoed packet 8–10 s
   later, behind newer ones); further behind, or the newest `seq` again with new content, is a
-  restart, which starts a new stream,
-  is applied normally and counts as a gap. A gap sets `needsDigest` (the cue for `>d`),
-  cleared by a digest built more than 2 min after the gap was seen: the margin is the two
-  clocks' disagreement only, since the bot keeps no answer cache. It is also cleared by the live
-  answer to this phone's own `>d` or bare `>w`, for the gaps noticed before it was first sent
-  (`WeatherListAsks`, in memory only), unless that answer leaves out a warning heard in the 2 min
-  before it was built. A list of 24 or more entries clears none.
+  restart, which starts a new stream and is applied normally.
+- Which numbers are missing (`WeatherNumbering`, spec §17.2, §17.4 and §17.8). Each message has a
+  position in the bot's run, and every skipped position is kept with the time it was noticed. What
+  cannot be counted is one `unknown`: a restart, over 6 h of silence, an out-of-order message that
+  fits no missing number, and numbers more than 128 back. An alert the count shows to be lost is a
+  loss of its own. `hasDoubt` is true while any of the three stands, and is the cue for `>d`. A
+  missing number is settled by:
+  - its own message, heard live within 2 min of the last one heard live;
+  - a later piece of the same Text, Packed text or Area sweep, when it is the only number of that
+    answer still unaccounted for before the piece;
+  - two consecutive `alertsSent` counts, on a digest or observations, that show every Warning and
+    Cancel sent between them arrived: by position, less than 6 h apart, never across a restart, a
+    digest or observations without the count, or a message whose place in the numbering is not certain;
+  - a digest, for the positions before its own: one that carries the count; the live answer to this
+    phone's own `>d` or bare `>w`, when nothing went missing after it was first sent
+    (`WeatherListAsks`, in memory only); or any built more than 2 min after the number was noticed.
+    Only the last applies when the digest leaves out a warning heard in the 2 min before it was
+    built. A list of 24 or more entries settles none, though its count is still compared.
+
+  Only a digest settles the `unknown`, and only a digest or the late messages themselves end a loss
+  the count showed.
+- The numbering is saved with the state, under the same format version. A file without it loads
+  with a set `needsDigest` as an `unknown`, so a phone that had missed something still says so after
+  the update. `needsDigest` and `gapDetectedAt` are still written, for an older build that reads the
+  file; no rule and no screen reads them.
 - Warnings keyed by `(event, office, etn)`; a message with a known identity
   replaces the stored one. Cancel removes; a cancel flagged "upgraded" leaves a
   marker until an overlapping warning or a later digest arrives. Out of order, a warning is
@@ -124,7 +142,7 @@ One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced 
   identities it does not list, but never a warning received after the digest was
   built (2 min margin), nor, when it may have been cut (24 or more entries, soonest expiry first), one expiring
   at or after its last entry; it only extends expiries of newer ones; an older digest is
-  ignored, in order or not. With the bot's last **complete** Coverage statement held, it removes
+  ignored, in order or not, and so is one whose position is before the held one's. With the bot's last **complete** Coverage statement held, it removes
   only identities whose area touches that statement (spec §17.3: a zone it lists,
   a storm polygon against its circle, a county watch by the county's centre), because a bot
   answers `>w <area>` nationwide and its digest lists only its own area: a Houston warning fetched
@@ -283,7 +301,7 @@ etiquette only, since the bot rebuilds every answer. Slots
 are filled on ingest, whoever asked, but only by a message the reducer applied and
 that was not backlog; they carry the content's own time. `>w` is not served from a
 slot while the bot still has a missing identity or an unfinished upgrade, and no alert request
-is while a gap is outstanding. `>w <area>` is keyed by the code asked:
+is while a missing number is unexplained or the count shows a lost alert (`hasDoubt`). `>w <area>` is keyed by the code asked:
 a warning fills the slot of every area it names, and of the area this phone asked about when it
 settled the ask; the bot's list answers it only for an area the list speaks for (spec §17.3).
 

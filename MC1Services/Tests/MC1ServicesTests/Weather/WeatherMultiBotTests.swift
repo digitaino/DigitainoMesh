@@ -212,10 +212,11 @@ struct WeatherMultiBotTests {
     let nowMinutes = UInt32(now.timeIntervalSince1970 / 60)
     func states(ausHeard: Date) -> [UInt16: WeatherBotState] {
       var aus = state(Self.aus, coverage: F.austinCoverage, heardAt: ausHeard)
-      _ = WeatherStateReducer.apply(F.digest(seq: 2, nowMinutes: nowMinutes - 20, entries: [], bot: Self.aus),
+      // A minute older than the other's, so what is shown rests on the other's.
+      _ = WeatherStateReducer.apply(F.digest(seq: 2, nowMinutes: nowMinutes - 21, entries: [], bot: Self.aus),
         to: &aus, receivedAt: now.addingTimeInterval(-1190))
       aus.lastLiveHeardAt = ausHeard
-      aus.needsDigest = true
+      aus.raiseUnknown(at: now)
       var sat = state(Self.sat, coverage: Self.sanAntonioCoverage, heardAt: now.addingTimeInterval(-60))
       _ = WeatherStateReducer.apply(F.digest(seq: 2, nowMinutes: nowMinutes - 20, entries: [], bot: Self.sat),
         to: &sat, receivedAt: now.addingTimeInterval(-1190))
@@ -225,10 +226,11 @@ struct WeatherMultiBotTests {
     let fresh = snapshot(states: states(ausHeard: now.addingTimeInterval(-3600)), bots: [Self.wxAus, Self.wxSat],
       place: Self.newBraunfels, now: now)
     #expect(fresh.source?.botID == Self.sat)
-    #expect(fresh.alertStatus == .missedMessages(botID: Self.aus))
+    #expect(fresh.alertStatus
+      == .missedSomething(botID: Self.aus, since: nil, showsNone: false, isWaiting: false))
     let gone = snapshot(states: states(ausHeard: now.addingTimeInterval(-4 * 3600)), bots: [Self.wxAus, Self.wxSat],
       place: Self.newBraunfels, now: now)
-    #expect(gone.alertStatus != .missedMessages(botID: Self.aus), "a gap of a bot unheard for four hours is no news")
+    #expect(gone.alertStatus.namedBotID == nil, "a gap of a bot unheard for four hours is no news")
   }
 
   // MARK: - What one id can cost

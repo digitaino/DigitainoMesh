@@ -1,4 +1,5 @@
 import Foundation
+import MeshWX
 
 /// What the last row on every place page says (docs/MESHWX_UI.md §24): whether the weather radio is
 /// working, and when it was last heard. The way to the Weather radio page.
@@ -18,10 +19,11 @@ public struct WeatherRadioRow: Sendable, Hashable {
 
   public static func make(
     banner: WeatherScreenSnapshot.Banner?, source: WeatherScreenSnapshot.Source?, state: WeatherBotState?,
-    isRadioConnected: Bool, now: Date
+    held: Set<MeshWXWarningIdentity> = [], isRadioConnected: Bool, now: Date
   ) -> WeatherRadioRow {
     WeatherRadioRow(
-      status: .make(banner: banner, source: source, state: state, isRadioConnected: isRadioConnected, now: now),
+      status: .make(
+        banner: banner, source: source, state: state, held: held, isRadioConnected: isRadioConnected, now: now),
       heardAt: source?.lastLiveHeardAt,
       listBuiltAt: state?.digest?.builtAt
     )

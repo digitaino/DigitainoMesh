@@ -1102,4 +1102,39 @@ extension WeatherServiceAnswerTests {
     #expect(try await h.service.send(.digest, to: F.bot) == nil)
     #expect(await h.service.state(for: F.botID)?.missingFromDigest == [F.svw43])
   }
+
+  @Test
+  func `a late packet between the request and its answer does not spoil the answer`() async throws {
+    let h = askHarness()
+    await hear(1, h)
+    await hear(4, h)
+    h.clock.advance(by: 5)
+    _ = try #require(try await h.service.send(.digest, to: F.bot))
+    h.clock.advance(by: 2)
+    #expect(await h.service.ingest(F.warning(seq: 3)).first == .lateArrival(seq: 3))
+    #expect(await hasGap(h) == true)
+    h.clock.advance(by: 2)
+    _ = await h.service.ingest(F.digest(seq: 5, entries: [(F.svw42, 45)]))
+    #expect(await hasGap(h) == false)
+  }
+
+  @Test
+  func `a second tap goes out while a count shows a loss`() async throws {
+    let h = askHarness()
+    func readings(_ seq: UInt8, _ count: UInt8) async {
+      _ = await h.service.ingest(F.observations(seq: seq, stations: [(202, 88)], alertsSent: count))
+    }
+    await readings(1, 5)
+    h.clock.advance(by: 5)
+    _ = try #require(try await h.service.send(.digest, to: F.bot))
+    h.clock.advance(by: 3)
+    await list(2, h)
+    h.clock.advance(by: 6)
+    #expect(try await h.service.send(.digest, to: F.bot) == nil, "answered, and nothing is missing")
+    await readings(3, 5)
+    await readings(4, 6)
+    #expect(await h.service.state(for: F.botID)?.numbering.openNumbers.isEmpty == true)
+    #expect(await hasGap(h) == true)
+    #expect(try await h.service.send(.digest, to: F.bot) != nil)
+  }
 }

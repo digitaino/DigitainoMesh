@@ -32,6 +32,7 @@ struct WeatherCopyTests {
       .map { line in
         var line = line
         line.text = F.plain(line.text)
+        line.caption = line.caption.map(F.plain)
         return line
       }
   }
@@ -91,13 +92,36 @@ struct WeatherCopyTests {
 
   @Test
   func `missed messages and an old list ask for alerts`() {
-    #expect(status(.missedMessages(botID: 0x041D))?.text == "This phone missed messages from WX-AUS. Some alerts may be missing.")
-    #expect(status(.missedMessages(botID: 0x041D))?.action == .askForAlerts)
-    // Phase 2: the gap is one bot's, and the line names that bot, not the page's source.
-    let other = WeatherCopy.alertStatus(
-      .missedMessages(botID: 0x112B), source: "WX-AUS", place: Self.austin, areaName: nil,
-      botName: { $0 == 0x112B ? "WX-SAT" : nil }, now: Self.now, calendar: F.calendar, locale: F.locale)
-    #expect(other.map { F.plain($0.text) } == "This phone missed messages from WX-SAT. Some alerts may be missing.")
+    let bot: UInt16 = 0x041D
+    let storm = MeshWXWarningIdentity(event: 3, office: 35, etn: 42)
+    func missed(_ since: Date?, showsNone: Bool = false, isWaiting: Bool = false) -> WeatherCopy.AlertStatusLine? {
+      status(.missedSomething(botID: bot, since: since, showsNone: showsNone, isWaiting: isWaiting))
+    }
+    let since = "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert."
+    #expect(missed(Self.eightOhTwo) == .init(text: since, action: .askForAlerts))
+    #expect(missed(Self.eightOhTwo, showsNone: true)
+      == .init(text: "No alerts here as of 8:02 PM", action: .askForAlerts, caption: since))
+    #expect(missed(Self.eightOhTwo, showsNone: true, isWaiting: true) == .init(text: "No alerts here as of 8:02 PM"))
+    #expect(missed(nil) == .init(text: "Some alerts may be missing", action: .askForAlerts))
+
+    #expect(status(.listedAlert(botID: bot, identity: storm)) == .init(
+      text: "WX-AUS lists an alert this phone didn't get: Severe Thunderstorm Warning. It may cover this place.",
+      action: .askForAlerts))
+    #expect(status(.listedAlert(botID: bot, identity: storm), source: "the weather radio")?.text
+      .hasPrefix("The weather radio lists") == true)
+    #expect(status(.lostAlert(botID: bot))
+      == .init(text: "This phone missed an alert message from WX-AUS.", action: .askForAlerts))
+
+    // Phase 2: what was missed is one bot's, and the line names that bot, not the page's source.
+    func other(_ status: WeatherAlertStatus) -> String? {
+      WeatherCopy.alertStatus(
+        status, source: "WX-AUS", place: Self.austin, areaName: nil,
+        botName: { $0 == 0x112B ? "WX-SAT" : nil }, now: Self.now, calendar: F.calendar, locale: F.locale)
+        .map { F.plain($0.text) }
+    }
+    #expect(other(.missedSomething(botID: 0x112B, since: Self.eightOhTwo, showsNone: false, isWaiting: false))
+      == "Since 8:02 PM, this phone missed something from WX-SAT. It could have been an alert.")
+    #expect(other(.lostAlert(botID: 0x112B)) == "This phone missed an alert message from WX-SAT.")
     #expect(status(.listOld(asOf: Self.eightOhTwo))?.text == "Last alert list as of 8:02 PM.")
     #expect(status(.listOld(asOf: Self.eightOhTwo))?.action == .askForAlerts)
   }
@@ -289,6 +313,19 @@ struct WeatherCopyTests {
       == ["Not hearing WX-AUS", "Last heard 3 h ago (8:02 PM). New warnings may not reach this phone."])
     #expect(radio(.mayMiss(.listOld(asOf: Self.eightOhTwo)))
       == ["Some alerts may be missing", "The last full alert list is from 8:02 PM. A new one comes every 3 hours."])
+    let other = "It could also have been a reading or a radar picture. The full alert list will tell. "
+      + "It comes every 3 hours, or ask for it now."
+    #expect(radio(.mayMiss(.missedSomething(since: Self.eightOhTwo))) == [
+      "Some alerts may be missing",
+      "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert.\n" + other
+    ])
+    #expect(radio(.mayMiss(.missedSomething(since: nil))) == ["Some alerts may be missing", other])
+    #expect(radio(.mayMiss(.lostAlert)) == ["Some alerts may be missing", "This phone missed an alert message from WX-AUS."])
+    #expect(radio(.mayMiss(.listedAlert(MeshWXWarningIdentity(event: 3, office: 35, etn: 42)))) == [
+      "Some alerts may be missing",
+      "WX-AUS lists an alert this phone didn't get: Severe Thunderstorm Warning. It may cover this place."
+    ])
+    #expect(radio(.mayMiss(.unfinished(asOf: Self.eightOhTwo))) == radio(.mayMiss(.listOld(asOf: Self.eightOhTwo))))
     #expect(radio(.offline(lastHeard: heard))[0] == "Your radio isn't connected")
     // Unannounced, its name is a phrase, and still starts the sentence.
     #expect(radio(.working(heardAt: heard, feedQuietMinutes: nil), source: "the weather radio")[0]
@@ -301,7 +338,7 @@ struct WeatherCopyTests {
     func time(_ status: WeatherRadioStatus) -> Date? { WeatherRadioCopy.rowTime(WeatherRadioRow(status: status, heardAt: heard)) }
     #expect(time(.working(heardAt: heard, feedQuietMinutes: nil)) == heard)
     #expect(time(.notHeard(since: heard)) == heard)
-    #expect(time(.mayMiss(.missedMessages)) == nil)
+    #expect(time(.mayMiss(.missedSomething(since: Self.eightOhTwo))) == nil)
     #expect(time(.offline(lastHeard: heard)) == nil)
   }
 
@@ -309,7 +346,9 @@ struct WeatherCopyTests {
   func `only a working radio is green`() {
     let others: [WeatherRadioStatus] = [
       .blocked(.channelMissing), .offline(lastHeard: nil), .noRadio, .notHeard(since: nil), .noFeed,
-      .mayMiss(.missedMessages), .mayMiss(.noList)
+      .mayMiss(.missedSomething(since: nil)), .mayMiss(.lostAlert), .mayMiss(.noList),
+      .mayMiss(.listedAlert(MeshWXWarningIdentity(event: 3, office: 35, etn: 42))),
+      .mayMiss(.unfinished(asOf: Self.now))
     ]
     #expect(WeatherRadioCopy.tint(.working(heardAt: Self.now, feedQuietMinutes: nil)) == .green)
     #expect(others.allSatisfy { WeatherRadioCopy.tint($0) != .green && WeatherRadioCopy.symbol($0) != "checkmark.circle.fill" })

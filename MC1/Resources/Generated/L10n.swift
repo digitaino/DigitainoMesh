@@ -9439,6 +9439,10 @@ public enum L10n {
         public static func feedQuiet(_ p1: Any, _ p2: Any) -> String {
           return L10n.tr("Weather", "weather.alertStatus.feedQuiet", String(describing: p1), String(describing: p2), fallback: "%1$@ hasn't had anything from its home Weather Service office for %2$@. That's normal on a quiet night, but its feed could also be down.")
         }
+        /// Location: WeatherCopy.swift - Status line when the radio's alert list names an alert that never arrived. %1$@ is the radio's name and starts the sentence; %2$@ is the alert's name like "Tornado Warning"
+        public static func listedAlert(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.alertStatus.listedAlert", String(describing: p1), String(describing: p2), fallback: "%1$@ lists an alert this phone didn't get: %2$@. It may cover this place.")
+        }
         /// Location: WeatherCopy.swift - Status line for an old alert list, %@ is a time like "8:02 PM"
         public static func listOld(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.alertStatus.listOld", String(describing: p1), fallback: "Last alert list as of %@.")
@@ -9447,9 +9451,13 @@ public enum L10n {
         public static func locationOld(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.alertStatus.locationOld", String(describing: p1), fallback: "Your location is %@.")
         }
-        /// Location: WeatherCopy.swift - Status line after a gap in messages, %@ is the radio's name
-        public static func missedMessages(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.alertStatus.missedMessages", String(describing: p1), fallback: "This phone missed messages from %@. Some alerts may be missing.")
+        /// Location: WeatherCopy.swift - Status line when the radio's own count shows that an alert message was lost. It may have been a new alert, a repeat or a cancel, so "alert message", not "alert". %@ is the radio's name
+        public static func lostAlert(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.alertStatus.lostAlert", String(describing: p1), fallback: "This phone missed an alert message from %@.")
+        }
+        /// Location: WeatherCopy.swift - Status line when a message was missed and nobody knows what it was. %1$@ is a time of day, "8:02 PM" or "yesterday 8:11 PM"; %2$@ is the weather radio's name, "WX-AUS"
+        public static func missedMessages(_ p1: Any, _ p2: Any) -> String {
+          return L10n.tr("Weather", "weather.alertStatus.missedMessages", String(describing: p1), String(describing: p2), fallback: "Since %1$@, this phone missed something from %2$@. It could have been an alert.")
         }
         /// Location: WeatherCopy.swift - Status line with no place
         public static let noPlace = L10n.tr("Weather", "weather.alertStatus.noPlace", fallback: "Choose a place to see which alerts cover it")
@@ -10423,10 +10431,8 @@ public enum L10n {
         }
         /// Location: WeatherRadioCopy.swift - The same, when messages were missed or the alert list is old
         public static let mayMiss = L10n.tr("Weather", "weather.radio.mayMiss", fallback: "Some alerts may be missing")
-        /// Location: WeatherRadioCopy.swift - Under "Some alerts may be missing". %@ is the radio's name
-        public static func missedDetail(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.radio.missedDetail", String(describing: p1), fallback: "This phone missed messages from %@. Asking for the alert list fills the gap.")
-        }
+        /// Location: WeatherRadioCopy.swift - On the weather radio's page, under "Some alerts may be missing". "It" is the missed message, "it comes" and "ask for it" the alert list. Often follows the sentence of weather.alertStatus.missedMessages
+        public static let missedDetail = L10n.tr("Weather", "weather.radio.missedDetail", fallback: "It could also have been a reading or a radar picture. The full alert list will tell. It comes every 3 hours, or ask for it now.")
         /// Location: WeatherRadioView.swift - Header over the radios to choose from
         public static let nearby = L10n.tr("Weather", "weather.radio.nearby", fallback: "Weather radios")
         /// Location: WeatherRadioView.swift - Footer under them

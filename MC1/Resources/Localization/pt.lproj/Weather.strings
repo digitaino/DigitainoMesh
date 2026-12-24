@@ -162,8 +162,14 @@
 /* Location: WeatherCopy.swift - Status line with your radio not connected, %@ is a time like "11:02 PM" */
 "weather.alertStatus.radioOffline" = "O seu rádio não está ligado. Última lista de avisos com dados de %@.";
 
-/* Location: WeatherCopy.swift - Status line after a gap in messages, %@ is the radio's name */
-"weather.alertStatus.missedMessages" = "Este telefone perdeu mensagens de %@. Podem faltar alguns avisos.";
+/* Location: WeatherCopy.swift - Status line when a message was missed and nobody knows what it was. %1$@ is a time of day, "8:02 PM" or "yesterday 8:11 PM"; %2$@ is the weather radio's name, "WX-AUS" */
+"weather.alertStatus.missedMessages" = "Desde %1$@, este telefone perdeu algo enviado por %2$@. Pode ter sido um aviso.";
+
+/* Location: WeatherCopy.swift - Status line when the radio's alert list names an alert that never arrived. %1$@ is the radio's name and starts the sentence; %2$@ is the alert's name like "Tornado Warning" */
+"weather.alertStatus.listedAlert" = "%1$@ tem na lista um aviso que este telefone não recebeu: %2$@. Pode abranger este local.";
+
+/* Location: WeatherCopy.swift - Status line when the radio's own count shows that an alert message was lost. It may have been a new alert, a repeat or a cancel, so "alert message", not "alert". %@ is the radio's name */
+"weather.alertStatus.lostAlert" = "Este telefone perdeu uma mensagem de %@ sobre um aviso.";
 
 /* Location: WeatherCopy.swift - Status line for an old alert list, %@ is a time like "8:02 PM" */
 "weather.alertStatus.listOld" = "Última lista de avisos com dados de %@.";
@@ -1849,8 +1855,8 @@
 /* Location: WeatherRadioCopy.swift - Under "No weather radio heard yet" */
 "weather.radio.noneDetail" = "Aparecem nos nós com nomes como WX-AUS quando há algum ao alcance.";
 
-/* Location: WeatherRadioCopy.swift - Under "Some alerts may be missing". %@ is the radio's name */
-"weather.radio.missedDetail" = "Este telemóvel perdeu mensagens de %@. Pedir a lista de avisos preenche a falha.";
+/* Location: WeatherRadioCopy.swift - On the weather radio's page, under "Some alerts may be missing". "It" is the missed message, "it comes" and "ask for it" the alert list. Often follows the sentence of weather.alertStatus.missedMessages */
+"weather.radio.missedDetail" = "Também pode ter sido uma leitura ou uma imagem de radar. A lista completa de avisos tira a dúvida. Chega a cada 3 horas, ou peça-a agora.";
 
 /* Location: WeatherRadioCopy.swift - The same, when the list is old. %@ is a time */
 "weather.radio.listOldDetail" = "A última lista completa de avisos é de %@. Chega uma nova a cada 3 horas.";

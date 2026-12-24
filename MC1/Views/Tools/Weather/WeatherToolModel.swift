@@ -112,14 +112,18 @@ struct WeatherPageScreen {
   /// "Ask for alerts" on the Weather radio page, whose sentence is about the page's own source:
   /// chosen from the source's state and sent to it, whichever bot the alert status names.
   func radioAlertsRequest(for status: WeatherRadioStatus) -> WeatherRequest {
-    guard case .mayMiss(.missedMessages) = status, let source = context.sourceState else { return .digest }
-    return model.missedMessagesRequest(from: source, in: context)
+    guard case let .mayMiss(gap) = status, let source = context.sourceState else { return .digest }
+    return switch gap {
+    case let .listedAlert(identity): model.listedAlertRequest(identity, from: source, in: context)
+    case .missedSomething, .unfinished: model.missedMessagesRequest(from: source, in: context)
+    case .lostAlert, .listOld, .noList: .digest
+    }
   }
 
-  /// The bot "Ask for alerts" goes to: the bot whose missed messages the status names when that
-  /// is not the page's source (phase 2), else nil for the source.
+  /// The bot "Ask for alerts" goes to: the bot the status names when that is not the page's
+  /// source (phase 2), else nil for the source.
   func alertsBotID(for status: WeatherAlertStatus) -> UInt16? {
-    guard case let .missedMessages(botID) = status, botID != snapshot.source?.botID,
+    guard let botID = status.namedBotID, botID != snapshot.source?.botID,
       context.gapState != nil else { return nil }
     return botID
   }
@@ -540,6 +544,21 @@ final class WeatherToolModel {
     refreshTransportLinkIfNeeded()
   }
 
+  /// Builds the page again when what a radio is missing has been missing long enough to be said
+  /// (`WeatherScreenSnapshot.cautionDueAt`). The tick alone could say it a minute after the loss.
+  func scheduleCaution(at dueAt: Date?) {
+    guard isSceneActive, let dueAt else {
+      holder?.cancel("caution")
+      return
+    }
+    holder?.replace("caution", with: Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(0, dueAt.timeIntervalSinceNow)))
+      guard !Task.isCancelled, let self else { return }
+      now = Date()
+      scheduleRebuild()
+    })
+  }
+
   /// Asks again for the transport's own link while there is none: the DEBUG bridge may have
   /// come up after this visit started, and its bot is what the tool would then ask. Over a
   /// radio the answer is nil every time and costs one hop to the service.
@@ -568,6 +587,7 @@ final class WeatherToolModel {
       scheduleRebuild()
     } else {
       holder?.cancel("tick")
+      holder?.cancel("caution")
     }
   }
 
@@ -803,7 +823,10 @@ final class WeatherToolModel {
       let sources = Set(builds.values.compactMap(\.snapshot.source?.botID))
       Task { await service.useSources(sources) }
     }
-    if isSelected { now = result.page.snapshot.now }
+    if isSelected {
+      now = result.page.snapshot.now
+      scheduleCaution(at: result.page.snapshot.cautionDueAt)
+    }
     if request.radioID == cachedRadioID {
       cachedContacts = result.contacts
       cachedChannels = result.channels
@@ -1416,14 +1439,33 @@ final class WeatherToolModel {
   // MARK: - Request arguments (derived from the place, never from held data)
 
   /// "Ask for alerts" for the status the card shows, chosen from the state of the bot it is about:
-  /// the source's, or — for missed messages that are another bot's (phase 2) — that bot's
+  /// the source's, or, for something missed from another bot (phase 2), that bot's
   /// (`context.gapState`), which is also the bot the ask goes to (`WeatherPageScreen.alertsBotID`).
   ///
   /// Every one of these takes the page's own context: a `>w <county>` for the county the *page*
   /// is in, never for the county of whatever page the pager last built.
   func alertsRequest(for status: WeatherAlertStatus, in context: WeatherScreenContext) -> WeatherRequest {
-    guard case .missedMessages = status, let source = context.gapState ?? context.sourceState else { return .digest }
-    return missedMessagesRequest(from: source, in: context)
+    guard let source = context.gapState ?? context.sourceState else { return .digest }
+    return switch status {
+    case let .listedAlert(_, identity): listedAlertRequest(identity, from: source, in: context)
+    case .missedSomething: missedMessagesRequest(from: source, in: context)
+    default: .digest
+    }
+  }
+
+  /// The request for the alert a sentence names: that one, unless the bundle cannot spell it or the bot
+  /// has said it does not have it. Then the next one its list names, or the list.
+  func listedAlertRequest(
+    _ identity: MeshWXWarningIdentity, from state: WeatherBotState, in context: WeatherScreenContext
+  ) -> WeatherRequest {
+    let notAvailable = Self.notAvailableIdentities(outcomes: outcomes, since: state.digest?.receivedAt)
+    if !notAvailable.contains(identity),
+       let text = WeatherAlertRequests.identityString(identity, tables: .shared) {
+      return .warning(identity: text)
+    }
+    return WeatherAlertRequests.missingWarnings(
+      source: state, placeOffice: context.placeOffice, notAvailable: notAvailable, tables: .shared, now: now)
+      ?? .digest
   }
 
   /// The request that repairs what one bot's state has outstanding. What the bot has said it does

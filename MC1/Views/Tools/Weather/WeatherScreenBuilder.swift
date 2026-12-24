@@ -109,8 +109,8 @@ struct WeatherScreenContext: Sendable {
   /// The source bot's state: its missed-messages and missing-warnings requests are chosen from it
   /// alone (`WeatherAlertRequests`).
   var sourceState: WeatherBotState?
-  /// The state of the bot whose missed messages the alert status names, when that is not the
-  /// source (phase 2): what its Ask is built from.
+  /// The state of the bot the alert status names (`WeatherAlertStatus.namedBotID`), when that is
+  /// not the source (phase 2): what its Ask is built from.
   var gapState: WeatherBotState?
   /// Every bot's radar tiles in one list (spec revision 11, §13). Not the source bot's alone: the
   /// lattice is shared, so a tile of this square from the radio next door is a picture of the same
@@ -276,7 +276,7 @@ enum WeatherScreenBuilder {
     }
 
     context.sourceState = snapshot.source.flatMap { states[$0.botID] }
-    if case let .missedMessages(gapBotID) = snapshot.alertStatus, gapBotID != snapshot.source?.botID {
+    if let gapBotID = snapshot.alertStatus.namedBotID, gapBotID != snapshot.source?.botID {
       context.gapState = states[gapBotID]
     }
     context.radarTiles = WeatherRadarCard.tiles(in: states)
@@ -337,6 +337,7 @@ enum WeatherScreenBuilder {
     context.banner = WeatherWarningBanner.make(snapshot.alerts)
     context.radioRow = WeatherRadioRow.make(
       banner: snapshot.banner, source: snapshot.source, state: context.sourceState,
+      held: WeatherAlertStatus.heldIdentities(in: states, at: now),
       isRadioConnected: snapshot.requestBlock != .radioOffline, now: now
     )
 

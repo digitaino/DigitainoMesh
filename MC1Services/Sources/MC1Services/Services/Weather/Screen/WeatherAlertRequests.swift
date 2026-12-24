@@ -7,14 +7,14 @@ import MeshWX
 /// gaps, missing identities and upgrade markers the request can repair. Another bot's list says
 /// nothing about what this one would send back.
 public enum WeatherAlertRequests {
-  /// "Ask for alerts" under a missed-messages status line.
+  /// "Ask for alerts" under a line that says something was missed, and Update's alerts step.
   ///
   /// - An upgrade whose replacement never came: `>w <county>` for the place's county; with no
   ///   place, the county the upgraded warning covered; else `>w`. Upgrades are storm-based
   ///   warnings, and those carry county codes.
   /// - Warnings the list named that never arrived: one of them by identity, per tap
   ///   (`missingWarnings`).
-  /// - A gap with nothing known to be missing: `>d`, the list that says what is active.
+  /// - Something missed with nothing known to be missing: `>d`, the list that says what is active.
   ///
   /// `now` decides which of the listed warnings still count (`WeatherBotState.missingWarnings(at:)`).
   public static func missedMessages(

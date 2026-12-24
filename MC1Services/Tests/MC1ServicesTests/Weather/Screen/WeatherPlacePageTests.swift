@@ -314,11 +314,28 @@ struct WeatherPlacePageTests {
     if case .mayMiss(.listOld) = status(state(listMinutesAgo: 200)) {} else { Issue.record("an old list is said") }
 
     var gap = state(listMinutesAgo: 20)
-    gap.needsDigest = true
-    #expect(status(gap) == .mayMiss(.missedMessages))
+    gap.raiseUnknown(at: now)
+    #expect(status(gap) == .mayMiss(.missedSomething(since: nil)))
     var missing = state(listMinutesAgo: 20)
-    missing.missingFromDigest = [MeshWXWarningIdentity(event: 14, office: 35, etn: 3)]
-    #expect(status(missing) == .mayMiss(.missedMessages))
+    let identity = MeshWXWarningIdentity(event: 14, office: 35, etn: 3)
+    missing.missingFromDigest = [identity]
+    #expect(status(missing) == .mayMiss(.listedAlert(identity)))
+  }
+
+  /// Its other state is a green check, so it does not wait to see whether a packet is only late.
+  @Test
+  func `the last row is orange from the first second`() {
+    var gap = state(listMinutesAgo: 20)
+    gap.numbering.listPosition = 4
+    gap.numbering.missing = [.init(position: 5, noticedAt: now)]
+    gap.numbering.position = 6
+    #expect(gap.isWaiting(at: now))
+    #expect(status(gap) == .mayMiss(.missedSomething(since: gap.digest?.builtAt)))
+    gap.numbering.lost = .init(before: 6, noticedAt: nil)
+    #expect(status(gap) == .mayMiss(.lostAlert))
+    var old = state(listMinutesAgo: 200)
+    old.raiseUnknown(at: now)
+    if case .mayMiss(.listOld) = status(old) {} else { Issue.record("an old list is said before an unknown loss") }
   }
 
   @Test
@@ -331,7 +348,7 @@ struct WeatherPlacePageTests {
     ]
     held.missingFromDigest = [identity]
     held.lastLiveHeardAt = now.addingTimeInterval(-15 * 60)
-    #expect(status(held) == .mayMiss(.missedMessages))
+    #expect(status(held) == .mayMiss(.listedAlert(identity)))
     held.lastLiveHeardAt = now.addingTimeInterval(-120)
     #expect(status(held).isWorking)
   }

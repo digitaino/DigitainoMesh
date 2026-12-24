@@ -30,6 +30,8 @@ enum WeatherAnswerNote: Sendable, Hashable {
 struct WeatherAlertsLine {
   /// "No alerts here as of 8:02 PM", or why that cannot be said. Nil when the rows speak.
   var status: String?
+  /// Under a "No alerts here as of 8:02 PM" that something missed since then qualifies.
+  var caution: String?
   /// "2 alerts nearby or in the wider area".
   var elsewhere: String?
   /// When the list that says so was made, "8:02 PM".
@@ -68,13 +70,14 @@ enum WeatherCopy {
 
     var text: String
     var action: Action?
-    /// A second line under the text, for the offline case.
+    /// A second line under the text: what blocks a request while offline, or what qualifies "No alerts
+    /// here as of 8:02 PM".
     var caption: String?
   }
 
-  /// - Parameter botName: names a bot other than the source, for the one line that can be about
-  ///   another bot: missed messages are the gap of a particular bot (phase 2), which need not be
-  ///   the page's source. Left out, or naming nothing, the source stands in.
+  /// - Parameter botName: names a bot other than the source, for the lines that can be about another
+  ///   bot: what was missed was missed from a particular bot (phase 2), which need not be the page's
+  ///   source. Left out, or naming nothing, the source stands in.
   static func alertStatus(
     _ status: WeatherAlertStatus,
     source: String,
@@ -90,6 +93,7 @@ enum WeatherCopy {
     }
     let placeName = place.map { WeatherFormatting.placeName($0.label) } ?? ""
     let sourceStart = WeatherFormatting.sentenceStart(source)
+    let named = status.namedBotID.flatMap(botName) ?? source
 
     switch status {
     case .noPlace:
@@ -104,9 +108,22 @@ enum WeatherCopy {
       return AlertStatusLine(
         text: L10n.Weather.Weather.AlertStatus.radioOffline(time(listAsOf)),
         caption: requestBlocked(.radioOffline, source: source))
-    case let .missedMessages(botID):
+    case let .listedAlert(_, identity):
       return AlertStatusLine(
-        text: L10n.Weather.Weather.AlertStatus.missedMessages(botName(botID) ?? source), action: .askForAlerts)
+        text: L10n.Weather.Weather.AlertStatus.listedAlert(
+          WeatherFormatting.sentenceStart(named), WeatherFormatting.eventName(identity.event, tables: .shared)),
+        action: .askForAlerts)
+    case .lostAlert:
+      return AlertStatusLine(text: L10n.Weather.Weather.AlertStatus.lostAlert(named), action: .askForAlerts)
+    case .missedSomething(_, nil, _, _):
+      return AlertStatusLine(text: L10n.Weather.Weather.Radio.mayMiss, action: .askForAlerts)
+    case let .missedSomething(_, since?, showsNone, isWaiting):
+      let missed = L10n.Weather.Weather.AlertStatus.missedMessages(time(since), named)
+      guard showsNone else { return AlertStatusLine(text: missed, action: .askForAlerts) }
+      let none = L10n.Weather.Weather.AlertsLine.none(time(since))
+      // For half a minute it may only be late: the check mark is gone, and nothing is asked for yet.
+      return isWaiting
+        ? AlertStatusLine(text: none) : AlertStatusLine(text: none, action: .askForAlerts, caption: missed)
     case let .listOld(asOf):
       return AlertStatusLine(text: L10n.Weather.Weather.AlertStatus.listOld(time(asOf)), action: .askForAlerts)
     case let .locationOld(since):
@@ -153,10 +170,18 @@ enum WeatherCopy {
     let locale = Locale.autoupdatingCurrent
 
     let status: String?
+    var caution: String?
     var isClear = false
     var asOfText: String?
     func clock(_ date: Date) -> String {
       WeatherFormatting.clockTime(date, now: screen.now, calendar: calendar, locale: locale)
+    }
+    func statusLine() -> AlertStatusLine? {
+      alertStatus(
+        snapshot.alertStatus, source: screen.sourceName, place: snapshot.place,
+        areaName: screen.context.placeCounty?.name, botName: { screen.model.botName($0) },
+        now: screen.now, calendar: calendar, locale: locale
+      )
     }
     switch snapshot.alertStatus {
     case .noPlace, .outOfCoverage:
@@ -178,14 +203,20 @@ enum WeatherCopy {
       }
       isClear = status != nil
       asOfText = screen.context.radioRow.listBuiltAt.map(clock)
+    case .listedAlert, .lostAlert:
+      // Another alert may be out beside the one that covers the place.
+      status = statusLine()?.text
+    case let .missedSomething(botID, _, _, _):
+      // Under an alert that covers the place the last row says it, and that row is about the page's
+      // source: another radio's loss is said here.
+      let line = here && botID == snapshot.source?.botID ? nil : statusLine()
+      status = line?.text
+      caution = line?.caption
     default:
-      status = here ? nil : alertStatus(
-        snapshot.alertStatus, source: screen.sourceName, place: snapshot.place,
-        areaName: screen.context.placeCounty?.name, botName: { screen.model.botName($0) },
-        now: screen.now, calendar: calendar, locale: locale
-      )?.text
+      status = here ? nil : statusLine()?.text
     }
-    return WeatherAlertsLine(status: status, elsewhere: elsewhere, asOf: asOfText, isClear: isClear, away: away)
+    return WeatherAlertsLine(
+      status: status, caution: caution, elsewhere: elsewhere, asOf: asOfText, isClear: isClear, away: away)
   }
 
   // MARK: - The forecaster's key points (docs/MESHWX_UI.md §22)

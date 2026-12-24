@@ -149,17 +149,124 @@ struct WeatherToolModelTests {
         model: WeatherToolModel(), opened: WeatherPageBuild(snapshot: snapshot, context: context))
     }
 
+    func missed(_ botID: UInt16) -> WeatherAlertStatus {
+      .missedSomething(botID: botID, since: nil, showsNone: false, isWaiting: false)
+    }
     let another = screen(source: source, gap: other)
-    #expect(another.alertsBotID(for: .missedMessages(botID: otherID)) == otherID)
-    #expect(another.alertsRequest(for: .missedMessages(botID: otherID)) == .warning(identity: "SV.W.EWX.42"))
-    #expect(another.radioAlertsRequest(for: .mayMiss(.missedMessages)) == .digest)
+    #expect(another.alertsBotID(for: missed(otherID)) == otherID)
+    #expect(another.alertsBotID(for: .lostAlert(botID: otherID)) == otherID)
+    #expect(another.alertsRequest(for: missed(otherID)) == .warning(identity: "SV.W.EWX.42"))
+    #expect(another.radioAlertsRequest(for: .mayMiss(.missedSomething(since: nil))) == .digest)
 
     source.missingFromDigest = [MeshWXWarningIdentity(event: 3, office: 35, etn: 43)]
     let own = screen(source: source, gap: nil)
-    #expect(own.alertsBotID(for: .missedMessages(botID: Self.botID)) == nil)
-    #expect(own.alertsRequest(for: .missedMessages(botID: Self.botID)) == .warning(identity: "SV.W.EWX.43"))
-    #expect(own.radioAlertsRequest(for: .mayMiss(.missedMessages)) == .warning(identity: "SV.W.EWX.43"))
+    #expect(own.alertsBotID(for: missed(Self.botID)) == nil)
+    #expect(own.alertsRequest(for: missed(Self.botID)) == .warning(identity: "SV.W.EWX.43"))
+    #expect(own.radioAlertsRequest(for: .mayMiss(.unfinished(asOf: now))) == .warning(identity: "SV.W.EWX.43"))
     #expect(own.radioAlertsRequest(for: .mayMiss(.noList)) == .digest)
+  }
+
+  @Test
+  func `each sentence asks for what it names`() {
+    let now = WeatherFormattingTests.now
+    let named = MeshWXWarningIdentity(event: 3, office: 35, etn: 42)
+    let next = MeshWXWarningIdentity(event: 3, office: 35, etn: 43)
+    var state = WeatherBotState(botID: Self.botID)
+    state.missingFromDigest = [named, next]
+    var context = WeatherScreenContext()
+    context.sourceState = state
+    let model = WeatherToolModel()
+    #expect(model.alertsRequest(for: .listedAlert(botID: Self.botID, identity: named), in: context)
+      == .warning(identity: "SV.W.EWX.42"))
+    #expect(model.alertsRequest(for: .lostAlert(botID: Self.botID), in: context) == .digest)
+    #expect(model.alertsRequest(for: .listOld(asOf: now), in: context) == .digest)
+
+    // One the bundle cannot spell: the next its list names.
+    let unknown = MeshWXWarningIdentity(event: 250, office: 35, etn: 1)
+    #expect(model.listedAlertRequest(unknown, from: state, in: context) == .warning(identity: "SV.W.EWX.42"))
+    state.missingFromDigest = []
+    #expect(model.listedAlertRequest(unknown, from: state, in: context) == .digest)
+  }
+
+  // MARK: - Something missed, on Now
+
+  /// Austin's page as one status leaves it, with or without a warning over the place.
+  private func alertsLine(
+    _ status: WeatherAlertStatus, isCovered: Bool, model: WeatherToolModel = WeatherToolModel()
+  ) -> WeatherAlertsLine {
+    let now = WeatherFormattingTests.now
+    var state = WeatherBotState(botID: Self.botID)
+    if isCovered {
+      _ = WeatherStateReducer.apply(
+        MeshWXMessage(
+          header: MeshWXHeader(seq: 1, bot: Self.botID, type: .warning),
+          payload: .warning(MeshWXWarning(
+            identity: MeshWXWarningIdentity(event: 3, office: 35, etn: 42),
+            expiresMinutes: UInt32(now.timeIntervalSince1970 / 60) + 60,
+            polygon: [
+              MeshWXCoordinate(latitude: 30.6, longitude: -98.1), MeshWXCoordinate(latitude: 30.6, longitude: -97.4),
+              MeshWXCoordinate(latitude: 29.9, longitude: -97.4), MeshWXCoordinate(latitude: 29.9, longitude: -98.1)
+            ]))),
+        to: &state, receivedAt: now)
+    }
+    state.lastHeardAt = now
+    state.lastLiveHeardAt = now
+    var snapshot = WeatherScreenSnapshot.make(
+      WeatherScreenSnapshot.Inputs(
+        states: [Self.botID: state], bots: [], pick: nil, place: WeatherCopyTests.austin, isRadioConnected: true,
+        firmwareSupportsWeather: true, firmwareVersion: "v1.15.0", hasWeatherChannel: true,
+        session: WeatherSessionInfo(startedAt: now), now: now, calendar: WeatherFormattingTests.calendar),
+      geometry: MeshWXGeometry.shared, tables: .shared)
+    snapshot.alertStatus = status
+    return WeatherCopy.alertsLine(screen: WeatherPageScreen(
+      model: model, opened: WeatherPageBuild(snapshot: snapshot, context: WeatherScreenContext())))
+  }
+
+  @Test
+  func `a lost or listed alert shows beside one that covers the place, an unknown loss does not`() {
+    let otherID: UInt16 = 0x112B
+    func missed(_ botID: UInt16) -> WeatherAlertStatus {
+      .missedSomething(botID: botID, since: nil, showsNone: false, isWaiting: false)
+    }
+    let listed = WeatherAlertStatus.listedAlert(
+      botID: Self.botID, identity: MeshWXWarningIdentity(event: 3, office: 35, etn: 43))
+    for isCovered in [false, true] {
+      #expect(alertsLine(.lostAlert(botID: Self.botID), isCovered: isCovered).status?.hasPrefix("This phone missed") == true)
+      #expect(alertsLine(listed, isCovered: isCovered).status?.contains("Severe Thunderstorm Warning") == true)
+      #expect(alertsLine(missed(Self.botID), isCovered: isCovered).status == (isCovered ? nil : "Some alerts may be missing"))
+      // The last row is about the page's source, so another radio's loss is said here.
+      #expect(alertsLine(missed(otherID), isCovered: isCovered).status == "Some alerts may be missing")
+      #expect(!alertsLine(missed(otherID), isCovered: isCovered).isClear)
+    }
+  }
+
+  @Test
+  func `the dated line keeps its time, loses its check, and gets its caution after the wait`() {
+    let since = WeatherFormattingTests.now.addingTimeInterval(-1200)
+    for isWaiting in [true, false] {
+      let line = alertsLine(
+        .missedSomething(botID: Self.botID, since: since, showsNone: true, isWaiting: isWaiting), isCovered: false)
+      #expect(line.status?.hasPrefix("No alerts here as of") == true)
+      #expect((line.caution == nil) == isWaiting)
+      #expect(line.caution.map { $0.contains("It could have been an alert.") } ?? true)
+      #expect(!line.isClear)
+      #expect(line.asOf == nil)
+    }
+  }
+
+  @Test
+  func `the page is built again when a loss has waited long enough`() async throws {
+    let model = WeatherToolModel()
+    await model.attach(appState: AppState())
+    let dueAt = Date().addingTimeInterval(1)
+    // A build of the page replaces the wait with its own, so it is asked for again until it has run.
+    // The tick is half a minute away.
+    let end = Date().addingTimeInterval(15)
+    while model.now < dueAt, Date() < end {
+      model.scheduleCaution(at: dueAt)
+      try await Task.sleep(for: .milliseconds(1200))
+    }
+    #expect(model.now >= dueAt)
   }
 
   @Test

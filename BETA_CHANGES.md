@@ -30,9 +30,19 @@ Weather. The tool is now two views, Now and Map, and opens from a card at the to
 
 Longer weather reports. A long report such as the forecast discussion now carries more of the text, about 2,000 characters where about 1,200 fit before, in at most four packets instead of eight. This needs this build and a weather radio updated on or after 24 December 2026. With an older weather radio or an older build, the reports arrive as before.
 
+Missed weather messages. The line "This phone missed messages from WX-AUS. Some alerts may be missing." came up for any lost message and often stayed after you asked. The app now keeps track of which messages are missing and says what it knows:
+
+- "No alerts here as of 8:02 PM", without the check mark, and under it "Since 8:02 PM, this phone missed something from WX-AUS. It could have been an alert." The list from 8:02 PM had no alerts here, and something sent after it was lost.
+- "Some alerts may be missing", with no time. Something was lost and the app can't tell since when. You may see this right after updating if the old line was showing.
+- "WX-AUS lists an alert this phone didn't get: Tornado Warning. It may cover this place." The alert list names an alert that never arrived. The button asks for that one.
+- "This phone missed an alert message from WX-AUS." The lost message was about an alert: a new one, a repeat or a cancellation.
+- "It could also have been a reading or a radar picture. The full alert list will tell. It comes every 3 hours, or ask for it now." This is on the weather radio's page.
+
+The check mark goes as soon as something is missing. The line about it can wait 30 seconds, in case the message is only late. One tap on Ask for alerts usually clears it. With an updated weather radio, a lost reading or radar picture usually clears by itself within the hour. The app still asks for nothing unless you tap. This needs this build and works best with a weather radio updated on or after 24 December 2026; with an older one, the line clears when you ask or when the next full list comes, and the app can't say that an alert message was lost.
+
 Weather radar. The heaviest rain, from 50 dBZ, now shows as heavy; much of it used to show as moderate. A busy picture is sharper. Both come from the updated weather radio and need no new build. The same update marks the days with snow or ice in the forecast, which were mostly missed before.
 
-What to try. Change radios with pinned channels and check the pins, levels and regions. Search for an old message and open it. Open each map. Hold a message and try its route screens. React to a message, a picture and a tune. Tap a weather alert while the app is closed. In Weather, ask for the forecast discussion and see how far the text goes. Tap the last row on Now and check that what it says about the weather radio is right.
+What to try. Change radios with pinned channels and check the pins, levels and regions. Search for an old message and open it. Open each map. Hold a message and try its route screens. React to a message, a picture and a tune. Tap a weather alert while the app is closed. In Weather, ask for the forecast discussion and see how far the text goes. Tap the last row on Now and check that what it says about the weather radio is right. Walk out of range of the mesh for a while and come back, read the alerts line on Now, then tap Ask for alerts on Map and see whether it clears. Try it again without tapping and see whether it clears within the hour.
 
 Unchanged: everything in the 1.7.1 build below. New text is in all 12 languages.
 

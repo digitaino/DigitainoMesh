@@ -33,8 +33,15 @@ enum WeatherRadioCopy {
     case let .notHeard(since?): return L10n.Weather.Weather.Radio.notHearingDetail(WeatherFormatting.ago(since, now: now), clock(since))
     case .notHeard(nil): return L10n.Weather.Weather.Radio.neverHeard
     case .noFeed: return L10n.Weather.Weather.Radio.noFeedDetail
-    case .mayMiss(.missedMessages): return L10n.Weather.Weather.Radio.missedDetail(source)
-    case let .mayMiss(.listOld(asOf)): return L10n.Weather.Weather.Radio.listOldDetail(clock(asOf))
+    case let .mayMiss(.listedAlert(identity)):
+      return L10n.Weather.Weather.AlertStatus.listedAlert(
+        WeatherFormatting.sentenceStart(source), WeatherFormatting.eventName(identity.event, tables: .shared))
+    case .mayMiss(.lostAlert): return L10n.Weather.Weather.AlertStatus.lostAlert(source)
+    case let .mayMiss(.missedSomething(since?)):
+      return L10n.Weather.Weather.AlertStatus.missedMessages(clock(since), source)
+        + "\n" + L10n.Weather.Weather.Radio.missedDetail
+    case .mayMiss(.missedSomething(nil)): return L10n.Weather.Weather.Radio.missedDetail
+    case let .mayMiss(.listOld(asOf)), let .mayMiss(.unfinished(asOf)): return L10n.Weather.Weather.Radio.listOldDetail(clock(asOf))
     case .mayMiss(.noList): return L10n.Weather.Weather.Radio.noListDetail
     case let .working(heardAt, minutes):
       let ago = WeatherFormatting.ago(heardAt, now: now)

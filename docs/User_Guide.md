@@ -455,7 +455,7 @@ The switch at the bottom chooses what you see. The round arrow at the top right 
 1. **Now** is the weather at the place, top to bottom:
    - a **warning** covering the place comes first, in red (tornado, extreme wind, flash flood, severe thunderstorm) or orange (any other warning), with how long is left; **See details** opens it on the map. Watches and advisories are a quieter row;
    - the temperature, sky, today's high and low and the wind, from the nearest fresh weather station, and under them how old that reading is and where it is from. The lines behind it run the way the wind blows, closer together the harder it does. Tap the temperature for the station, its distance, the time of the report and everything else it reported;
-   - one line about alerts: **No alerts here** and as of when, or why the app can't tell, and how many are out nearby or in the wider area. Tap it for the map;
+   - one line about alerts: **No alerts here** and as of when, or why the app can't tell, and how many are out nearby or in the wider area. A check mark means the app knows of nothing missed. Without it, and with **Since 8:02 PM, this phone missed something from WX-AUS** underneath, the list from 8:02 PM had no alerts here, but something sent after it never reached your phone, and it could have been an alert. Tap the line for the map, then **Ask for alerts**;
    - **This week**: the highs and lows of the days ahead as one band, colored by temperature. Tap it for each day in words, and for the point the forecast is for;
    - **From the forecaster**: the key points a Weather Service forecaster wrote, word for word, for the whole area their office covers. Tap one for the days it names as dates, a map of the area with any active alert about the same weather drawn on it, and what else the discussion says. They don't refresh by themselves: from six hours old the card says so and offers **Get the latest**;
    - **Radar**: one row, and a map when a recent picture has rain or snow on it. While a warning covers the place, the map comes before the forecast;
@@ -463,6 +463,7 @@ The switch at the bottom chooses what you see. The round arrow at the top right 
    - the last row says whether the **weather radio** is working, in green, or what is wrong, in orange. Tap it for the page below.
 2. **Map** is one map with one list under it. Pull the panel up for more of the list, or down for more of the map:
    - the list has every alert in the states you chose, those covering the place first. Tap one, or its shape on the map, and the map zooms to it while the panel shows how long is left, whether it covers your place, its details, and **Ask for full text**. **✕** goes back to the list;
+   - when your phone missed something, a line above the list says what is known, with the button that asks for it. **Some alerts may be missing** means the app can't tell since when. **This phone missed an alert message** means the lost message was about an alert: a new one, a repeat or a cancellation. **WX-AUS lists an alert this phone didn't get** names the alert, and the button asks for that one;
    - an alert that says **Details not received** is known only as an area on the map. **Get the details** asks for the rest;
    - the first button on the map chooses the states, and the map zooms to them. The line under the title says when the map was made, in orange when it is old, and **Get the latest** says how many packets a new one costs;
    - **Alerts** and **Radar** turn each layer on and off. Radar also says what the picture shows at your place, how old it is, and opens the loop and wider views;
@@ -470,7 +471,11 @@ The switch at the bottom chooses what you see. The round arrow at the top right 
 
 **Is the weather radio working?**
 
-The last row of **Now** opens the **Weather radio** page. The top says whether the bot is working, or what is wrong: it hasn't been heard for a while, your phone missed messages, its alert list is old, or your own radio isn't connected. Under that:
+The last row of **Now** opens the **Weather radio** page. The top says whether the bot is working, or what is wrong: it hasn't been heard for a while, your phone missed something, its alert list is old, or your own radio isn't connected.
+
+**Some alerts may be missing**, in orange, means your phone missed something the bot sent, or the full alert list is old or hasn't come yet. The line under it says which. What was missed may only have been a reading or a radar picture. Tap the button under it to ask for the full alert list, or for the one alert that is missing; the answer usually settles it. You can also wait: the list comes every 3 hours, and with an up-to-date bot the hourly station report often settles it sooner.
+
+Under that:
 
 - **Comes by itself**: alerts as they happen, the full alert list every 3 hours, and weather stations every hour. Each shows when the last one came, in orange when it is old;
 - **Only when someone asks**: the forecast, the forecaster's notes, radar and the alert map;

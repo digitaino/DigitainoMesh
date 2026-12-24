@@ -9,9 +9,16 @@ import MeshWX
 public enum WeatherRadioStatus: Sendable, Hashable {
   /// The reason alerts may be missing from this phone although the radio is in range.
   public enum Gap: Sendable, Hashable {
-    /// A break in its messages, a warning its list named that still counts as missing, or an unfinished upgrade.
-    case missedMessages
+    /// Its list names an alert that no radio has brought this phone.
+    case listedAlert(MeshWXWarningIdentity)
+    /// Its own count shows that an alert message was lost.
+    case lostAlert
     case listOld(asOf: Date)
+    /// Something was missed and nobody knows what: after `since`, when its list was built, where that
+    /// is sure.
+    case missedSomething(since: Date?)
+    /// Nothing was missed, and something its list or a cancel announced has not come from this radio.
+    case unfinished(asOf: Date)
     case noList
   }
 
@@ -37,9 +44,11 @@ public enum WeatherRadioStatus: Sendable, Hashable {
     if case .working = self { true } else { false }
   }
 
+  /// - Parameter held: the identities any radio's state holds unexpired
+  ///   (`WeatherAlertStatus.heldIdentities(in:at:)`).
   public static func make(
     banner: WeatherScreenSnapshot.Banner?, source: WeatherScreenSnapshot.Source?, state: WeatherBotState?,
-    isRadioConnected: Bool, now: Date
+    held: Set<MeshWXWarningIdentity> = [], tables: MeshWXTables = .shared, isRadioConnected: Bool, now: Date
   ) -> WeatherRadioStatus {
     if let banner, banner != .noBotHeard { return .blocked(banner) }
     let heardAt = source?.lastLiveHeardAt
@@ -51,11 +60,17 @@ public enum WeatherRadioStatus: Sendable, Hashable {
     let feed = state?.digest?.feed
     if feed == .neverReceived { return .noFeed }
     guard let state, let digest = state.digest else { return .mayMiss(.noList) }
-    if WeatherAlertStatus.hasMissedMessages(state, at: now) {
-      return .mayMiss(.missedMessages)
+    if let identity = WeatherAlertStatus.listedAlert(of: state, held: held, tables: tables, at: now) {
+      return .mayMiss(.listedAlert(identity))
     }
+    if state.hasLostAlert(at: now) { return .mayMiss(.lostAlert) }
     if now.timeIntervalSince(digest.builtAt) > WeatherAlertStatus.listFreshFor {
       return .mayMiss(.listOld(asOf: digest.builtAt))
+    }
+    // From the first second: the row's other state is a green check.
+    if state.numbering.hasDoubt { return .mayMiss(.missedSomething(since: state.missedSince(at: now))) }
+    if WeatherAlertStatus.hasMissedMessages(state, at: now) {
+      return .mayMiss(.unfinished(asOf: digest.builtAt))
     }
     if case let .quiet(minutes) = feed { return .working(heardAt: heardAt, feedQuietMinutes: minutes) }
     return .working(heardAt: heardAt, feedQuietMinutes: nil)

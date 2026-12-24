@@ -104,7 +104,7 @@ struct WeatherUpdatePlanTests {
   @Test
   func `a gap asks for a list however fresh the held one is`() {
     var state = withDigest(P.state(), builtMinutesAgo: 20, receivedAt: P.now.addingTimeInterval(-30))
-    state.needsDigest = true
+    state.raiseUnknown(at: P.now)
     let plan = plan(state)
     #expect(plan.steps.map(\.request) == [.digest])
     #expect(plan.justReceived.isEmpty)
@@ -127,8 +127,7 @@ struct WeatherUpdatePlanTests {
     var state = withDigest(P.state(), builtMinutesAgo: 20, entries: [entry])
     #expect(state.missingFromDigest == [identity])
     // The fixture's own messages skip a number; this test is about the listed warning alone.
-    state.needsDigest = false
-    state.gapDetectedAt = nil
+    state.numbering = WeatherNumbering()
     #expect(plan(state).items.contains(.alerts), "not heard since it ended")
     state.lastLiveHeardAt = P.now.addingTimeInterval(-60)
     #expect(!plan(state).items.contains(.alerts))

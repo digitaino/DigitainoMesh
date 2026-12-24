@@ -13,13 +13,16 @@ public enum WeatherStateChange: Sendable, Hashable {
   /// `seq` fell further behind than reordering explains, or repeated the newest `seq` with new
   /// content: the bot's counter started again. A revision 2 bot picks a random start every time it
   /// starts; a revision 3 bot saves its counter, so this is rare from one. A new stream starts at
-  /// this message, which is applied normally; what went out around the restart is unknown, so it
-  /// counts as a gap.
+  /// this message, which is applied normally; what went out around the restart is unknown, and only
+  /// a digest settles that.
   case sequenceRestart(last: UInt8, received: UInt8)
-  /// A `seq` a little behind the newest accepted one and not a known copy: a late resend or a
-  /// reordered delivery. It is applied where it cannot undo something newer (`apply`), and the
-  /// gap it reveals asks for a digest.
+  /// A `seq` a little behind the newest accepted one, not a known copy, and no number known to be
+  /// missing. It is applied where it cannot undo something newer (`apply`), and what it reveals is
+  /// unknown until a digest.
   case outOfOrder(seq: UInt8)
+  /// A message that was missing arrived behind a newer one: a late resend or a reordered delivery. Its
+  /// number is no longer missing. It is applied like any out-of-order message.
+  case lateArrival(seq: UInt8)
   case warningStored(MeshWXWarningIdentity, replacedExisting: Bool)
   /// A held warning ended. `reason` is the cancel's, or nil when a digest omitted it.
   case warningRemoved(MeshWXWarningIdentity, reason: MeshWXCancelReason?)
@@ -76,7 +79,10 @@ public typealias WeatherAreaCentre =
 /// arguments, which is what makes each spec rule a one-line test.
 public enum WeatherStateReducer {
   /// How many accepted messages count as "already seen".
-  static let duplicateWindow = 16
+  ///
+  /// One more than ``reorderWindow``, so every place a late message can take is normally remembered
+  /// and a second copy of it is a copy.
+  static let duplicateWindow = 33
   /// After this long without hearing the bot, a repeated `seq` is a new message that wrapped
   /// around, not a copy.
   static let duplicateWindowReset: TimeInterval = 6 * 60 * 60
@@ -91,8 +97,9 @@ public enum WeatherStateReducer {
   /// clocks and the minute the bot truncates `now` to. Nothing else: the bot keeps no answer
   /// cache (spec §14, revision 2), so a digest is built when it is sent.
   ///
-  /// The same margin decides whether a digest was built after a numbering gap, except for the
-  /// answer to this phone's own request, which rests on the order of events (`WeatherListAsks`).
+  /// The same margin decides whether a digest was built after a number was noticed missing. The
+  /// answer to this phone's own request rests on the order of events (`WeatherListAsks`), and a
+  /// digest that states the alert count on its place in the numbering: neither needs it.
   static let digestMargin: TimeInterval = 2 * 60
   /// How long a cancel is remembered, so a late copy of the warning it ended is not stored again.
   static let recentCancelRetention: TimeInterval = 60 * 60
@@ -131,6 +138,11 @@ public enum WeatherStateReducer {
     case restart
   }
 
+  /// Where a message stands in the bot's run (``WeatherNumbering``).
+  private enum Placing {
+    case first, next, ahead, silence, restart, late, unplaced
+  }
+
   /// Where a `seq` falls against the newest accepted one, from `forward = seq − last` mod 256:
   /// 1 is the next message; 2…128 is ahead, past a gap; 224…255 is behind by at most
   /// `reorderWindow`, out of order. 129…223 is behind by more than reordering explains, and 0 —
@@ -154,54 +166,92 @@ public enum WeatherStateReducer {
   /// other; observations, forecasts and text already keep the newest by their own times; a
   /// coverage statement has no time of its own, so it yields to one already held.
   ///
-  /// - Parameter answersOwnRequest: `message` is the digest that answers this phone's own request,
-  ///   and no gap was noticed since that request was first sent. The digest then clears the held
-  ///   gap however recent, unless this message reveals a gap itself or the digest leaves out a
-  ///   warning heard just before it was built.
+  /// - Parameters:
+  ///   - answersOwnRequest: `message` is the digest that answers this phone's own request, and no gap
+  ///     was noticed since that request was first sent. The digest then settles everything missing
+  ///     before it however recent, unless this message reveals a gap itself or the digest leaves out
+  ///     a warning heard just before it was built.
+  ///   - isBacklog: `message` was drained from the radio's queue. `state.lastLiveHeardAt` is as it
+  ///     stood before the message.
   public static func apply(
     _ message: MeshWXMessage,
     to state: inout WeatherBotState,
     receivedAt: Date,
     areaCentre: WeatherAreaCentre? = nil,
-    answersOwnRequest: Bool = false
+    answersOwnRequest: Bool = false,
+    isBacklog: Bool = false
   ) -> [WeatherStateChange] {
     let seq = message.header.seq
     let fingerprint = fingerprint(of: message)
-    let isLongSilence = state.lastHeardAt.map { receivedAt.timeIntervalSince($0) > duplicateWindowReset } ?? false
+    let isLongSilence = isLongSilence(state, at: receivedAt)
     if isLongSilence { state.recentMessages = [] }
     if state.recentMessages.contains(where: { $0.isCopy(seq: seq, fingerprint: fingerprint) }) {
       return [.duplicate(seq: seq)]
     }
 
     var changes: [WeatherStateChange] = []
-    var isOutOfOrder = false
-    var noticedGap = false
-    if let lastSeq = state.lastSeq {
+    if !state.numbering.agrees(with: state.lastSeq) {
+      state.numbering = WeatherNumbering(
+        lastSeq: state.lastSeq, hasGap: state.needsDigest, gapAt: state.gapDetectedAt)
+    }
+    defer {
+      state.numbering.trim()
+      state.updateNumberingMirrors()
+    }
+    let isStale = isStaleCarrier(message.payload, state: state, isBacklog: isBacklog)
+    let placing: Placing
+    /// This message's place in the bot's run; nil when it has none.
+    let place: Int?
+    if let lastSeq = state.lastSeq, let newest = state.numbering.position {
       let forward = seq &- lastSeq
+      let restartPlace = newest + (forward == 0 ? 256 : Int(forward))
       // After a long silence nothing about the old `seq` can be trusted: anything but the next
       // number is a gap.
       switch isLongSilence && forward != 1 ? .ahead : position(forward: forward) {
       case .next:
+        (placing, place) = (.next, newest + 1)
+        state.numbering.position = place
         state.lastSeq = seq
       case .ahead:
         changes.append(.sequenceGap(expected: lastSeq &+ 1, received: seq))
-        noticedGap = true
-        markGap(&state, at: receivedAt)
+        if isLongSilence {
+          (placing, place) = (.silence, restartPlace)
+          startOver(&state.numbering, at: restartPlace, noticedAt: receivedAt)
+        } else {
+          (placing, place) = (.ahead, newest + Int(forward))
+          state.numbering.skip(to: newest + Int(forward), at: receivedAt)
+        }
         state.lastSeq = seq
       case .behind:
-        isOutOfOrder = true
-        noticedGap = true
-        changes.append(.outOfOrder(seq: seq))
-        markGap(&state, at: receivedAt)
+        let behind = newest - (256 - Int(forward))
+        if canBeLate(state, at: receivedAt, isBacklog: isBacklog),
+           let index = state.numbering.missing.firstIndex(where: { $0.position == behind }) {
+          (placing, place) = (.late, behind)
+          state.numbering.missing.remove(at: index)
+          changes.append(.lateArrival(seq: seq))
+        } else {
+          (placing, place) = (.unplaced, nil)
+          state.numbering.forget()
+          state.numbering.raiseUnknown(at: receivedAt)
+          changes.append(.outOfOrder(seq: seq))
+        }
       case .restart:
+        (placing, place) = (.restart, restartPlace)
+        startOver(&state.numbering, at: restartPlace, noticedAt: receivedAt)
         changes.append(.sequenceRestart(last: lastSeq, received: seq))
-        noticedGap = true
-        markGap(&state, at: receivedAt)
         state.lastSeq = seq
         state.recentMessages = []
       }
     } else {
+      (placing, place) = (.first, Int(seq))
+      state.numbering.position = place
       state.lastSeq = seq
+    }
+    let isOutOfOrder = placing == .late || placing == .unplaced
+    if let place {
+      notePlace(
+        place, of: message, in: &state.numbering, receivedAt: receivedAt, isBacklog: isBacklog,
+        isLate: placing == .late, isStale: isStale)
     }
     state.recentMessages.append(WeatherSeenMessage(seq: seq, fingerprint: fingerprint))
     if state.recentMessages.count > duplicateWindow {
@@ -234,7 +284,10 @@ public enum WeatherStateReducer {
     case let .digest(digest):
       changes.append(applyDigest(
         digest, to: &state, receivedAt: receivedAt, areaCentre: areaCentre,
-        answersOwnRequest: answersOwnRequest && !noticedGap))
+        place: place,
+        settlesByCount: digest.alertsSent != nil && !isStale
+          && [.next, .ahead, .silence, .late].contains(placing),
+        answersOwnRequest: answersOwnRequest && [.first, .next, .late].contains(placing)))
     case let .observations(batch):
       changes.append(store(batch, in: &state, receivedAt: receivedAt, source: source))
     case let .forecast(forecast):
@@ -295,9 +348,78 @@ public enum WeatherStateReducer {
     return hash
   }
 
-  private static func markGap(_ state: inout WeatherBotState, at date: Date) {
-    state.needsDigest = true
-    state.gapDetectedAt = max(state.gapDetectedAt ?? date, date)
+  // MARK: - Numbering (spec §17.2, §17.4, §17.8)
+
+  /// Whether the bot has gone unheard for so long that its numbers say nothing about each other.
+  static func isLongSilence(_ state: WeatherBotState, at receivedAt: Date) -> Bool {
+    state.lastHeardAt.map { receivedAt.timeIntervalSince($0) > duplicateWindowReset } ?? false
+  }
+
+  /// The run starts again at `place`: nothing is known of what was sent before it.
+  private static func startOver(_ numbering: inout WeatherNumbering, at place: Int, noticedAt: Date) {
+    numbering.forget()
+    numbering.unknown = WeatherNumbering.Unknown(before: place, noticedAt: noticedAt)
+    numbering.position = place
+  }
+
+  /// Whether a message behind the newest one can be a late one: heard live, soon after the bot was
+  /// last heard live. Past that its number may have been used again for a new message.
+  private static func canBeLate(_ state: WeatherBotState, at receivedAt: Date, isBacklog: Bool) -> Bool {
+    guard !isBacklog, let heardAt = state.lastLiveHeardAt else { return false }
+    return (0...WeatherNumbering.lateFillWindow).contains(receivedAt.timeIntervalSince(heardAt))
+  }
+
+  /// The count a message states, for a type that can state one: a list or a batch of readings.
+  private static func carried(_ payload: MeshWXPayload) -> (count: UInt8?, minutes: UInt32)? {
+    switch payload {
+    case let .digest(digest): (digest.alertsSent, digest.nowMinutes)
+    case let .observations(batch): (batch.alertsSent, batch.timestampMinutes)
+    default: nil
+    }
+  }
+
+  /// Whether a list or a batch from the radio's queue may be older than its place says. A queue holds
+  /// what came after the last message heard live, so one built before that comes from another radio's
+  /// queue. A batch states its newest report's time, some ten minutes before it is sent, so the first
+  /// after a disconnect can read as stale, which only leaves a doubt standing.
+  private static func isStaleCarrier(
+    _ payload: MeshWXPayload, state: WeatherBotState, isBacklog: Bool
+  ) -> Bool {
+    guard isBacklog, let carried = carried(payload) else { return false }
+    let time = Date(unixMinutes: carried.minutes)
+    if let heardAt = state.lastLiveHeardAt, time <= heardAt.addingTimeInterval(digestMargin) { return true }
+    guard case .digest = payload, let last = state.numbering.carriers.last else { return false }
+    return time < last.time
+  }
+
+  /// What a message at a known place says about the numbers around it: an alert the count includes, a
+  /// piece of an answer, or a message that states the count.
+  private static func notePlace(
+    _ place: Int, of message: MeshWXMessage, in numbering: inout WeatherNumbering,
+    receivedAt: Date, isBacklog: Bool, isLate: Bool, isStale: Bool
+  ) {
+    func piece(group: UInt8, index: UInt8, total: UInt8) {
+      guard index < total, message.header.seq == group &+ index else { return }
+      numbering.notePiece(at: place, index: Int(index))
+    }
+    switch message.payload {
+    case .warning, .cancel:
+      // One from the queue may be another radio's, so its place cannot be counted on.
+      if isBacklog { numbering.breakChain(at: place) } else { numbering.noteAlert(at: place) }
+    case let .text(chunk), let .unreadableText(chunk):
+      piece(group: chunk.group, index: chunk.index, total: chunk.total)
+    case let .areaSweep(sweep):
+      piece(group: sweep.group, index: sweep.index, total: sweep.total)
+    default:
+      guard let carried = carried(message.payload) else { return }
+      guard let count = carried.count, !isStale, !isAhead(carried.minutes, of: receivedAt) else {
+        numbering.breakChain(at: place)
+        return
+      }
+      numbering.noteCarrier(
+        at: place, count: count, time: min(Date(unixMinutes: carried.minutes), receivedAt),
+        receivedAt: receivedAt, isLate: isLate)
+    }
   }
 
   // MARK: - Times ahead of the phone's clock (spec §17.5)
@@ -364,6 +486,7 @@ public enum WeatherStateReducer {
     if let digest = state.digest, ahead(digest.digest.nowMinutes) {
       state.digest = nil
       state.missingFromDigest = []
+      state.numbering.listPosition = nil
     }
     for (index, stored) in state.observations {
       if ahead(stored.timestampMinutes) {
@@ -688,14 +811,23 @@ public enum WeatherStateReducer {
 
   // MARK: - Digest
 
+  /// - Parameters:
+  ///   - place: the list's place in the bot's run; nil when it is not known.
+  ///   - settlesByCount: the list states the alert count and its place can be relied on.
   private static func applyDigest(
     _ digest: MeshWXDigest,
     to state: inout WeatherBotState,
     receivedAt: Date,
     areaCentre: WeatherAreaCentre?,
+    place: Int?,
+    settlesByCount: Bool,
     answersOwnRequest: Bool
   ) -> WeatherStateChange {
     if let held = state.digest, digest.nowMinutes < held.digest.nowMinutes {
+      return .digestIgnoredOlder(builtMinutes: digest.nowMinutes)
+    }
+    // Two lists of one minute can arrive in the wrong order.
+    if let place, let held = state.numbering.listPosition, place < held {
       return .digestIgnoredOlder(builtMinutes: digest.nowMinutes)
     }
     let speaksBefore = Date(unixMinutes: digest.nowMinutes).addingTimeInterval(-digestMargin)
@@ -751,23 +883,23 @@ public enum WeatherStateReducer {
     state.pendingUpgrades = state.pendingUpgrades.filter {
       $0.value.cancelledAt >= speaksBefore || !speaksFor($0.value.warning)
     }
-    // A list that may have been cut may have left out the very warning the gap hid, so it settles
-    // no gap.
-    if !mayBeCut {
+    // A list that may have been cut may have left out the very warning that was missed, and one
+    // without a place does not say what was sent before it: neither settles anything.
+    if !mayBeCut, let place {
       // `state.warnings` here is what is left after the list has ended what it can. A warning heard
       // just before the list was built, and absent from it, means its cancel was lost or the list
-      // was built before it: either way this answer cannot vouch for the gap.
+      // was built before it: either way the list cannot vouch for what is missing.
       let isInDoubt = state.warnings.values.contains {
         !listed.contains($0.identity) && $0.receivedAt >= speaksBefore
           && $0.warning.expiresMinutes > digest.nowMinutes && speaksFor($0.warning)
       }
-      let settlesAsAnswer = answersOwnRequest && !isInDoubt
-      let isSettled = state.gapDetectedAt.map { settlesAsAnswer || $0 < speaksBefore } ?? true
-      if isSettled {
-        state.needsDigest = false
-        state.gapDetectedAt = nil
+      if settlesByCount || answersOwnRequest, !isInDoubt {
+        state.numbering.settle(before: place)
+      } else {
+        state.numbering.settle(before: place, noticedBefore: speaksBefore)
       }
     }
+    state.numbering.listPosition = place
     state.digest = WeatherStoredDigest(digest: digest, receivedAt: receivedAt)
     state.missingFromDigest = missing
     return .digestApplied(missing: missing, removed: removed)

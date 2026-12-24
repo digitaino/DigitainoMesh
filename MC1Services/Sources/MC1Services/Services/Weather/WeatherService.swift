@@ -848,8 +848,8 @@ public actor WeatherService {
     let botID = message.header.bot
     let receivedAt = now()
     var state = states[botID] ?? WeatherBotState(botID: botID)
-    // A live list may be the answer to this phone's own request, which clears the gaps noticed
-    // before that request went out (`WeatherListAsks`). A backlog was sent before it was drained.
+    // A live list may be the answer to this phone's own request, which settles what was noticed
+    // missing before that request went out (`WeatherListAsks`). A backlog was sent before it was drained.
     var ask: WeatherListAsks.Ask?
     if !isBacklog, case let .digest(digest) = message.payload {
       ask = listAsks.answering(botID: botID, builtAt: Date(unixMinutes: digest.nowMinutes), at: receivedAt)
@@ -858,10 +858,12 @@ public actor WeatherService {
     let before = state
     let changes = WeatherStateReducer.apply(
       message, to: &state, receivedAt: receivedAt, areaCentre: areaCentre,
-      answersOwnRequest: answersOwnRequest)
+      answersOwnRequest: answersOwnRequest, isBacklog: isBacklog)
     for change in changes {
       switch change {
-      case .sequenceGap, .sequenceRestart, .outOfOrder: listAsks.gapNoticed(botID: botID)
+      case .sequenceRestart, .outOfOrder: listAsks.gapNoticed(botID: botID)
+      // A gap this message explained itself leaves nothing for the request's answer to account for.
+      case .sequenceGap: if Self.leavesGap(before: before, after: state) { listAsks.gapNoticed(botID: botID) }
       case .digestApplied: if let ask { listAsks.close(id: ask.id) }
       default: break
       }
@@ -907,6 +909,14 @@ public actor WeatherService {
     eventBroadcaster.yield(.received(botID: botID, message: message, changes: changes, isBacklog: isBacklog))
     await persist()
     return changes
+  }
+
+  /// Whether a message that skipped ahead left something newly in doubt: a number after the newest one
+  /// before it, or everything before it.
+  private static func leavesGap(before: WeatherBotState, after: WeatherBotState) -> Bool {
+    let newest = before.numbering.position ?? .min
+    return after.numbering.openNumbers.contains { $0.position > newest }
+      || after.numbering.unknown.map { $0.before == after.numbering.position } ?? false
   }
 
   /// Fills the answer slots a live message fills — keyed off the reducer's changes, so only what
@@ -1187,7 +1197,8 @@ public actor WeatherService {
   /// Whether an alert request goes out although its answer arrived in the last five minutes,
   /// because that answer cannot speak for what the addressed bot's state has outstanding now:
   ///
-  /// - A gap: whatever arrived did not clear it, and the answer to a request sent now can.
+  /// - Something missed that nothing has explained: whatever arrived did not settle it, and the
+  ///   answer to a request sent now can.
   /// - For all but `>w <identity>`: a warning a list named that still counts as missing, or an
   ///   upgrade whose replacement never came. Whatever arrived evidently did not carry it.
   private func answerLeavesSomethingOutstanding(
@@ -1200,7 +1211,7 @@ public actor WeatherService {
     default: return false
     }
     guard let state = states[botID] else { return false }
-    if state.needsDigest { return true }
+    if state.numbering.hasDoubt { return true }
     switch request {
     // `>d` is where asking for missing warnings one at a time ends, once the bot has said it has
     // none of them, so it must not wait out the five minutes either.

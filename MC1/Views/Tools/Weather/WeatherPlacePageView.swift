@@ -411,6 +411,10 @@ struct WeatherAlertsLineSection: View {
                   Text(L10n.Weather.Weather.Stations.asOf(asOf))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                } else if let caution = line.caution {
+                  Text(caution)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
               }
               .fixedSize(horizontal: false, vertical: true)
@@ -431,7 +435,7 @@ struct WeatherAlertsLineSection: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         // In full for VoiceOver: as of when, and that "nearby" is the wider area.
-        .accessibilityLabel([line.status, line.elsewhere].compactMap(\.self).joined(separator: ". "))
+        .accessibilityLabel([line.status, line.caution, line.elsewhere].compactMap(\.self).joined(separator: ". "))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("weather.alertsLine")
       }

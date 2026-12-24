@@ -376,12 +376,16 @@ public enum WeatherAlertStatus: Sendable, Hashable {
   /// may not reach it at all.
   case feedNeverReceived
   case radioOffline(listAsOf: Date)
-  /// A bot covering the place, heard live in the last ``gapWindow``, missed messages: a gap, a
-  /// warning its list named that still counts as missing, or an upgrade whose replacement never came.
-  /// `botID` is that bot, which the line names and its Ask asks (phase 2) — the page's source when
-  /// it is one of them.
-  case missedMessages(botID: UInt16)
+  /// A bot covering the place lists an alert that no bot has brought this phone. `botID` is that bot,
+  /// here and in the next two: the line names it and its Ask asks it (``gapBot(among:states:sourceBotID:listBotID:now:where:)``).
+  case listedAlert(botID: UInt16, identity: MeshWXWarningIdentity)
+  /// The bot's own count shows that a Warning or Cancel was lost.
+  case lostAlert(botID: UInt16)
   case listOld(asOf: Date)
+  /// Something from the bot was missed and nobody knows what. `since` is when its list was built, when
+  /// everything missing was surely sent after it. `showsNone`: that list still says there was nothing
+  /// here at that time. `isWaiting`: all of it may only be late, so nothing is said of it yet.
+  case missedSomething(botID: UInt16, since: Date?, showsNone: Bool, isWaiting: Bool)
   case locationOld(since: Date)
   /// No bot's evidence places this place: none has stated its coverage or sent a multi-station
   /// batch in the last day, a statement's lists were cut, or the outlines have not loaded. The
@@ -408,6 +412,14 @@ public enum WeatherAlertStatus: Sendable, Hashable {
   /// and nothing this phone asks will reach it.
   public static let gapWindow: TimeInterval = 3 * 60 * 60
 
+  /// The bot the line is about, for the statuses that are about one.
+  public var namedBotID: UInt16? {
+    switch self {
+    case let .listedAlert(botID, _), let .lostAlert(botID), let .missedSomething(botID, _, _, _): botID
+    default: nil
+    }
+  }
+
   public static func evaluate(
     place: WeatherPlace?,
     coverage: WeatherCoverage,
@@ -432,17 +444,54 @@ public enum WeatherAlertStatus: Sendable, Hashable {
     let relevantIDs = states.keys.filter { covering.isEmpty || covering.contains($0) }.sorted()
     let relevant = relevantIDs.compactMap { states[$0] }
     let withDigest = relevant.compactMap { state in state.digest.map { (state, $0) } }
-    guard let (_, digest) = withDigest.max(by: { $0.1.builtAt < $1.1.builtAt }) else { return .notChecked }
+    guard let (listState, digest) = withDigest.max(by: { $0.1.builtAt < $1.1.builtAt }) else { return .notChecked }
 
     if digest.feed == .neverReceived { return .feedNeverReceived }
     if !isRadioConnected { return .radioOffline(listAsOf: digest.builtAt) }
-    if let gapBotID = gapBot(among: relevantIDs, states: states, sourceBotID: sourceBotID, now: now) {
-      return .missedMessages(botID: gapBotID)
+    func isOld(_ list: WeatherStoredDigest) -> Bool {
+      now.timeIntervalSince(list.builtAt) > listFreshFor || (sessionStartedAt.map { list.receivedAt < $0 } ?? true)
     }
-    let listedBeforeSession = sessionStartedAt.map { digest.receivedAt < $0 } ?? true
-    if now.timeIntervalSince(digest.builtAt) > listFreshFor || listedBeforeSession {
-      return .listOld(asOf: digest.builtAt)
+    func gapBot(where test: (WeatherBotState) -> Bool) -> UInt16? {
+      Self.gapBot(
+        among: relevantIDs, states: states, sourceBotID: sourceBotID,
+        listBotID: isOld(digest) ? nil : listState.botID, now: now, where: test)
     }
+    let held = heldIdentities(in: states, at: now)
+    func listed(_ state: WeatherBotState) -> MeshWXWarningIdentity? {
+      listedAlert(of: state, held: held, tables: tables, at: now)
+    }
+    if let botID = gapBot(where: { listed($0) != nil }), let identity = states[botID].flatMap(listed) {
+      return .listedAlert(botID: botID, identity: identity)
+    }
+    if let botID = gapBot(where: { $0.hasLostAlert(at: now) }) { return .lostAlert(botID: botID) }
+    if isOld(digest) { return .listOld(asOf: digest.builtAt) }
+
+    let base = whenNothingIsMissed(
+      place: place, verdict: verdict, coverage: coverage, digest: digest, items: items)
+    guard let botID = gapBot(where: { hasMissedMessages($0, at: now) && !$0.isWaiting(at: now) })
+      ?? gapBot(where: { hasMissedMessages($0, at: now) }), let state = states[botID]
+    else { return base }
+    let isCalm: Bool = switch base {
+    case .clear, .noneHere: true
+    case .rowsSpeak:
+      !items.contains { !$0.isEnded && [.here, .checking, .unplaced].contains($0.placement) }
+    default: false
+    }
+    let since = state.missedSince(at: now)
+    let showsNone = isCalm && since != nil && state.digest.map { !isOld($0) } ?? false
+    if state.isWaiting(at: now) {
+      // It says nothing of the alerts here, so there is nothing to qualify yet.
+      if !isCalm { return base }
+      if showsNone { return .missedSomething(botID: botID, since: since, showsNone: true, isWaiting: true) }
+    }
+    return .missedSomething(botID: botID, since: since, showsNone: showsNone, isWaiting: false)
+  }
+
+  /// The status of a place whose bots missed nothing and whose list is fresh.
+  private static func whenNothingIsMissed(
+    place: WeatherPlace, verdict: WeatherCoverageVerdict, coverage: WeatherCoverage,
+    digest: WeatherStoredDigest, items: [WeatherAlertItem]
+  ) -> WeatherAlertStatus {
     if place.kind == .lastKnown, let locatedAt = place.locatedAt { return .locationOld(since: locatedAt) }
     if verdict == .unknown { return .coverageUnknown }
 
@@ -462,22 +511,44 @@ public enum WeatherAlertStatus: Sendable, Hashable {
     return .clear(asOf: digest.builtAt)
   }
 
-  /// Whether a bot's state has something outstanding at `now`: a gap, a warning its list named that
-  /// still counts as missing (`WeatherBotState.missingWarnings(at:)`), or an upgrade whose
-  /// replacement never came.
+  /// Whether a bot's state has something outstanding at `now`: a doubt in its numbering
+  /// (`WeatherNumbering.hasDoubt`), a warning its list named that still counts as missing
+  /// (`WeatherBotState.missingWarnings(at:)`), or an upgrade whose replacement never came.
   public static func hasMissedMessages(_ state: WeatherBotState, at now: Date) -> Bool {
-    state.needsDigest || !state.pendingUpgrades.isEmpty || !state.missingWarnings(at: now).isEmpty
+    state.numbering.hasDoubt || !state.pendingUpgrades.isEmpty || !state.missingWarnings(at: now).isEmpty
   }
 
-  /// The bot whose missed messages the line is about (phase 2): among `botIDs`, those heard live
-  /// in the last ``gapWindow`` with something outstanding — the source first when it is one of
-  /// them, else the one heard live most recently. Nil when none.
-  public static func gapBot(
-    among botIDs: [UInt16], states: [UInt16: WeatherBotState], sourceBotID: UInt16?, now: Date
+  /// The identities any bot's state holds unexpired at `now`.
+  public static func heldIdentities(
+    in states: [UInt16: WeatherBotState], at now: Date
+  ) -> Set<MeshWXWarningIdentity> {
+    Set(states.values.flatMap { $0.warnings.values.filter { !$0.isExpired(at: now) }.map(\.identity) })
+  }
+
+  /// The alert to name among those a bot lists and this phone does not have from any bot, the most
+  /// important first. `held` is ``heldIdentities(in:at:)``.
+  static func listedAlert(
+    of state: WeatherBotState, held: Set<MeshWXWarningIdentity>, tables: MeshWXTables, at now: Date
+  ) -> MeshWXWarningIdentity? {
+    state.missingWarnings(at: now)
+      .filter { !held.contains($0) }
+      .min { WeatherAlertRequests.isAskedBefore($0, $1, placeOffice: nil, tables: tables) }
+  }
+
+  /// The bot a line about something missed is about (phase 2): among `botIDs`, those heard live in the
+  /// last ``gapWindow`` that pass `test`, the source first when it is one of them, else the one heard
+  /// live most recently. Nil when none.
+  ///
+  /// - Parameter listBotID: the bot whose list the status rests on, while that list is not old. The
+  ///   window does not apply to it: what is shown is its word, so its doubts count.
+  static func gapBot(
+    among botIDs: [UInt16], states: [UInt16: WeatherBotState], sourceBotID: UInt16?,
+    listBotID: UInt16?, now: Date, where test: (WeatherBotState) -> Bool
   ) -> UInt16? {
     let gapped = botIDs.filter { botID in
-      guard let state = states[botID], let heard = state.lastLiveHeardAt else { return false }
-      return now.timeIntervalSince(heard) <= gapWindow && hasMissedMessages(state, at: now)
+      guard let state = states[botID] else { return false }
+      let isInRange = state.lastLiveHeardAt.map { now.timeIntervalSince($0) <= gapWindow } ?? false
+      return (isInRange || botID == listBotID) && test(state)
     }
     if let sourceBotID, gapped.contains(sourceBotID) { return sourceBotID }
     return gapped.max { lhs, rhs in

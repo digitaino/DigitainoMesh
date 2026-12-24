@@ -113,6 +113,7 @@ enum WeatherFixture {
     timestampMinutes: UInt32 = t0Minutes,
     stations: [(UInt16, Int8?)],
     ages: [UInt16]? = nil,
+    alertsSent: UInt8? = nil,
     source: MeshWXDataSource = .unstated,
     bot: UInt16 = botID
   ) -> MeshWXMessage {
@@ -124,7 +125,8 @@ enum WeatherFixture {
         stations: stations.enumerated().map { position, station in
           MeshWXStationObservation(
             stationIndex: station.0, tempF: station.1, sky: .few, ageMinutes: ages?[position])
-        }
+        },
+        alertsSent: alertsSent
       ))
     )
   }

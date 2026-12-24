@@ -314,6 +314,10 @@ struct WeatherStateReducerTests {
     #expect(with.state.recentMessages.last != without.state.recentMessages.last)
     with.state.recentMessages = without.state.recentMessages
     with.state.digest?.digest.alertsSent = nil
+    // The numbering remembers the count itself.
+    #expect(with.state.numbering.carriers.map(\.count) == [37])
+    with.state.numbering.carriers = without.state.numbering.carriers
+    with.state.numbering.isChainBroken = without.state.numbering.isChainBroken
     #expect(with.state == without.state)
   }
 
@@ -1028,7 +1032,7 @@ struct WeatherStateReducerOrderingTests {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .secondsSince1970
     var json = try #require(try JSONSerialization.jsonObject(with: encoder.encode(state)) as? [String: Any])
-    for key in ["recentMessages", "gapDetectedAt", "pendingUpgrades", "recentCancels"] { json.removeValue(forKey: key) }
+    for key in ["numbering", "recentMessages", "gapDetectedAt", "pendingUpgrades", "recentCancels"] { json.removeValue(forKey: key) }
     // Before fingerprints the window was bare seq values.
     json["recentSeqs"] = [3, 4]
     func strip(_ collection: String, _ field: String) {
@@ -2148,7 +2152,8 @@ extension WeatherStateReducerTests {
   func `a list that may have been cut leaves a gap without a time open`() {
     for count in [23, 24] {
       var state = gapped()
-      state.gapDetectedAt = nil
+      state.numbering.missing = []
+      state.raiseUnknown(at: nil)
       _ = WeatherStateReducer.apply(F.digest(seq: 4, entries: heatAdvisories(count)), to: &state, receivedAt: F.t0)
       #expect(state.needsDigest == (count == 24))
     }
@@ -2192,5 +2197,91 @@ extension WeatherStateReducerTests {
     #expect(unlisted.needsDigest)
     #expect(!answered(polygon: F.austinPolygon, listed: true).needsDigest)
     #expect(!answered(polygon: houston, listed: false).needsDigest, "the list does not speak for Houston")
+  }
+
+  // MARK: Lists that state the alert count
+
+  /// Applies each message live, at its seconds after `t0`.
+  private func heardLive(
+    _ messages: [(MeshWXMessage, TimeInterval)], in state: WeatherBotState = WeatherBotState(botID: F.botID)
+  ) -> WeatherBotState {
+    var state = state
+    for (message, seconds) in messages {
+      let receivedAt = F.t0.addingTimeInterval(seconds)
+      _ = WeatherStateReducer.apply(message, to: &state, receivedAt: receivedAt)
+      state.lastLiveHeardAt = receivedAt
+    }
+    return state
+  }
+
+  private func readings(_ seq: UInt8) -> MeshWXMessage { F.observations(seq: seq, stations: [(202, 88)]) }
+
+  @Test
+  func `a list in order with a count settles everything before it`() {
+    let gap: [(MeshWXMessage, TimeInterval)] = [(readings(1), 0), (readings(3), 0)]
+    func list(_ seq: UInt8, _ count: UInt8?, at seconds: TimeInterval) -> (MeshWXMessage, TimeInterval) {
+      (F.digest(seq: seq, nowMinutes: F.t0Minutes + UInt32(seconds / 60), entries: [], alertsSent: count), seconds)
+    }
+    #expect(!heardLive(gap + [list(4, 5, at: 10)]).numbering.hasDoubt, "ten seconds after the gap, unasked")
+    #expect(heardLive(gap + [list(4, nil, at: 10)]).numbering.hasDoubt, "without a count it keeps the two minutes")
+    #expect(!heardLive(gap + [list(6, 5, at: 10)]).numbering.hasDoubt, "it reveals a gap itself")
+    #expect(!heardLive(gap + [list(90, 5, at: 7 * 3600)]).numbering.hasDoubt, "after a long silence")
+
+    for (minutes, settles) in [(UInt32(3), true), (1, false)] {
+      var state = heardLive(gap)
+      _ = WeatherStateReducer.apply(
+        F.digest(seq: 4, nowMinutes: F.t0Minutes + minutes, entries: [], alertsSent: 5), to: &state,
+        receivedAt: F.t0.addingTimeInterval(600), isBacklog: true)
+      #expect(state.numbering.hasDoubt == !settles, "from the queue, built \(minutes) minutes after the last heard live")
+    }
+  }
+
+  @Test
+  func `it settles nothing when cut, in doubt, unplaced or at a restart`() {
+    let gap: [(MeshWXMessage, TimeInterval)] = [(readings(1), 0), (readings(3), 0)]
+    let cut = heardLive(gap + [(F.digest(seq: 4, entries: heatAdvisories(24), alertsSent: 5), 10)])
+    #expect(cut.numbering.hasDoubt)
+    let inDoubt = heardLive([(F.warning(seq: 1), 0), (readings(3), 0), (F.digest(seq: 4, entries: [], alertsSent: 5), 10)])
+    #expect(inDoubt.warnings[F.svw42] != nil)
+    #expect(inDoubt.numbering.hasDoubt)
+    let restart = heardLive(gap + [(F.digest(seq: 200, entries: [], alertsSent: 5), 10)])
+    #expect(restart.numbering.unknown != nil)
+
+    // Under a number already heard: it is held, and says nothing of what is missing.
+    let unplaced = heardLive(gap + [(F.digest(seq: 1, nowMinutes: F.t0Minutes + 5, entries: [], alertsSent: 5), 300)])
+    #expect(unplaced.digest != nil)
+    #expect(unplaced.numbering.listPosition == nil)
+    #expect(unplaced.numbering.hasDoubt)
+  }
+
+  @Test
+  func `a late list settles only what is before it`() {
+    let state = heardLive([
+      (readings(1), 0), (readings(6), 2), (F.digest(seq: 4, entries: [], alertsSent: 5), 10)
+    ])
+    #expect(state.numbering.openNumbers.map(\.position) == [5])
+    #expect(state.numbering.listPosition == 4)
+    #expect(state.missedSince(at: F.t0.addingTimeInterval(60)) == F.t0)
+  }
+
+  @Test
+  func `an earlier list of the same minute does not replace a later one`() {
+    var state = heardLive([(readings(10), 0), (F.digest(seq: 12, entries: [(F.svw42, 45)]), 4)])
+    #expect(state.missingFromDigest == [F.svw42])
+    let changes = WeatherStateReducer.apply(
+      F.digest(seq: 11, entries: []), to: &state, receivedAt: F.t0.addingTimeInterval(10))
+    #expect(changes == [.lateArrival(seq: 11), .digestIgnoredOlder(builtMinutes: F.t0Minutes)])
+    #expect(state.missingFromDigest == [F.svw42])
+    #expect(state.digest?.digest.entries.count == 1)
+  }
+
+  @Test
+  func `the two-minute rule judges each number by its own time`() {
+    let state = heardLive([
+      (readings(1), 0), (readings(3), 0), (readings(5), 170),
+      (F.digest(seq: 6, nowMinutes: F.t0Minutes + 3, entries: []), 180)
+    ])
+    #expect(state.numbering.openNumbers.map(\.position) == [4])
+    #expect(state.gapDetectedAt == F.t0.addingTimeInterval(170))
   }
 }

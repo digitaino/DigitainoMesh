@@ -208,6 +208,9 @@ public struct WeatherScreenSnapshot: Sendable {
   /// Set when the source bot has not been heard live for 90 minutes: it may not answer. A
   /// backlog drained at connect is stamped with the drain time and does not count.
   public var sourceQuietSince: Date?
+  /// When something a radio is missing has been missing long enough to be said
+  /// (`WeatherBotState.cautionDueAt(at:)`), the earliest of any radio's: the page is built again then.
+  public var cautionDueAt: Date?
   public var now: Date
 
   public static let quietAfter: TimeInterval = 90 * 60
@@ -320,6 +323,7 @@ public struct WeatherScreenSnapshot: Sendable {
         guard let heard = source.lastLiveHeardAt, now.timeIntervalSince(heard) > quietAfter else { return nil }
         return heard
       },
+      cautionDueAt: inputs.states.values.compactMap { $0.cautionDueAt(at: now) }.min(),
       now: now
     )
   }

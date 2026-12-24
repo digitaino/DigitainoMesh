@@ -331,10 +331,10 @@ struct WeatherAlertStatusTests {
     _ = WeatherStateReducer.apply(digestMessage(seq: 234, builtMinutes: P.nowMinutes - 20, feedHealth: 75), to: &quiet, receivedAt: P.now)
     #expect(status([P.botID: quiet], place: P.place(P.austin)) == .feedQuiet(minutesSinceProduct: 300))
 
-    // Phase 2: a gap counts only from a bot heard live in the last three hours.
-    #expect(status(listening { $0.needsDigest = true }, place: P.place(P.austin)) != .missedMessages(botID: P.botID))
-    #expect(status(listening { $0.needsDigest = true; $0.lastLiveHeardAt = P.now.addingTimeInterval(-420) },
-      place: P.place(P.austin)) == .missedMessages(botID: P.botID))
+    // Heard live or not: what is shown is this radio's list, so its own doubts count.
+    #expect(status(listening { $0.raiseUnknown(at: P.now) }, place: P.place(P.austin)) == .missedSomething(botID: P.botID, since: nil, showsNone: false, isWaiting: false))
+    #expect(status(listening { $0.raiseUnknown(at: P.now); $0.lastLiveHeardAt = P.now.addingTimeInterval(-420) },
+      place: P.place(P.austin)) == .missedSomething(botID: P.botID, since: nil, showsNone: false, isWaiting: false))
 
     var old = P.state()
     _ = WeatherStateReducer.apply(digestMessage(seq: 234, builtMinutes: P.nowMinutes - 200), to: &old, receivedAt: P.now.addingTimeInterval(-12_000))
@@ -352,7 +352,7 @@ struct WeatherAlertStatusTests {
         $0.lastLiveHeardAt = P.now.addingTimeInterval(-secondsAgo)
       }, place: P.place(P.austin))
     }
-    #expect(heard(15 * 60) == .missedMessages(botID: P.botID))
+    #expect(heard(15 * 60) == .listedAlert(botID: P.botID, identity: identity))
     #expect(heard(60) == .clear(asOf: Date(unixMinutes: P.nowMinutes - 20)))
   }
 
@@ -362,14 +362,14 @@ struct WeatherAlertStatusTests {
   func `a quiet home office withholds calm below the other statuses, a feed that never delivered above them`() {
     var quiet = P.state()
     _ = WeatherStateReducer.apply(digestMessage(seq: 234, builtMinutes: P.nowMinutes - 20, feedHealth: 75), to: &quiet, receivedAt: P.now)
-    quiet.needsDigest = true
+    quiet.raiseUnknown(at: P.now)
     quiet.lastLiveHeardAt = P.now
-    #expect(status([P.botID: quiet], place: P.place(P.austin)) == .missedMessages(botID: P.botID))
+    #expect(status([P.botID: quiet], place: P.place(P.austin)) == .missedSomething(botID: P.botID, since: nil, showsNone: false, isWaiting: false))
     #expect(status([P.botID: quiet], place: P.place(P.austin), connected: false) == .radioOffline(listAsOf: Date(unixMinutes: P.nowMinutes - 20)))
 
     var never = P.state()
     _ = WeatherStateReducer.apply(digestMessage(seq: 234, builtMinutes: P.nowMinutes - 20, feedHealth: 255), to: &never, receivedAt: P.now)
-    never.needsDigest = true
+    never.raiseUnknown(at: P.now)
     #expect(status([P.botID: never], place: P.place(P.austin)) == .feedNeverReceived)
     #expect(status([P.botID: never], place: P.place(P.austin), connected: false) == .feedNeverReceived)
   }
@@ -752,5 +752,171 @@ struct WeatherForecastCardTests {
     var state = P.state()
     state.forecasts[304]?.requestedHere = true
     #expect(WeatherOtherPlace.make(states: [P.botID: state], excludingPoint: 103, tables: tables, now: P.now).map(\.point.index) == [1010])
+  }
+}
+
+// MARK: - Something missed (docs/MESHWX_UI.md §7.4)
+
+extension WeatherAlertStatusTests {
+  private static let otherID: UInt16 = 0x112B
+  private static let storm = MeshWXWarningIdentity(event: 3, office: 35, etn: 42)
+
+  private func built(_ minutesAgo: UInt32) -> Date { Date(unixMinutes: P.nowMinutes - minutesAgo) }
+
+  /// A phone that heard a list (number 234), and then messages skipping a number, at these seconds
+  /// before now.
+  private func missing(
+    noticed secondsAgo: [TimeInterval], botID: UInt16 = P.botID, listMinutesAgo: UInt32 = 20,
+    entries: [MeshWXDigest.Entry] = []
+  ) -> WeatherBotState {
+    var state = P.state()
+    state.botID = botID
+    _ = WeatherStateReducer.apply(
+      digestMessage(seq: 234, builtMinutes: P.nowMinutes - listMinutesAgo, entries: entries), to: &state,
+      receivedAt: built(listMinutesAgo))
+    for (index, seconds) in secondsAgo.enumerated() {
+      let receivedAt = P.now.addingTimeInterval(-seconds)
+      _ = WeatherStateReducer.apply(
+        WeatherFixture.forecast(seq: 236 + UInt8(index) * 2, bot: botID), to: &state, receivedAt: receivedAt)
+      state.lastLiveHeardAt = receivedAt
+    }
+    return state
+  }
+
+  private func status(_ states: WeatherBotState..., session: TimeInterval = 7200) -> WeatherAlertStatus {
+    status(
+      Dictionary(uniqueKeysWithValues: states.map { ($0.botID, $0) }), place: P.place(P.austin),
+      session: P.now.addingTimeInterval(-session))
+  }
+
+  private func missed(
+    _ botID: UInt16 = P.botID, since: Date?, showsNone: Bool = false, isWaiting: Bool = false
+  ) -> WeatherAlertStatus {
+    .missedSomething(botID: botID, since: since, showsNone: showsNone, isWaiting: isWaiting)
+  }
+
+  @Test
+  func `the check goes at once and the caution comes after thirty seconds`() {
+    for (seconds, isWaiting) in [(0.0, true), (29, true), (30, false)] {
+      let state = missing(noticed: [seconds])
+      #expect(status(state) == missed(since: built(20), showsNone: true, isWaiting: isWaiting), "\(seconds) s")
+      #expect(state.cautionDueAt(at: P.now) == (isWaiting ? P.now.addingTimeInterval(30 - seconds) : nil))
+    }
+    var undated = missing(noticed: [0])
+    undated.numbering.listPosition = nil
+    #expect(status(undated) == missed(since: nil), "nothing true could stand in the caution's place")
+
+    // Where the status claims nothing it stands for the thirty seconds.
+    let old = P.place(P.austin, kind: .lastKnown)
+    #expect(status([P.botID: missing(noticed: [5])], place: old) == .locationOld(since: P.now))
+    #expect(status([P.botID: missing(noticed: [45])], place: old) == missed(since: built(20)))
+  }
+
+  @Test
+  func `the time is shown only when every loss is after the list`() {
+    #expect(missing(noticed: [60]).missedSince(at: P.now) == built(20))
+    #expect(missing(noticed: []).missedSince(at: P.now) == nil, "nothing is missing")
+
+    var below = missing(noticed: [60])
+    below.numbering.missing.insert(.init(position: 233, noticedAt: P.now), at: 0)
+    var unknown = missing(noticed: [60])
+    unknown.raiseUnknown(at: P.now)
+    var unplaced = missing(noticed: [60])
+    unplaced.numbering.listPosition = nil
+    var marker = missing(noticed: [60])
+    marker.pendingUpgrades[Self.storm] = WeatherPendingUpgrade(
+      warning: MeshWXWarning(identity: Self.storm, expiresMinutes: P.nowMinutes + 30), cancelledAt: P.now)
+    var lost = missing(noticed: [60])
+    lost.numbering.lost = .init(before: 234, noticedAt: nil)
+    for state in [below, unknown, unplaced, marker, lost] {
+      #expect(state.missedSince(at: P.now) == nil)
+      #expect(!state.isWaiting(at: P.now))
+    }
+    for state in [below, unknown, unplaced, marker] { #expect(status(state) == missed(since: nil)) }
+  }
+
+  @Test
+  func `an old list speaks before an unknown loss, and after a lost or listed alert`() {
+    let old = missing(noticed: [60], listMinutesAgo: 200)
+    #expect(status(old, session: 86400) == .listOld(asOf: built(200)))
+    var lost = old
+    lost.numbering.lost = .init(before: 236, noticedAt: P.now.addingTimeInterval(-60))
+    #expect(status(lost, session: 86400) == .lostAlert(botID: P.botID))
+    var listed = lost
+    listed.missingFromDigest = [Self.storm]
+    #expect(status(listed, session: 86400) == .listedAlert(botID: P.botID, identity: Self.storm))
+  }
+
+  @Test
+  func `a lost alert is said at once when no number missing could still be it`() {
+    var state = missing(noticed: [5])
+    state.numbering.carriers = [
+      .init(position: 230, count: 5, time: built(5), receivedAt: built(5), follows: true),
+      .init(position: 236, count: 6, time: P.now, receivedAt: P.now.addingTimeInterval(-5), follows: true)
+    ]
+    #expect(status(state) == missed(since: built(20), showsNone: true, isWaiting: true))
+    state.numbering.missing = []
+    #expect(status(state) == .lostAlert(botID: P.botID))
+  }
+
+  @Test
+  func `a listed alert another radio delivered is not said to be missing, and is not calm`() {
+    let entry = MeshWXDigest.Entry(
+      identity: Self.storm, expiresRelativeMinutes: 60, expiresMinutes: P.nowMinutes + 40)
+    let listing = missing(noticed: [], entries: [entry])
+    #expect(status(listing) == .listedAlert(botID: P.botID, identity: Self.storm))
+
+    var holding = missing(noticed: [], botID: Self.otherID, listMinutesAgo: 21)
+    _ = WeatherStateReducer.apply(
+      stormMessage(seq: 235, polygon: [
+        MeshWXCoordinate(latitude: 32.8, longitude: -96.9), MeshWXCoordinate(latitude: 32.9, longitude: -96.7),
+        MeshWXCoordinate(latitude: 32.7, longitude: -96.7)
+      ]), to: &holding, receivedAt: P.now.addingTimeInterval(-60))
+    #expect(status(listing, holding) == missed(since: nil))
+
+    let held = WeatherAlertStatus.heldIdentities(in: [Self.otherID: holding], at: P.now)
+    let source = WeatherScreenSnapshot.Source(botID: P.botID, bot: nil, lastHeardAt: P.now, lastLiveHeardAt: P.now)
+    func radio(_ held: Set<MeshWXWarningIdentity>) -> WeatherRadioStatus {
+      .make(banner: nil, source: source, state: listing, held: held, isRadioConnected: true, now: P.now)
+    }
+    #expect(radio([]) == .mayMiss(.listedAlert(Self.storm)))
+    #expect(radio(held) == .mayMiss(.unfinished(asOf: built(20))))
+  }
+
+  @Test
+  func `with two radios the line has the named one's time`() {
+    let fresh = missing(noticed: [], botID: Self.otherID, listMinutesAgo: 5)
+    #expect(status(missing(noticed: [60]), fresh) == missed(since: built(20), showsNone: true))
+    #expect(status(missing(noticed: [60], listMinutesAgo: 200), fresh, session: 86400) == missed(since: built(200)),
+      "its own list is too old to say there was nothing")
+  }
+
+  @Test
+  func `a loss waiting on one radio does not hide an older one on the other`() {
+    let waiting = missing(noticed: [5])
+    let older = missing(noticed: [90], botID: Self.otherID, listMinutesAgo: 30)
+    #expect(status(waiting, older) == missed(Self.otherID, since: built(30), showsNone: true))
+  }
+
+  @Test
+  func `a fresh list keeps its radio's doubt on screen`() {
+    let quiet = missing(noticed: [(3 * 60 + 5) * 60], listMinutesAgo: 190)
+    #expect(status(quiet, session: 86400) == missed(since: built(190), showsNone: true))
+    var drained = missing(noticed: [600])
+    drained.lastLiveHeardAt = nil
+    #expect(status(drained) == missed(since: built(20), showsNone: true))
+    drained.numbering = WeatherNumbering()
+    #expect(status(drained) == .clear(asOf: built(20)))
+  }
+
+  @Test
+  func `a new gap every twenty seconds does not hold the caution back`() {
+    #expect(status(missing(noticed: [20, 0])) == missed(since: built(20), showsNone: true, isWaiting: true))
+    #expect(status(missing(noticed: [40, 20, 0])) == missed(since: built(20), showsNone: true))
+    // A stored loss carries the time of the newest folded into it.
+    var folded = missing(noticed: [])
+    folded.numbering.lost = .init(before: 100, noticedAt: P.now)
+    #expect(!folded.isWaiting(at: P.now))
+    #expect(status(folded) == .lostAlert(botID: P.botID))
   }
 }
