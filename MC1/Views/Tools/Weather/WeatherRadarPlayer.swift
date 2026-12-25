@@ -51,6 +51,16 @@ final class WeatherRadarPlayer {
     return isPlaying ? loop.frames.first?.takenMinutes : nil
   }
 
+  /// The square changed under the person's zoom: the same moment of the new one's hour, or its newest.
+  func follow(loop: WeatherRadarLoop) {
+    guard let at = position(in: loop) else {
+      reset()
+      return
+    }
+    // The newest is at rest, as everywhere else in the player.
+    shown = at == loop.newest?.takenMinutes ? nil : at
+  }
+
   func pause() {
     isPlaying = false
   }

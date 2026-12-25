@@ -30,7 +30,7 @@ struct WeatherMapSubject: Hashable {
   /// The states the person chose, on the pages that are about them.
   private(set) var chosen: WeatherAreaSelection?
   /// The radar page's square.
-  private(set) var square: MeshWXRadarTile?
+  fileprivate(set) var square: MeshWXRadarTile?
 
   init(
     pageID: String, focus: WeatherMapFocus, openings: Int = 0, chosen: WeatherAreaSelection? = nil,
@@ -70,9 +70,92 @@ struct WeatherMapCamera: Equatable {
     framed?.focus = new
   }
 
+  /// The person's zoom changed the size of the radar's square: the same subject, still held where they left
+  /// it.
+  mutating func resized(to square: MeshWXRadarTile, pageID: String) {
+    isHeld = true
+    guard framed?.focus == .radar, framed?.pageID == pageID else { return }
+    framed?.square = square
+  }
+
   mutating func recenter() {
     isHeld = false
     frameRequest += 1
+  }
+}
+
+/// Tells the person's own zooming from every other move of the map (docs/MESHWX_UI.md §18.2).
+///
+/// It is told when the map comes to rest, whoever moved it, and when a gesture of the person's begins and
+/// comes to rest. It keeps the scale a gesture began at: a pan ends at the same one.
+struct WeatherMapZoomWatch: Equatable {
+  /// A zoom to judge the radar's size by: the room it ended in, and which way it went.
+  struct Zoom: Equatable {
+    var room: WeatherRadarRoom
+    var isZoomIn: Bool
+  }
+
+  /// Less than this, either way, is a pan, a turn or a tilt.
+  static let leastZoom = 1.01
+  /// The same once the room has changed under a map held by hand: the square then fits the room
+  /// differently without any zooming, and a nudge must not change the size for that.
+  static let leastZoomAfterResize = 1.25
+
+  /// A scale, and the framing it was seen under. A later framing makes it worthless.
+  private struct Mark: Equatable {
+    var scale: Double
+    var frameRequest: Int
+  }
+
+  /// The room when the map last came to rest.
+  private var room: WeatherRadarRoom?
+  /// Where the gesture being watched began.
+  private var start: Mark?
+  /// A gesture began and has not been judged.
+  private var isWaiting = false
+  /// The scale at which the room changed under a map held by hand.
+  private var resized: Mark?
+
+  /// The map came to rest, whoever moved it.
+  mutating func settled(_ new: WeatherRadarRoom, camera: WeatherMapCamera) {
+    if camera.isHeld, let room, abs(new.width - room.width) >= 1 || abs(new.height - room.height) >= 1 {
+      resized = Mark(scale: room.pointsPerDegree, frameRequest: camera.frameRequest)
+    }
+    room = new
+  }
+
+  /// A gesture of the person's began. One that catches the drift of the last goes on from where that began.
+  mutating func began(camera: WeatherMapCamera) {
+    if isWaiting, start?.frameRequest == camera.frameRequest { return }
+    start = room.map { Mark(scale: $0.pointsPerDegree, frameRequest: camera.frameRequest) }
+    isWaiting = start != nil
+  }
+
+  /// The person's gesture came to rest. The zoom to judge the size by, or nil when there is none.
+  mutating func userSettled(camera: WeatherMapCamera, subject: WeatherMapSubject) -> Zoom? {
+    guard let room, let from = start else { return nil }
+    isWaiting = false
+    // The app framed the map after the gesture began, so the two scales are not one zoom of the person's.
+    guard from.frameRequest == camera.frameRequest else {
+      start = nil
+      return nil
+    }
+    // A mouse wheel that pauses goes on without beginning again.
+    start?.scale = room.pointsPerDegree
+    guard subject.focus == .radar, camera.framed == subject else { return nil }
+    guard Self.isZoom(from: from.scale, to: room.pointsPerDegree, least: Self.leastZoom) else { return nil }
+    if let resized, resized.frameRequest == camera.frameRequest,
+       !Self.isZoom(from: resized.scale, to: room.pointsPerDegree, least: Self.leastZoomAfterResize) {
+      return nil
+    }
+    resized = nil
+    return Zoom(room: room, isZoomIn: room.pointsPerDegree > from.scale)
+  }
+
+  private static func isZoom(from old: Double, to new: Double, least: Double) -> Bool {
+    let change = new / old
+    guard change.isFinite, change > 0 else { return false }
+    return max(change, 1 / change) >= least
   }
 }
 

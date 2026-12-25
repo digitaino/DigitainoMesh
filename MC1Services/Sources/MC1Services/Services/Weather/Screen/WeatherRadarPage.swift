@@ -1,8 +1,8 @@
 import Foundation
 import MeshWX
 
-/// Which square of the lattice the Map's radar page is about, and the steps from it to the next size
-/// (docs/MESHWX_UI.md §18).
+/// Which square of the lattice the Map's radar page is about, and the next size out and in
+/// (docs/MESHWX_UI.md §18). The person's zoom on the map picks the size (``WeatherRadarFit``).
 ///
 /// A square and not a zoom: a picture held for the square next to the place's own one is still a
 /// picture of the place, and the ask has to renew that very square.
@@ -86,20 +86,6 @@ public struct WeatherRadarAsk: Sendable, Hashable {
 
 /// Everything the Map's radar page says and draws while nothing plays (docs/MESHWX_UI.md §18).
 public struct WeatherRadarPage: Sendable, Hashable {
-  /// The next size out or in, and what is held of it.
-  public struct Step: Sendable, Hashable {
-    public var square: MeshWXRadarTile
-    /// When the picture held of `square` was taken; nil when none is held.
-    public var takenAt: Date?
-    public var isOld: Bool
-
-    public init(square: MeshWXRadarTile, takenAt: Date?, isOld: Bool) {
-      self.square = square
-      self.takenAt = takenAt
-      self.isOld = isOld
-    }
-  }
-
   /// What the page is about, what the map frames and what the ask asks for.
   public var square: MeshWXRadarTile
   /// The picture drawn; nil when nothing is.
@@ -108,30 +94,27 @@ public struct WeatherRadarPage: Sendable, Hashable {
   public var isOfSquare: Bool
   /// The last hour held of `square`.
   public var loop: WeatherRadarLoop
-  public var further: Step?
-  public var closer: Step?
+  /// The place's square of the next size out; nil at the widest.
+  public var further: MeshWXRadarTile?
+  /// The place's square of the next size in; nil at the closest.
+  public var closer: MeshWXRadarTile?
 
-  /// The square's own newest picture first, even one that stops short of the place; else the best
-  /// picture of another square that reaches the place; else none.
+  /// The square's own newest picture first, even one that stops short of the place; else the
+  /// picture of another square that reaches the place, the nearest in size among the newest; else
+  /// none.
   public static func make(
     square: MeshWXRadarTile, place: WeatherPlace, tiles: [WeatherStoredRadarTile], now: Date
   ) -> WeatherRadarPage {
-    func step(_ square: MeshWXRadarTile) -> Step {
-      let held = WeatherRadarPick.held(square, tiles: tiles, now: now)
-      return Step(
-        square: square, takenAt: held?.takenAt,
-        isOld: held.map { WeatherRadarAge.make(takenMinutes: $0.takenMinutes, now: now).isOld } ?? false
-      )
-    }
     let own = WeatherRadarPick.held(square, tiles: tiles, now: now)
-    let shown = own ?? WeatherRadarPick.best(for: place.coordinate, tiles: tiles, now: now)
+    let shown = own
+      ?? WeatherRadarPick.nearest(to: square, for: place.coordinate, tiles: tiles, now: now)
     return WeatherRadarPage(
       square: square,
       picture: shown.map { WeatherRadarPicture.make($0, place: place, now: now) },
       isOfSquare: own != nil,
       loop: WeatherRadarLoop.make(tile: square, tiles: tiles, now: now),
-      further: WeatherRadarSquare.further(from: square, place: place).map(step),
-      closer: WeatherRadarSquare.closer(from: square, place: place).map(step)
+      further: WeatherRadarSquare.further(from: square, place: place),
+      closer: WeatherRadarSquare.closer(from: square, place: place)
     )
   }
 

@@ -1067,14 +1067,14 @@ enum WeatherCopy {
     return (radarTime(picture, now: now, calendar: calendar, locale: locale), picture.age.isOld)
   }
 
-  /// At the right of "See further out" and "See closer": when the picture held of that square was taken,
-  /// in the caution tone from half an hour. Nil when none is held.
-  static func radarStepTime(
-    _ step: WeatherRadarPage.Step, now: Date, calendar: Calendar, locale: Locale
-  ) -> (text: String, isCaution: Bool)? {
-    step.takenAt.map {
-      (WeatherFormatting.clockTime($0, now: now, calendar: calendar, locale: locale), step.isOld)
-    }
+  /// What VoiceOver says once an action has changed the size of the square: which picture is on the map
+  /// and, when it is not of that square, that its own can be asked for.
+  static func radarSizeSpoken(
+    page: WeatherRadarPage?, now: Date, calendar: Calendar, locale: Locale
+  ) -> String {
+    let header = radarHeader(page: page, now: now, calendar: calendar, locale: locale).text
+    guard let page, !page.isOfSquare else { return header }
+    return "\(header). \(L10n.Weather.Weather.Radar.askShort)"
   }
 
   /// "Up to 4 packets", or "1 packet" when only one can be missing. The figure is

@@ -321,6 +321,8 @@ private struct WeatherMapCanvas: View {
   @State private var still: [MapOverlay]?
   /// The pictures of the last hour by square and minute, each drawn once: a step only swaps them.
   @State private var pictures: [MeshWXRadarTile: [UInt32: [MapOverlay]]] = [:]
+  /// Written each time the map comes to rest, so the body never reads it.
+  @State private var zoom = WeatherMapZoomWatch()
 
   private var player: WeatherRadarPlayer { screen.model.radarPlayer }
 
@@ -333,7 +335,13 @@ private struct WeatherMapCanvas: View {
       drawing: scenery?.drawing(radar: radar ?? WeatherRadarDrawing.mapOverlays(nil)) ?? WeatherMapDrawing(),
       isInteractive: true, onTap: onTap, fitPadding: fitPadding, ornamentMargin: ornamentMargin,
       holdsCamera: camera.isHeld, frameRequest: camera.frameRequest,
-      onUserCameraMove: { if !camera.isHeld { camera.moved() } }
+      onUserCameraMove: {
+        zoom.began(camera: camera)
+        if !camera.isHeld { camera.moved() }
+      },
+      // Also after the app's own moves, so it changes nothing by itself.
+      onSettle: { zoom.settled($0, camera: camera) },
+      onUserCameraSettle: followZoom
     )
     .task(id: key) {
       let key = key
@@ -342,6 +350,8 @@ private struct WeatherMapCanvas: View {
         return WeatherMapScene.make(key, tables: .shared, geometry: .shared)
       }.value
       guard !Task.isCancelled else { return }
+      // Made for a square the page has left: the drawing of the new one follows.
+      guard screen.model.isCurrent(made.subject) else { return }
       scenery = made
       // In the same update, so the map frames the new drawing and never the old one first.
       camera.landed(made.subject)
@@ -371,6 +381,15 @@ private struct WeatherMapCanvas: View {
     }
     .onChange(of: position) { showPicture() }
     .task(id: player.isPlaying) { await play() }
+  }
+
+  /// The person's gesture came to rest. If it zoomed, the radar page's square takes the size that fits, and
+  /// the camera learns of it in the same turn, so that the drawing of the new square is not framed.
+  private func followZoom() {
+    guard let zoomed = zoom.userSettled(camera: camera, subject: key.subject),
+          let square = screen.model.followMapZoom(zoomed.room, isZoomIn: zoomed.isZoomIn, forPageID: screen.pageID)
+    else { return }
+    camera.resized(to: square, pageID: screen.pageID)
   }
 
   /// Puts the picture the player is on over the scenery, or the newest at rest. It reads the player and the

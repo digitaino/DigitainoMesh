@@ -67,6 +67,7 @@ struct WeatherMapPanel: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+        .modifier(WeatherRadarSizeActions(screen: screen))
         Spacer(minLength: 0)
         if model.mapFocus == .radar { WeatherRadarPlayButton(screen: screen) }
         if model.mapFocus != .list {

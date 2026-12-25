@@ -10213,9 +10213,9 @@ public enum L10n {
         public static let askNewer = L10n.tr("Weather", "weather.radar.askNewer", fallback: "Ask for a newer picture")
         /// Location: WeatherRadarPanel.swift - The radar ask, for a square with no picture yet
         public static let askShort = L10n.tr("Weather", "weather.radar.askShort", fallback: "Ask for radar")
-        /// Location: WeatherRadarPanel.swift - A row that shows a smaller square of the map. It asks for nothing
+        /// Location: WeatherRadarPanel.swift - VoiceOver action that shows a smaller square of the map. It asks for nothing
         public static let closer = L10n.tr("Weather", "weather.radar.closer", fallback: "See closer")
-        /// Location: WeatherRadarPanel.swift - A row that shows a bigger square of the map. It asks for nothing
+        /// Location: WeatherRadarPanel.swift - VoiceOver action that shows a bigger square of the map. It asks for nothing
         public static let further = L10n.tr("Weather", "weather.radar.further", fallback: "See further out")
         /// Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time
         public static func last(_ p1: Any) -> String {
@@ -10249,6 +10249,8 @@ public enum L10n {
         }
         /// Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar page and button on the map
         public static let title = L10n.tr("Weather", "weather.radar.title", fallback: "Radar")
+        /// Location: WeatherRadarPanel.swift - Zooming the map out changes the radar to a bigger square. It asks for nothing
+        public static let zoomHint = L10n.tr("Weather", "weather.radar.zoomHint", fallback: "Zoom the map out for a wider picture.")
         public enum Ask {
           /// Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made
           public static let footnote = L10n.tr("Weather", "weather.radar.ask.footnote", fallback: "Pictures are made about every 15 minutes.")

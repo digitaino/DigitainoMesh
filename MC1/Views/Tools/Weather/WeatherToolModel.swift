@@ -1777,18 +1777,48 @@ final class WeatherToolModel {
     return WeatherRadarSquare.opening(place: place, tiles: build.context.radarTiles, now: now)
   }
 
+  /// Whether a finished drawing is still about the square in force. One of a square the page has left would
+  /// move the map back to it. A subject with no square is always current.
+  func isCurrent(_ subject: WeatherMapSubject) -> Bool {
+    guard let square = subject.square else { return true }
+    return square == radarSquare(forPageID: subject.pageID)
+  }
+
   /// Stores what `radarSquare(forPageID:)` answers, so that a picture arriving later cannot move it.
   func settleRadarSquare(forPageID pageID: String) {
     guard let square = radarSquare(forPageID: pageID) else { return }
     setRadarSquare(square, forPageID: pageID)
   }
 
-  /// The one place a square is stored. Only a change is written: the map settles the square from
-  /// what it reads here. The loop was another square's, so the newest picture shows again.
+  /// Turns a page to one square: for the VoiceOver actions that change the size, and for settling. The
+  /// map frames it, and the loop goes back to the newest picture. Sends nothing.
   func setRadarSquare(_ square: MeshWXRadarTile, forPageID pageID: String) {
-    guard radarSquares[pageID] != square else { return }
+    if storeRadarSquare(square, forPageID: pageID) { radarPlayer.reset() }
+  }
+
+  /// The person zoomed the map: the radar page's square takes the size that fits (`WeatherRadarFit`), and
+  /// the loop keeps its moment. The caller leaves the map where it is. Sends nothing.
+  ///
+  /// - Returns: The new square, or nil when the size stays.
+  func followMapZoom(_ room: WeatherRadarRoom, isZoomIn: Bool, forPageID pageID: String) -> MeshWXRadarTile? {
+    guard mapShowsRadar, mapFocus == .radar, let build = builds[pageID], let place = build.snapshot.place,
+          let current = radarSquare(forPageID: pageID) else { return nil }
+    let size = WeatherRadarFit.size(current: current.zoom, place: place, room: room, isZoomIn: isZoomIn)
+    guard size != current.zoom else { return nil }
+    let square = WeatherRadarSquare.own(place, zoom: size)
+    guard storeRadarSquare(square, forPageID: pageID) else { return nil }
+    radarPlayer.follow(loop: .make(tile: square, tiles: build.context.radarTiles, now: now))
+    return square
+  }
+
+  /// The one place a square is stored. Only a change is written: the map settles the square from what it
+  /// reads here.
+  ///
+  /// - Returns: Whether the square changed.
+  private func storeRadarSquare(_ square: MeshWXRadarTile, forPageID pageID: String) -> Bool {
+    guard radarSquares[pageID] != square else { return false }
     radarSquares[pageID] = square
-    radarPlayer.reset()
+    return true
   }
 
   /// Play and Pause in the panel's header. A panel over most of the map comes down to half first. Sends

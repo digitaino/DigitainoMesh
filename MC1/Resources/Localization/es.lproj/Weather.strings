@@ -1397,10 +1397,13 @@
 /* Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made */
 "weather.radar.ask.footnote" = "Las imágenes se generan cada 15 minutos aproximadamente.";
 
-/* Location: WeatherRadarPanel.swift - A row that shows a bigger square of the map. It asks for nothing */
+/* Location: WeatherRadarPanel.swift - Zooming the map out changes the radar to a bigger square. It asks for nothing */
+"weather.radar.zoomHint" = "Aleja el mapa para ver una zona más amplia.";
+
+/* Location: WeatherRadarPanel.swift - VoiceOver action that shows a bigger square of the map. It asks for nothing */
 "weather.radar.further" = "Ver más lejos";
 
-/* Location: WeatherRadarPanel.swift - A row that shows a smaller square of the map. It asks for nothing */
+/* Location: WeatherRadarPanel.swift - VoiceOver action that shows a smaller square of the map. It asks for nothing */
 "weather.radar.closer" = "Ver más cerca";
 
 /* Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time */

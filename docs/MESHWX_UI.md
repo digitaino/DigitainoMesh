@@ -273,11 +273,11 @@ U-64 to U-69 are Rafael's radar answers of 24 December 2026: radar is a page of 
 
 | # | Decision |
 |---|---|
-| U-64 | "See further out" and "See closer" replace Local, Regional, Wide on the radar pages. Each moves one step and sends nothing. **Reverses U-44 for the radar pages** (the names stay for packets in Channel traffic and Saved weather) **and U-51 for radar** (no control under the picture, no ask in the bottom bar). |
+| U-64 | The size of the square follows the person's zoom on the map. **Revised the same day.** The first build had two rows, "See further out" and "See closer"; Rafael on his phone: *"I dont like the 'see further out' and 'see closer' implementation. the system should somehow react to how the user zooms in on the map?"* The rows are gone and the two sentences are VoiceOver actions. Zooming sends nothing and does not move the map. **Reverses U-44 for the radar pages** (the names stay for packets in Channel traffic and Saved weather) **and U-51 for radar** (no control under the picture, no ask in the bottom bar). |
 | U-65 | With nothing held, the first square offered is the closest |
 | U-66 | A thin gray outline marks the square. Gray inside it means no picture, clear means dry. The person does not place it, and a tap on the map picks nothing, so it is not U-61's square |
 | U-67 | Refresh asks for radar while the radar page is open. With the panel folded the first tap only raises it. Refresh on Now never does |
-| U-68 | The map stays where the person left it until something else is opened or the size changes. A round button frames it again |
+| U-68 | The map stays where the person left it until something else is opened or VoiceOver changes the size. A round button frames it again |
 | U-69 | The last hour is a strip of five marks in the panel, with Play in the header. Its cost counts what the phone does not hold, as far as the phone can tell. **Amends U-58** on where the loop is, what it costs and when a picture counts as missing. |
 
 ### 3.1.2 Visual pass against the Human Interface Guidelines, 16 September (afternoon)
@@ -1597,22 +1597,33 @@ two pictures of the last hour are held (§18.5). Under it, the same at half and 
 - the ask, always for the square outlined on the map: "Ask for radar" while no picture of that square is
   held, else "Ask for a newer picture", with "1 packet" at the right;
 - "Ask for the last hour" while fewer than five of its pictures are held (§18.5);
-- "See further out" and "See closer" (U-64), each with the time of the picture held of that square at the
-  right, in caution from half an hour, and nothing when none is held;
+- "Zoom the map out for a wider picture.", while there is a wider size (U-64);
 - how often pictures are made, and where this one came from: "Cut from the Southern Plains mosaic. · Via
   GOES satellite" (§12.1).
 
 The page opens on the square of the best picture held for the place, and on the closest with none (U-65).
-After that the square stays: a picture that arrives, one that gets too old and closing the page do not
-change it. A place that leaves its square keeps the size. On the map the square has a thin gray outline
-(U-66): cells in it are precipitation, clear ground is dry, and gray is ground with no picture. When only
-another square's picture is held, that picture stays drawn and the rest of the outlined square is gray.
-With the page closed a held picture is drawn in its own outline, and nothing at all without one.
+After that only the person's zoom, or a VoiceOver action, changes the size: a picture that arrives, one that
+gets too old and closing the page do not. A place that leaves its square keeps the size. On the map the
+square has a thin gray outline (U-66): cells in it are precipitation, clear ground is dry, and gray is
+ground with no picture. When only another square's picture is held, that picture stays drawn and the rest of
+the outlined square is gray. Of several, it is the one nearest the outlined square in size among the newest
+quarter hour (`WeatherRadarPick.nearest`): zoomed out, the biggest picture held shows the most of the square. With the page closed a held picture is drawn in its own outline, and nothing at
+all without one.
 
-**The two rows** move the page one step, between the place's squares of 2, 4 and 8 degrees. A tap sends
-nothing and works while a request is on the air. The map frames the new square, and the ask is then for that
-one. With no picture held of it the picture already drawn stays, and the ask reads "Ask for radar". The
-closest square has no "See closer" and the widest no "See further out".
+**The size follows the zoom** (`WeatherRadarFit`), between the place's squares of 2, 4 and 8 degrees. It is
+judged against the room between the buttons and the panel, when the person's gesture has come to rest:
+
+- zooming out takes the next size while the square fills less than 0.6 of that room, and zooming in while it
+  fills more than 1.6. One gesture can cross two sizes;
+- zooming in takes a smaller square only when at least a third of it is in view, so zooming in on rain far
+  from the place keeps the wide picture;
+- after the panel's height changed on a map moved by hand, it takes at least 1.25× of zooming;
+- a pan, a panel height or the app's own camera never changes it (`WeatherMapZoomWatch`).
+
+The map does not move and nothing is sent, also while a request is on the air. The ask is then for the new
+square. With no picture held of it the one already drawn stays, and the ask reads "Ask for radar". For
+VoiceOver, "See further out" and "See closer" are actions on the panel's title: each steps one size, frames
+the new square and says the result.
 
 **The colors** are the picture's own and never an alert tint, in either theme and in either client. The
 alerts this phone holds are drawn over the cells as outlines, with no fill. The map frames the square
@@ -1699,8 +1710,10 @@ meanwhile do not move it. While the loop plays, or is paused on an older picture
 picture's, "6:08 PM · 2 of 4", in caution when it is half an hour old, and the Radar button has its time.
 The sentences always describe the **newest** picture, and Now always shows it. Leaving the radar page, the
 Map or the app pauses and keeps the picture; on the newest that is at rest, and the next picture to arrive
-is shown. Another square, another place, turning radar off and coming
-from Now go back to the newest.
+is shown. A square changed by VoiceOver, another place, turning radar off and coming from Now go back to the
+newest. A square changed by zooming keeps the moment, playing or paused, if the new square has that picture;
+otherwise a loop that plays goes on from the oldest, or stops when fewer than two pictures are held, and a
+paused one goes to the newest.
 
 **Ask for the last hour** is there while fewer than five pictures are held. It sends `>radar … loop` for the
 outlined square and lists the pictures held, newest first, as many as fit the 40-byte request: four for the
@@ -1892,9 +1905,10 @@ comes up on a map of the world. A tap on a shaded area opens it; on bare ground,
 except on the radar page, where it does nothing.
 
 **A map moved by hand stays where it was put** (`WeatherMapCamera`, U-68) until the panel turns to something
-else, other states are chosen, the radar's square changes or a warning is opened, the same one again
-included. A new panel height, an answer, or Alerts on or off does not move it. While it is held, a round
-button over the panel brings back what the panel is about; VoiceOver reads "Show Austin".
+else, other states are chosen, VoiceOver changes the radar's square or a warning is opened, the same one
+again included. Zooming on the radar page changes the square and leaves the map where it is (§18.2). A new
+panel height, an answer, or Alerts on or off does not move it. While it is held, a round button over the
+panel brings back what the panel is about; VoiceOver reads "Show Austin".
 
 **Shaded areas are closed rings** (`MapOverlay.closedRing`). MapLibre cuts a fill at every map tile it crosses,
 and cuts an open ring wrong: a sample tornado warning had a wedge unshaded over the middle of Austin while

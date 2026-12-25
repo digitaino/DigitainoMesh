@@ -49,6 +49,34 @@ public enum WeatherRadarPick {
     return usable.max { lhs, rhs in isBetter(rhs, than: lhs) }
   }
 
+  /// The picture to draw in a square that has none of its own: of the newest quarter hour held
+  /// for the coordinate, the one nearest the square in size.
+  ///
+  /// Zoomed out to a square not asked for yet, the biggest picture held shows the most of it;
+  /// zoomed in, the next one out is the finest there is. A size never outranks a newer picture.
+  public static func nearest(
+    to square: MeshWXRadarTile,
+    for coordinate: MeshWXCoordinate,
+    tiles: [WeatherStoredRadarTile],
+    now: Date
+  ) -> WeatherStoredRadarTile? {
+    let nowMinutes = MeshWXPresentation.unixMinutes(for: now)
+    let usable = tiles.filter { stored in
+      reaches(stored, coordinate: coordinate)
+        && age(ofTakenMinutes: stored.takenMinutes, nowMinutes: nowMinutes) <= maximumAgeMinutes
+    }
+    guard let newest = usable.map({ $0.takenMinutes / takenBucketMinutes }).max() else { return nil }
+    func distance(_ stored: WeatherStoredRadarTile) -> Int {
+      abs(Int(stored.tile.zoom) - Int(square.zoom))
+    }
+    return usable
+      .filter { $0.takenMinutes / takenBucketMinutes == newest }
+      .max { lhs, rhs in
+        if distance(lhs) != distance(rhs) { return distance(lhs) > distance(rhs) }
+        return isBetter(rhs, than: lhs)
+      }
+  }
+
   /// The picture held for one **exact** square, whether or not it reaches the place: the newest
   /// of its frames (spec revision 13).
   ///

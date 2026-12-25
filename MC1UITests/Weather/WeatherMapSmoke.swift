@@ -43,6 +43,7 @@ final class WeatherMapSmoke: XCTestCase {
       driver.settle(1)
       XCTAssertTrue(radar.isSelected, "one tap turned the radar off instead of opening its page")
       XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "one tap did not open the radar page again")
+      pinchTheRadar(driver)
       radar.tap()
       driver.settle(0.5)
       XCTAssertFalse(radar.isSelected, "the radar button did not turn off")
@@ -67,6 +68,23 @@ final class WeatherMapSmoke: XCTestCase {
       driver.tap(line, "the alerts line")
       XCTAssertTrue(driver.exists(WeatherID.mapHandle, timeout: WeatherTimeout.short), "the alerts line did not open the map")
     }
+  }
+
+  /// Zooming the map by hand, with the panel folded: at half its edge is at the middle of the screen, where
+  /// the pinch lands. The round button is there only after a gesture. The size is not checked, since the
+  /// phone may already be on the widest.
+  private func pinchTheRadar(_ driver: WeatherDriver) {
+    let handle = driver.element(WeatherID.mapHandle)
+    guard handle.exists else { return }
+    handle.tap()
+    driver.settle(1)
+    driver.element(WeatherID.map).pinch(withScale: 0.4, velocity: -1)
+    driver.settle(1)
+    XCTAssertTrue(driver.element(WeatherID.mapRecenter).exists, "the map did not take the pinch")
+    XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "zooming the map closed the radar page")
+    driver.snap("radar-zoomed-out")
+    handle.tap()
+    driver.settle(1)
   }
 
   private func section(_ driver: WeatherDriver, _ name: String) -> XCUIElement? {

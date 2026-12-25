@@ -631,15 +631,15 @@ struct WeatherRadarPageModelTests {
   }
 
   @Test
-  func `the two rows move one step each, on their own page, and send nothing`() throws {
+  func `the VoiceOver actions move one step each, on their own page, and send nothing`() throws {
     let model = R.model(tiles: [R.picture()])
     let probe = watch(model)
     let other = "at:32.777,-96.797"
     model.setRadarSquare(R.closest, forPageID: other)
     model.openMap(.radar)
     func page() throws -> WeatherRadarPage { try #require(model.screen?.radarPage) }
-    func step(_ step: WeatherRadarPage.Step?) throws {
-      model.setRadarSquare(try #require(step).square, forPageID: Self.page)
+    func step(_ square: MeshWXRadarTile?) throws {
+      model.setRadarSquare(try #require(square), forPageID: Self.page)
     }
 
     try step(page().further)
@@ -660,6 +660,162 @@ struct WeatherRadarPageModelTests {
     #expect(model.radarSquares == [Self.page: R.closest, other: R.closest])
     #expect(model.mapFocus == .radar)
     #expect(probe.sent.isEmpty)
+  }
+
+  // MARK: - The person's zoom
+
+  /// The map over Austin on a phone, with the panel at half. The closest square is framed at 105 points to
+  /// a degree, the middle one at 53 and the widest at 26.
+  static func room(_ pointsPerDegree: Double) -> WeatherRadarRoom {
+    WeatherRadarRoom(width: 357, height: 243, pointsPerDegree: pointsPerDegree, middle: R.austin.coordinate)
+  }
+
+  @Test
+  func `the square follows the person's zoom out and in, on its own page only`() throws {
+    let model = R.model()
+    let other = "at:32.777,-96.797"
+    model.setRadarSquare(R.closest, forPageID: other)
+    model.openMap(.radar)
+    #expect(model.followMapZoom(Self.room(90), isZoomIn: false, forPageID: Self.page) == nil)
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page) == R.middle)
+    #expect(model.radarSquare(forPageID: Self.page) == R.middle)
+    #expect(model.followMapZoom(Self.room(25), isZoomIn: false, forPageID: Self.page) == R.widest)
+    #expect(model.followMapZoom(Self.room(5), isZoomIn: false, forPageID: Self.page) == nil)
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: true, forPageID: Self.page) == R.middle)
+    #expect(model.followMapZoom(Self.room(105), isZoomIn: true, forPageID: Self.page) == R.closest)
+    #expect(model.followMapZoom(Self.room(20), isZoomIn: false, forPageID: Self.page) == R.widest)
+    #expect(model.radarSquares == [Self.page: R.widest, other: R.closest])
+
+    // Closing the page and opening it again keeps the size.
+    model.showInPanel(.list)
+    model.tapRadarButton()
+    #expect(model.mapFocus == .radar)
+    model.settleRadarSquare(forPageID: Self.page)
+    #expect(model.radarSquare(forPageID: Self.page) == R.widest)
+    #expect(model.followMapZoom(Self.room(105), isZoomIn: true, forPageID: Self.page) == R.closest)
+  }
+
+  @Test
+  func `a late drawing of the square the zoom left is not current, and would move the map`() {
+    let model = R.model()
+    model.openMap(.radar)
+    let old = WeatherMapSubject(pageID: Self.page, focus: .radar, square: R.closest)
+    let new = WeatherMapSubject(pageID: Self.page, focus: .radar, square: R.middle)
+    #expect(model.isCurrent(old))
+    #expect(!model.isCurrent(new))
+
+    var camera = WeatherMapCamera()
+    camera.landed(old)
+    camera.moved()
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page) == R.middle)
+    camera.resized(to: R.middle, pageID: Self.page)
+    #expect(!model.isCurrent(old))
+    #expect(model.isCurrent(new))
+    #expect(model.isCurrent(WeatherMapSubject(pageID: Self.page, focus: .list)))
+
+    let requests = camera.frameRequest
+    var late = camera
+    late.landed(old)
+    #expect(late != camera)
+    camera.landed(new)
+    #expect(camera.isHeld && camera.frameRequest == requests)
+  }
+
+  @Test
+  func `zooming changes nothing off the radar page, with radar off or with no place`() {
+    let model = R.model(tiles: [R.picture()])
+    model.openMap(.radar)
+    for focus in [WeatherMapFocus.list, .states] {
+      model.showInPanel(focus)
+      #expect(model.followMapZoom(Self.room(20), isZoomIn: false, forPageID: Self.page) == nil)
+    }
+    model.showInPanel(.radar)
+    model.mapShowsRadar = false
+    #expect(model.followMapZoom(Self.room(20), isZoomIn: false, forPageID: Self.page) == nil)
+    #expect(model.radarSquares == [Self.page: R.closest])
+
+    let nowhere = R.model(place: nil)
+    nowhere.openMap(.radar)
+    #expect(nowhere.followMapZoom(Self.room(20), isZoomIn: false, forPageID: Self.page) == nil)
+    #expect(nowhere.radarSquares.isEmpty)
+  }
+
+  @Test
+  func `zooming sends nothing, and the ask is then for the outlined square`() throws {
+    let model = R.model(tiles: [R.picture()])
+    let probe = watch(model)
+    model.openMap(.radar)
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page) == R.middle)
+    let page = try #require(model.screen?.radarPage)
+    #expect(page.square == R.middle)
+    #expect(page.picture?.stored.tile == R.closest)
+    #expect(page.ask == WeatherRadarAsk(isNewer: false, request: .radar(latitude: 30, longitude: -98, zoom: 1)))
+    #expect(model.followMapZoom(Self.room(105), isZoomIn: true, forPageID: Self.page) == R.closest)
+    #expect(model.screen?.radarPage?.ask.isNewer == true)
+    #expect(probe.sent.isEmpty)
+  }
+
+  @Test
+  func `a last hour that is arriving is untouched by zooming`() async throws {
+    let model = R.model(tiles: Self.hour)
+    model.openMap(.radar)
+    let screen = try #require(model.screen)
+    let request = try loop(model).ask(square: R.closest)
+    var sent: [WeatherRequest] = []
+    func row() throws -> (request: WeatherRequest, hold: WeatherAskHold?) {
+      let page = try #require(screen.radarPage)
+      return WeatherRadarAskRow.ask(
+        page.loop.ask(square: page.square), loopSquare: page.square, arriving: screen.arrivingRadarLoop
+      )
+    }
+    var asked: WeatherRadarLoopAsk?
+    var middle: (square: MeshWXRadarTile?, ask: WeatherRadarLoopAsk?, hold: WeatherAskHold?)?
+    var closest: (square: MeshWXRadarTile?, request: WeatherRequest?, hold: WeatherAskHold?)?
+    model.sendProbe = {
+      sent.append($0)
+      asked = model.radarLoopAsk
+      let out = model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page)
+      middle = (out, model.radarLoopAsk, try? row().hold)
+      let back = model.followMapZoom(Self.room(105), isZoomIn: true, forPageID: Self.page)
+      let own = try? row()
+      closest = (back, own?.request, own?.hold)
+    }
+    await model.askRadarLoop(request, square: R.closest)
+    #expect(asked?.request == request && asked?.square == R.closest)
+    #expect(middle?.square == R.middle && middle?.ask == asked && middle?.hold == .waiting)
+    #expect(closest?.square == R.closest && closest?.request == request && closest?.hold == .busy)
+    #expect(sent == [request])
+  }
+
+  @Test
+  func `one picture on the air stays pending, and the new square cannot be asked for meanwhile`() throws {
+    let model = R.model(tiles: [R.picture()])
+    let probe = watch(model)
+    model.openMap(.radar)
+    let screen = try #require(model.screen)
+    let old = try #require(screen.radarPage).ask.request
+    model.beginRequest(old)
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page) == R.middle)
+    guard case .pending = model.status(for: old) else {
+      Issue.record("expected it on the air, got \(model.status(for: old))")
+      return
+    }
+    let new = try #require(screen.radarPage).ask.request
+    #expect(new != old)
+    #expect(!model.status(for: new).isAskable)
+    #expect(probe.sent.isEmpty)
+  }
+
+  @Test
+  func `zooming keeps the loop's moment, and goes to the newest without it`() throws {
+    let model = R.model(tiles: Self.hour + [35, 5].map { R.picture(R.middle, minutesOld: $0) })
+    model.openMap(.radar)
+    let hour = try loop(model)
+    model.radarPlayer.show(hour.frames[1].takenMinutes, loop: hour)
+    #expect(model.followMapZoom(Self.room(50), isZoomIn: false, forPageID: Self.page) == R.middle)
+    #expect(model.radarPlayer.position(in: try loop(model)) == hour.frames[1].takenMinutes)
+    #expect(model.followMapZoom(Self.room(20), isZoomIn: false, forPageID: Self.page) == R.widest)
+    #expect(model.radarPlayer.shown == nil && !model.radarPlayer.isPlaying)
   }
 
   @Test

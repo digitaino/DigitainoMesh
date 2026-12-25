@@ -75,9 +75,8 @@ enum WeatherID {
   static let radarStrip = "weather.radar.strip"
   static let radarPlay = "weather.radar.loop.play"
   static let radarWarning = "weather.radar.warning"
-  /// "See further out" and "See closer". They send nothing.
-  static let radarFurther = "weather.radar.further"
-  static let radarCloser = "weather.radar.closer"
+  /// "Zoom the map out for a wider picture.", while there is a wider size.
+  static let radarZoomHint = "weather.radar.zoomHint"
 
   // The radio page and Advanced (WeatherRadioView.swift, WeatherRadioAdvancedView.swift)
   static let radioStatus = "weather.radio.status"

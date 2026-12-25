@@ -122,6 +122,66 @@ struct WeatherRadarPlayerTests {
     player.reset()
     #expect(!player.isPlaying && player.position(in: hour) == nil)
   }
+
+  // MARK: - A new square under the person's zoom
+
+  @Test
+  func `playing goes on from the same minute, and from the oldest without it`() {
+    let player = WeatherRadarPlayer()
+    let hour = loop([45, 30, 15, 0])
+    player.toggle(loop: hour)
+    player.advance(loop: hour)
+    #expect(player.position(in: hour) == taken(30))
+    let same = loop([30, 15, 0])
+    player.follow(loop: same)
+    #expect(player.isPlaying && player.position(in: same) == taken(30))
+    let without = loop([44, 14])
+    player.follow(loop: without)
+    #expect(player.isPlaying && player.position(in: without) == taken(44))
+    // On the newest it goes on from the newest.
+    player.advance(loop: without)
+    #expect(player.position(in: without) == taken(14))
+    player.follow(loop: hour)
+    #expect(player.isPlaying && player.position(in: hour) == taken(0))
+  }
+
+  @Test
+  func `playing stops on a square with fewer than two pictures`() {
+    for left in [[], [UInt32(15)]] {
+      let player = WeatherRadarPlayer()
+      player.toggle(loop: loop([15, 0]))
+      player.follow(loop: loop(left))
+      #expect(!player.isPlaying && player.shown == nil)
+    }
+  }
+
+  @Test
+  func `paused on an older picture stays on its minute, and goes to the newest without it`() {
+    let player = WeatherRadarPlayer()
+    player.show(taken(15), loop: loop([30, 15, 0]))
+    player.follow(loop: loop([45, 15, 5]))
+    #expect(!player.isPlaying && player.position(in: loop([45, 15, 5])) == taken(15))
+    player.follow(loop: loop([45, 30, 5]))
+    #expect(!player.isPlaying && player.shown == nil)
+    // The minute is forgotten: a picture of it that arrives later does not come up.
+    #expect(player.position(in: loop([45, 30, 15, 5])) == nil)
+  }
+
+  @Test
+  func `paused on what is the new square's newest is at rest, so the next picture to arrive is shown`() {
+    let player = WeatherRadarPlayer()
+    player.show(taken(15), loop: loop([30, 15, 0]))
+    player.follow(loop: loop([45, 30, 15]))
+    #expect(player.position(in: loop([45, 30, 15])) == nil)
+    #expect(player.position(in: loop([45, 30, 15, 0])) == nil)
+  }
+
+  @Test
+  func `at rest stays at rest`() {
+    let player = WeatherRadarPlayer()
+    player.follow(loop: loop([30, 15, 0]))
+    #expect(!player.isPlaying && player.shown == nil)
+  }
 }
 
 /// The last hour while it arrives (docs/MESHWX_UI.md §18.5).

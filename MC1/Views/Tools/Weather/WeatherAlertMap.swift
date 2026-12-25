@@ -232,6 +232,10 @@ struct WeatherAlertMapView: View {
   var frameRequest = 0
   /// The person took the map somewhere by hand.
   var onUserCameraMove: (() -> Void)?
+  /// The map came to rest, whoever moved it, with the room it shows.
+  var onSettle: ((WeatherRadarRoom) -> Void)?
+  /// A gesture of the person's came to rest.
+  var onUserCameraSettle: (() -> Void)?
 
   @State private var cameraBounds: MLNCoordinateBounds?
   @State private var cameraVersion = 0
@@ -271,8 +275,12 @@ struct WeatherAlertMapView: View {
           handler(MeshWXCoordinate(latitude: coordinate.latitude, longitude: coordinate.longitude))
         }
       },
-      onCameraRegionChange: nil,
+      // The region it carries can already be that of a camera move of the app's own.
+      onCameraRegionChange: onUserCameraSettle.map { report in { _ in report() } },
       onUserCameraMove: onUserCameraMove,
+      geometryObserver: onSettle.map { report in
+        .onSettle { report(Self.room(of: $0, fitPadding: fitPadding)) }
+      },
       isStyleLoaded: $isStyleLoaded
     )
     .onChange(of: isStyleLoaded) { _, loaded in
@@ -302,6 +310,31 @@ struct WeatherAlertMapView: View {
     .onAppear {
       frameUnlessHeld()
     }
+  }
+
+  /// The part of the map the camera frames into, read from the map itself.
+  static func room(of mapView: MLNMapView, fitPadding: UIEdgeInsets) -> WeatherRadarRoom {
+    let rect = roomRect(bounds: mapView.bounds, padding: fitPadding, safeArea: mapView.safeAreaInsets)
+    let middle = mapView.convert(CGPoint(x: rect.midX, y: rect.midY), toCoordinateFrom: mapView)
+    return WeatherRadarRoom(
+      width: rect.width, height: rect.height, pointsPerDegree: pointsPerDegree(of: mapView),
+      middle: MeshWXCoordinate(latitude: middle.latitude, longitude: middle.longitude)
+    )
+  }
+
+  /// Screen points to one degree of longitude, from the length of that degree on the equator.
+  static func pointsPerDegree(of mapView: MLNMapView) -> Double {
+    111_319.4908 / mapView.metersPerPoint(atLatitude: 0)
+  }
+
+  /// The view less the padding, as `MC1MapView` applies it when it frames a box. Empty when nothing is left.
+  static func roomRect(bounds: CGRect, padding: UIEdgeInsets, safeArea: UIEdgeInsets) -> CGRect {
+    let top = max(padding.top, safeArea.top + 20)
+    let left = max(padding.left, safeArea.left + 20)
+    return CGRect(
+      x: bounds.minX + left, y: bounds.minY + top, width: max(0, bounds.width - left - padding.right),
+      height: max(0, bounds.height - top - padding.bottom)
+    )
   }
 
   private func frameUnlessHeld() {

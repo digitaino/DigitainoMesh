@@ -3,9 +3,9 @@ import MeshWX
 import SwiftUI
 
 /// The radar page of the map's panel (docs/MESHWX_UI.md §18): the last hour, what the newest picture says
-/// about the place, the key to its colors, the asks for the square outlined on the map, and the way to a
-/// bigger or smaller square. When the picture was taken, and Play, are in the panel's header, which stays
-/// in view at every height.
+/// about the place, the key to its colors, and the asks for the square outlined on the map. Zooming the map
+/// changes the size of that square. When the picture was taken, and Play, are in the panel's header, which
+/// stays in view at every height.
 struct WeatherRadarPanel: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -33,16 +33,12 @@ struct WeatherRadarPanel: View {
               loopSquare: page.square, cost: WeatherCopy.radarLoopCost(screen.radarLoopCost(page))
             )
           }
-          if let further = page.further {
-            stepRow(L10n.Weather.Weather.Radar.further, to: further)
-              .accessibilityIdentifier("weather.radar.further")
-          }
-          if let closer = page.closer {
-            stepRow(L10n.Weather.Weather.Radar.closer, to: closer)
-              .accessibilityIdentifier("weather.radar.closer")
-          }
         }
         VStack(alignment: .leading, spacing: 4) {
+          if page?.further != nil {
+            Text(L10n.Weather.Weather.Radar.zoomHint)
+              .accessibilityIdentifier("weather.radar.zoomHint")
+          }
           Text(L10n.Weather.Weather.Radar.Ask.footnote)
           if let origin = page?.picture.flatMap(WeatherCopy.radarOrigin) { Text(origin) }
         }
@@ -80,30 +76,6 @@ struct WeatherRadarPanel: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("weather.radar.warning")
-  }
-
-  /// "See further out" or "See closer", with the time of the picture held of that square. It changes the
-  /// square the page is about and sends nothing.
-  private func stepRow(_ title: String, to step: WeatherRadarPage.Step) -> some View {
-    let time = WeatherCopy.radarStepTime(
-      step, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
-    )
-    return Button {
-      screen.model.setRadarSquare(step.square, forPageID: screen.pageID)
-    } label: {
-      WeatherValueRow {
-        Text(title)
-          .fixedSize(horizontal: false, vertical: true)
-      } trailing: {
-        if let time {
-          Text(time.text)
-            .monospacedDigit()
-            .foregroundStyle(time.isCaution ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-        }
-      }
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
   }
 
   private func reading(_ picture: WeatherRadarPicture) -> some View {
@@ -144,6 +116,33 @@ struct WeatherRadarHeaderLine: View {
       // On one line, so the folded panel shows all of it.
       .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
       .minimumScaleFactor(0.8)
+  }
+}
+
+/// The size of the radar's square for VoiceOver, on the panel's title: one action for the next size out and
+/// one for the next size in, while the radar page is open. Each frames the new square and sends nothing.
+struct WeatherRadarSizeActions: ViewModifier {
+  let screen: WeatherPageScreen
+
+  func body(content: Content) -> some View {
+    let page = screen.model.mapFocus == .radar ? screen.radarPage : nil
+    // The conditions are in here and not round the title, so VoiceOver keeps its place on it.
+    content.accessibilityActions {
+      if let further = page?.further {
+        Button(L10n.Weather.Weather.Radar.further) { show(further) }
+      }
+      if let closer = page?.closer {
+        Button(L10n.Weather.Weather.Radar.closer) { show(closer) }
+      }
+    }
+  }
+
+  /// VoiceOver does not read a changed element again, so what came of it is said.
+  private func show(_ square: MeshWXRadarTile) {
+    screen.model.setRadarSquare(square, forPageID: screen.pageID)
+    AccessibilityNotification.Announcement(WeatherCopy.radarSizeSpoken(
+      page: screen.radarPage, now: screen.now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
+    )).post()
   }
 }
 

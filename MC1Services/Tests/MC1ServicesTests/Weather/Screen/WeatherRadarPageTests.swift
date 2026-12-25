@@ -137,6 +137,17 @@ struct WeatherRadarPageTests {
     #expect(other.picture?.stored.tile == Self.closest)
     #expect(other.square == Self.middle, "a newer picture of another square changes no size")
 
+    // Zoomed out to a square with no picture, the biggest one held is drawn, not the closest.
+    let wide = Self.page(Self.widest, [Self.held(Self.closest), Self.held(Self.middle)])
+    #expect(!wide.isOfSquare)
+    #expect(wide.picture?.stored.tile == Self.middle)
+    // Zoomed in, the next one out.
+    let near = Self.page(Self.closest, [Self.held(Self.widest), Self.held(Self.middle)])
+    #expect(near.picture?.stored.tile == Self.middle)
+    // A size never outranks a newer picture.
+    let stale = Self.page(Self.widest, [Self.held(Self.closest), Self.held(Self.middle, minutesOld: 30)])
+    #expect(stale.picture?.stored.tile == Self.closest)
+
     let none = Self.page(Self.closest, [])
     #expect(none.picture == nil)
     #expect(!none.isOfSquare)
@@ -155,33 +166,22 @@ struct WeatherRadarPageTests {
   }
 
   @Test
-  func `each step says what is held of its square`() {
-    let page = Self.page(Self.middle, [Self.held(Self.closest, minutesOld: 40)])
-    #expect(page.closer?.square == Self.closest)
-    #expect(page.closer?.takenAt == F.taken.addingTimeInterval(-40 * 60))
-    #expect(page.closer?.isOld == true)
-    #expect(page.further == WeatherRadarPage.Step(square: Self.widest, takenAt: nil, isOld: false))
-
-    // Two minutes on the clock already: 27 more is 29 minutes, 28 is 30.
-    let recent = Self.page(
-      Self.middle, [Self.held(Self.closest, minutesOld: 27), Self.held(Self.widest, minutesOld: 28)])
-    #expect(recent.closer?.isOld == false)
-    #expect(recent.further?.takenAt == F.taken.addingTimeInterval(-28 * 60))
-    #expect(recent.further?.isOld == true)
-    // Past two hours it is not held, and a square next to the step's own one does not count for it.
-    let none = Self.page(Self.middle, [Self.held(Self.widest, minutesOld: 119), Self.held(Self.neighbour)])
-    #expect(none.further?.takenAt == nil)
-    #expect(none.closer == WeatherRadarPage.Step(square: Self.closest, takenAt: nil, isOld: false))
-  }
-
-  @Test
-  func `the closest square has no closer step and the widest no further one`() {
-    let closest = Self.page(Self.closest, [])
-    #expect(closest.closer == nil)
-    #expect(closest.further?.square == Self.middle)
-    let widest = Self.page(Self.widest, [])
-    #expect(widest.further == nil)
-    #expect(widest.closer?.square == Self.middle)
+  func `the page offers the next size out and in`() {
+    for tiles in [[], [Self.held(Self.closest, minutesOld: 40), Self.held(Self.widest)]] {
+      let middle = Self.page(Self.middle, tiles)
+      #expect(middle.further == Self.widest)
+      #expect(middle.closer == Self.closest)
+      let closest = Self.page(Self.closest, tiles)
+      #expect(closest.closer == nil)
+      #expect(closest.further == Self.middle)
+      let widest = Self.page(Self.widest, tiles)
+      #expect(widest.further == nil)
+      #expect(widest.closer == Self.middle)
+    }
+    // A picture of the square next to the place's own one does not change where a step goes.
+    let page = Self.page(Self.middle, [Self.held(Self.neighbour)])
+    #expect(page.closer == Self.closest)
+    #expect(Self.page(Self.neighbour, [Self.held(Self.neighbour)]).further == Self.middle)
   }
 
   @Test
