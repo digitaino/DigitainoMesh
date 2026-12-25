@@ -173,17 +173,25 @@ struct WeatherPageScreen {
       false
     }
     let tooSoon = model.rateLimitedRequest
+    let askedStatus = asked.map { model.status(for: $0.request) }
+    // The outcome said here can be that of an ask before the last one, on a square the person has come back to.
+    let leading = radarLeading(requests)
+    let owner = leading.request.flatMap(model.radarAsk(for:))
+    let isUnchanged = if let owner, case .unchanged? = model.answerNotes[owner.request] { true } else { false }
     return .make(
-      look: look, reach: page.reach, ownStatus: radarLeading(requests).status,
-      asked: asked, askedStatus: asked.map { model.status(for: $0.request) }, askedCoversLook: isCovered,
+      look: look, reach: page.reach, ownStatus: leading.status,
+      asked: asked, askedStatus: askedStatus, askedCoversLook: isCovered,
       arrivingSquare: arrivingRadarLoop?.square,
       isTooSoon: tooSoon.map { requests.contains($0) || $0 == page.loop.ask(square: page.square) } ?? false,
+      isPastSmallest: model.isRadarPastSmallest,
+      broughtPicture: WeatherRadarAskLine.brought(
+        by: owner, status: leading.status, isUnchanged: isUnchanged, on: page),
       quietSince: snapshot.sourceQuietSince
     )
   }
 
-  /// Whether the Get button and the ask for the last hour work: never while the map moves, since the square is
-  /// not decided. The model refuses by the same value, so neither looks ready and does nothing.
+  /// Whether the Get button and the ask for the last hour work: only while the map is still, so that a tap
+  /// brings what the bright frame shows. The model refuses by the same value, so neither looks ready and does nothing.
   var canAskRadar: Bool {
     !model.radarMotion.isMoving && radarAskLine?.canAsk == true
   }
@@ -204,12 +212,22 @@ struct WeatherPageScreen {
     return !isMapRefreshBusy
   }
 
-  /// `radarAskLine` in words, and whether they are a caution.
+  /// `radarAskLine` in words, and whether they are a caution. While the details are folded the line says what
+  /// the newest picture says, since nothing else does.
   var radarAskLineText: (text: String, isCaution: Bool)? {
-    guard let page = radarPage, let line = radarAskLine else { return nil }
+    guard let page = radarPage, let asks = radarAskLine else { return nil }
+    // A standing reason the button is off, such as no radio, must not hide why the map just moved back.
+    // Only the words change: the button still goes by `radarAskLine`.
+    let isOff = switch asks {
+    case .blocked, .own(.blocked): true
+    default: false
+    }
+    let line = model.isRadarPastSmallest && isOff ? .smallest : asks
     let request = radarLeading(radarRequests(page)).request ?? page.ask.request
+    let isAtRest = model.radarPlayer.position(in: page.loop) == nil
     return WeatherCopy.radarAskLine(
       line, source: sourceName, request: request, answer: model.answerNotes[request], holdsPicture: holdsRadar(of: page),
+      reading: isAtRest && !model.areRadarDetailsShown ? WeatherCopy.radarReading(page, isFull: false) : nil,
       now: now, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
   }
 
@@ -263,9 +281,9 @@ struct WeatherPageScreen {
     return ask.isArriving(loop: loop, now: now) ? ask : nil
   }
 
-  /// The warning the radar page leads with: one in force over the place, never a watch or an
+  /// The warning the radar page's details lead with: one in force over the place, never a watch or an
   /// advisory. With the radar page open the place has to be in its square too, since the page says nothing
-  /// of ground outside it. The strip over the app stands down for this one alone, and reads it here.
+  /// of ground outside it.
   var radarWarning: WeatherAlertItem? {
     guard isUnderWarning else { return nil }
     if model.mapFocus == .radar, let place, let square = model.radarSquare(forPageID: pageID),
@@ -274,23 +292,78 @@ struct WeatherPageScreen {
     }
     return context.banner?.item
   }
+
+  /// The radar page has something to pull up: what goes with a picture, or a warning.
+  var hasRadarDetails: Bool { radarPage?.picture != nil || radarWarning != nil }
 }
 
-/// Whether the person is moving the map with its radar page open: from the start of a gesture until the
-/// square for the ground it ended on is decided. Nothing can be asked meanwhile (docs/MESHWX_UI.md §18.2).
+/// What the radar page's map is doing (docs/MESHWX_UI.md §18.2). The person moves it freely, it rests, and it
+/// then goes by itself to the square that was chosen. Nothing can be asked until it is there.
 ///
-/// An object of its own, so that a drag redraws only the views that read it.
+/// An object of its own, so that a drag redraws only the views that read it. The map writes it: what moves the
+/// map is decided in `WeatherRadarMotion.steer(from:to:camera:)` and the two that end a phase.
 @Observable
 @MainActor
 final class WeatherRadarMotion {
-  private(set) var isMoving = false
-
-  func beginMoving() {
-    if !isMoving { isMoving = true }
+  enum Phase {
+    /// The map is under the person's finger, or drifts after it.
+    case moving
+    /// The map rests, and the square is decided. Another gesture may follow.
+    case waiting
+    /// The app moves the map to its square.
+    case gliding
+    /// The square fills the frame.
+    case still
   }
 
-  func endMoving() {
-    if isMoving { isMoving = false }
+  /// How long the map rests after a gesture before it goes to its square.
+  static let wait: Duration = .milliseconds(300)
+  /// How long the app waits for a rest that the shared map does not report: a move that changes nothing brings
+  /// none.
+  static let overdue: Duration = .milliseconds(500)
+
+  private(set) var phase = Phase.still
+  /// Raised by every rest that starts the wait.
+  private(set) var waits = 0
+  /// Raised by every move of the app's own.
+  private(set) var glides = 0
+  /// Raised when something other than the map ends a phase.
+  private(set) var cuts = 0
+  /// The square the last move of the app's own did not bring into its frame, and where that left the map.
+  @ObservationIgnored var miss: (square: MeshWXRadarTile, room: WeatherRadarRoom)?
+
+  /// Anything but still: the square is not decided, or not in its frame yet.
+  var isMoving: Bool { phase != .still }
+
+  func beginMoving() {
+    miss = nil
+    if phase != .moving { phase = .moving }
+  }
+
+  /// The map rests. A further rest starts the wait again.
+  func beginWaiting() {
+    miss = nil
+    if phase != .waiting { phase = .waiting }
+    waits += 1
+  }
+
+  func glide() {
+    if phase != .gliding { phase = .gliding }
+    glides += 1
+  }
+
+  /// The map has come to its square.
+  func land() {
+    if phase != .still { phase = .still }
+  }
+
+  /// Ends whatever is under way: the page is left, or the app has chosen another square. With the page still
+  /// open the map then goes to its square at once.
+  func reset() {
+    miss = nil
+    guard phase != .still else { return }
+    phase = .still
+    cuts += 1
   }
 }
 
@@ -324,35 +397,47 @@ final class WeatherToolModel {
       // The loop stops when its page is left, and the map keeps the picture it stopped on.
       guard oldValue == .radar, mapFocus != .radar else { return }
       radarPlayer.pause()
-      radarMotion.endMoving()
+      radarMotion.reset()
+      isRadarPastSmallest = false
     }
   }
+  /// The panel's height on every page but the radar page, which has two of its own (`isRadarOpen`).
   var mapDetent: WeatherMapDetent = .half
   var mapShowsAlerts = true
   var mapShowsRadar = false
   /// What the radar is about on each page, by page id: the square, and the ground it was chosen for. For the
   /// visit only, like the focus.
   private(set) var radarLooks: [String: WeatherRadarLook] = [:]
-  /// The person is moving the radar page's map.
+  /// What the radar page's map is doing.
   let radarMotion = WeatherRadarMotion()
+  /// The radar page's details are pulled up. The page opens with them folded, and one without details has
+  /// nothing to pull up.
+  var isRadarOpen = false
+  /// The details are on screen: pulled up, or in a panel at the side. Written by the map.
+  var areRadarDetailsShown = false
+  /// The last gesture zoomed in past the smallest square there is.
+  private(set) var isRadarPastSmallest = false
   /// The last square asked for from the radar page, one picture or its last hour, wherever the map has gone
   /// since.
   private(set) var radarAsked: WeatherRadarAsked?
   /// The asks before that one, while their outcomes are still said: a picture that comes after all is an answer
   /// to them too.
   @ObservationIgnored private var earlierRadarAsks: [WeatherRequest: WeatherRadarAsked] = [:]
+  /// The radar ask that went out as this request, while its outcome can still be said.
+  func radarAsk(for request: WeatherRequest) -> WeatherRadarAsked? {
+    radarAsked?.request == request ? radarAsked : earlierRadarAsks[request]
+  }
+
   /// Which picture of the last hour the Map shows. Now always shows the newest and never reads it.
   let radarPlayer = WeatherRadarPlayer()
   /// The last hour asked for, until its pictures have had time to arrive (`WeatherRadarLoopAsk`).
   private(set) var radarLoopAsk: WeatherRadarLoopAsk?
   /// Raised by every `openMap(_:)`, so that opening what is already open frames it again.
   private(set) var mapOpenings = 0
-  /// The panel is down to its title, on a screen where it folds. Written by the map.
-  var isMapPanelFolded = false
   /// The Map is the screen in front, not covered by one pushed over it. Written by the map.
   var isMapOnScreen = false {
     didSet {
-      if !isMapOnScreen { radarMotion.endMoving() }
+      if !isMapOnScreen { radarMotion.reset() }
     }
   }
   /// Which of the tool's two views is up. Kept with the page, for the same reason.
@@ -1086,6 +1171,7 @@ final class WeatherToolModel {
       now = build.snapshot.now
       // The place picked with the radar page open turns out to have no coordinate.
       if mapFocus == .radar, build.snapshot.place == nil { mapFocus = .list }
+      foldRadarWithoutDetails()
     }
     // Only the page in front: a neighbor's weather radio can hold none of these pictures, and its build would
     // set the end back to the whole minute.
@@ -1176,7 +1262,9 @@ final class WeatherToolModel {
     let hasNoPlace = builds[id].map { $0.snapshot.place == nil } ?? false
     if mapFocus == .radar, !hasNoPlace {
       radarLooks[id] = nil
-      radarMotion.endMoving()
+      radarMotion.reset()
+      isRadarOpen = false
+      isRadarPastSmallest = false
     } else {
       mapFocus = .list
     }
@@ -1623,6 +1711,7 @@ final class WeatherToolModel {
       outcomes[request].map { sentAt.timeIntervalSince($0.at) < WeatherRequestStatus.outcomeLifetime } ?? false
     }
     radarAsked = WeatherRadarAsked(look: look, request: request, sentAt: sentAt)
+    isRadarPastSmallest = false
     if await send(request) { return true }
     guard radarAsked?.request == request, radarAsked?.sentAt == sentAt else { return false }
     if let settled = outcomes[request], case .failed = settled.outcome, settled.at >= sentAt {
@@ -1671,7 +1760,7 @@ final class WeatherToolModel {
   }
 
   /// The person sees the outcome under the button of the very square, so moving on from it raises no notice
-  /// of what they have read. While the map moves they are on their way from it, and nothing has been read.
+  /// of what they have read. Until the map is still they are on their way, and nothing has been read.
   private func noteRadarAnswerSeen() {
     guard section == .map, mapFocus == .radar, !radarMotion.isMoving, radarAskedOutcome() != nil,
           radarAsked?.look.square == radarSquare(forPageID: selectedPageID) else { return }
@@ -2070,50 +2159,73 @@ final class WeatherToolModel {
 
   /// Brings up the map with its panel on one thing: how an alert is opened from anywhere in the tool.
   func openMap(_ focus: WeatherMapFocus = .list) {
-    radarMotion.endMoving()
+    radarMotion.reset()
     mapFocus = focus
-    mapDetent = .half
     mapOpenings += 1
     if case .alert = focus { mapShowsAlerts = true }
     if focus == .radar {
       mapShowsRadar = true
+      isRadarOpen = false
       openRadarHome()
+    } else {
+      mapDetent = .half
     }
     section = .map
   }
 
   /// The same from inside the map: the panel turns to one thing and comes up if it is folded. The
-  /// animation is the caller's.
+  /// animation is the caller's. The radar page opens with its details folded, and the other pages come back from
+  /// it at the height they were left at.
   func showInPanel(_ focus: WeatherMapFocus) {
+    let isRadar = focus == .radar || mapFocus == .radar
+    if focus == .radar, mapFocus != .radar { isRadarOpen = false }
     mapFocus = focus
-    if mapDetent == .peek { mapDetent = .half }
+    if !isRadar, mapDetent == .peek { mapDetent = .half }
   }
 
   // MARK: - The Map's radar page (§18)
 
   /// The Radar button over the map (`WeatherRadarButtonTap`). Sends nothing.
   ///
-  /// - Parameter room: what a map moved by hand shows; nil when the person has not moved it. Radar then opens
-  ///   on the ground they are looking at, and the panel stays as high as it is.
-  /// - Returns: The square for that ground, for a map that is to stay where it is. Nil when the map is to
-  ///   frame what the panel turns to.
-  @discardableResult
-  func tapRadarButton(room: WeatherRadarRoom? = nil) -> MeshWXRadarTile? {
+  /// The page opens on the square it was left with on this visit, or on the ground a map moved by hand since then
+  /// shows (`WeatherRadarLook.looking`), else at the place. The map frames whichever it is.
+  ///
+  /// - Parameters:
+  ///   - room: the radar page's own resting room on a map moved by hand; nil when the person has not moved it
+  ///     since the page was left.
+  ///   - seen: the middle of what they see of that map now.
+  func tapRadarButton(room: WeatherRadarRoom? = nil, seen: MeshWXCoordinate? = nil) {
     switch WeatherRadarButtonTap.make(isOn: mapShowsRadar, isPageOpen: mapFocus == .radar) {
-    case .turnOn:
+    case .turnOn, .openPage:
       mapShowsRadar = true
-      if let square = openRadar(at: room) { return square }
-      openRadarHome()
       showInPanel(.radar)
-    case .openPage:
-      if let square = openRadar(at: room) { return square }
-      showInPanel(.radar)
+      let last = radarLooks[selectedPageID]
+      guard let room else {
+        if last == nil { openRadarHome() }
+        return
+      }
+      guard let (build, place) = radarGround(selectedPageID),
+            let look = WeatherRadarLook.looking(
+              at: room, seen: seen ?? room.middle, last: last, place: place, tiles: build.context.radarTiles,
+              now: now, places: radarPlaces())
+      else { return openRadarHome() }
+      if storeRadarLook(look, forPageID: selectedPageID) { radarPlayer.reset() }
     case .turnOff:
       mapShowsRadar = false
-      radarPlayer.reset()
-      showInPanel(.list)
+      closeRadar()
     }
-    return nil
+  }
+
+  /// The handle and the last-hour button: pulls the details up, or folds them. Sends nothing.
+  func toggleRadarDetails() {
+    isRadarOpen = !isRadarOpen && screen?.hasRadarDetails == true
+  }
+
+  /// The panel goes back to the list. The picture stays on the map unless radar was turned off, and the square is
+  /// kept for the next opening. Sends nothing.
+  func closeRadar() {
+    if !mapShowsRadar { radarPlayer.reset() }
+    showInPanel(.list)
   }
 
   /// A page's build with its place, as the radar page names it. Nil for a page with no coordinate.
@@ -2131,8 +2243,7 @@ final class WeatherToolModel {
     guard let (build, place) = radarGround(pageID) else { return nil }
     if let stored = radarLooks[pageID] { return stored }
     let square = WeatherRadarSquare.opening(place: place, tiles: build.context.radarTiles, now: now)
-    return WeatherRadarLook(
-      square: square, point: place.coordinate, seenFrom: WeatherRadarSquare.middle(square), isHome: true)
+    return WeatherRadarLook(square: square, point: place.coordinate, isHome: true)
   }
 
   /// The square in force on a page. Nil for a page with no coordinate.
@@ -2140,14 +2251,10 @@ final class WeatherToolModel {
     radarLook(forPageID: pageID)?.square
   }
 
-  /// Whether a finished drawing is still about the square in force. One of a square the page has left would
-  /// move the map back to it, and one of the radar page of a place that is still being built would take it to
-  /// the chosen states first.
+  /// Whether a finished drawing is to go on the map: not that of the radar page of a place that is still being
+  /// built, which has nothing of the place on it.
   func isCurrent(_ subject: WeatherMapSubject) -> Bool {
-    guard let square = subject.square else {
-      return subject.focus != .radar || builds[subject.pageID].map { $0.snapshot.place == nil } ?? false
-    }
-    return square == radarSquare(forPageID: subject.pageID)
+    subject.focus != .radar || builds[subject.pageID] != nil
   }
 
   /// Writes down what the radar page is about, so that a picture arriving later cannot move it. At home the
@@ -2156,7 +2263,7 @@ final class WeatherToolModel {
     guard let (build, place) = radarGround(pageID) else { return }
     let look: WeatherRadarLook
     if let stored = radarLooks[pageID] {
-      // The map is under the person's finger: it is not to be taken to another square.
+      // The map is under the person's finger or on its way: it is not to be taken to another square.
       guard !radarMotion.isMoving else { return }
       look = stored.kept(place: place, places: radarPlaces())
     } else {
@@ -2165,75 +2272,71 @@ final class WeatherToolModel {
     if storeRadarLook(look, forPageID: pageID) { radarPlayer.reset() }
   }
 
-  /// The person's gesture came to rest: the radar page's square follows the middle of the map
-  /// (`WeatherRadarLook.following`), and the loop keeps its moment. The caller leaves the map where it is.
-  /// Sends nothing.
+  /// The person's gesture came to rest: the square is chosen from where it left the map
+  /// (`WeatherRadarLook.following`), and the loop keeps its moment. The map waits, and then goes there. Sends
+  /// nothing.
   ///
-  /// - Parameter rest: nil when the gesture counts for nothing. The square then stays, and can be asked for.
-  /// - Returns: The new square, or nil when the square stays.
-  func followMap(_ rest: WeatherMapRest?, forPageID pageID: String) -> MeshWXRadarTile? {
-    defer {
-      radarMotion.endMoving()
-      // What came during the gesture is under the button once the map has stopped on its square.
-      noteRadarAnswerSeen()
-    }
-    guard let rest, mapShowsRadar, mapFocus == .radar, let (build, place) = radarGround(pageID),
-          let current = radarLook(forPageID: pageID) else { return nil }
+  /// - Parameter rest: nil when the gesture counts for nothing. The square then stays, and the map goes back to
+  ///   it.
+  func followMap(_ rest: WeatherMapRest?, forPageID pageID: String) {
+    // Nothing waits with the page closed, and no wait would be ended there.
+    guard mapShowsRadar, mapFocus == .radar else { return radarMotion.reset() }
+    radarMotion.beginWaiting()
+    isRadarPastSmallest = false
+    guard let rest, let (build, place) = radarGround(pageID), let current = radarLook(forPageID: pageID) else { return }
     let tiles = build.context.radarTiles
     let look = current.following(
-      rest.room, zoom: rest.zoom, place: place, tiles: tiles, now: now, places: radarPlaces())
+      rest.room, from: rest.start, isZoom: rest.isZoom, place: place, tiles: tiles, now: now, places: radarPlaces())
     storeRadarLook(look, forPageID: pageID)
-    guard look.square != current.square else { return nil }
+    isRadarPastSmallest = rest.isZoom && WeatherRadarFit.isPastSmallest(rest.room)
+    guard look.square != current.square else { return }
     // The page's own loop, which is empty while another picture is drawn.
     radarPlayer.follow(loop: WeatherRadarPage.make(look: look, tiles: tiles, now: now).loop)
-    return look.square
   }
 
-  /// The app has framed the map. On the radar page the square then fills the room round its own middle: the
-  /// gesture before it counts for nothing, the names hold from there, and the square is not small any more.
-  func radarFramed(forPageID pageID: String) {
-    radarMotion.endMoving()
+  /// The map is still, with the square in its frame. What came on the way is under the button from here on, and
+  /// a place that moved meanwhile takes its own square along.
+  func radarCameToRest(forPageID pageID: String) {
+    radarMotion.land()
     guard mapFocus == .radar else { return }
-    if let look = radarLooks[pageID] { storeRadarLook(look.framed, forPageID: pageID) }
     noteRadarAnswerSeen()
+    settleRadarSquare(forPageID: pageID)
   }
 
   /// Turns the radar page to one look, for the map to frame: for Show and the VoiceOver actions. The loop goes
   /// to the newest picture. Sends nothing.
   ///
-  /// - Returns: Whether the square changed. If it did not, no new drawing comes for the map to frame.
+  /// - Returns: Whether the square changed.
   @discardableResult
   func showRadarLook(_ look: WeatherRadarLook) -> Bool {
     let old = radarSquare(forPageID: selectedPageID)
-    radarMotion.endMoving()
+    radarMotion.reset()
     radarPlayer.reset()
     storeRadarLook(look, forPageID: selectedPageID)
     return old != look.square
   }
 
-  /// "Show Austin": back to the place's own square. As `showRadarLook(_:)`.
+  /// "Back to Austin": the place's own square, with the details folded. As `showRadarLook(_:)`.
   @discardableResult
   func showRadarHome() -> Bool {
     guard let (build, place) = radarGround(selectedPageID) else { return false }
+    isRadarOpen = false
     return showRadarLook(.home(place: place, tiles: build.context.radarTiles, now: now, places: radarPlaces()))
   }
 
-  /// The place on screen was picked again while its radar page is open on the Map: the same as "Show Austin",
+  /// The place on screen was picked again while its radar page is open on the Map: the same as "Back to Austin",
   /// from where the map's camera cannot be reached.
   private func showRadarHomeAgain() {
     guard section == .map, mapFocus == .radar, !showRadarHome() else { return }
     mapOpenings += 1
   }
 
-  /// Show, under the button: the square last asked for, under the name it was asked with. As
-  /// `showRadarLook(_:)`.
+  /// Show, under the button: the square last asked for, framed and named for the page in front, which may be
+  /// another place's than the one it was asked on. As `showRadarLook(_:)`.
   @discardableResult
   func showAskedRadar() -> Bool {
     guard let asked = radarAsked, let (_, place) = radarGround(selectedPageID) else { return false }
-    var look = asked.look.framed
-    // Asked for at home, on a page that may have been another place's.
-    look.isHome = look.isHome && look.square == WeatherRadarSquare.own(place, zoom: look.square.zoom)
-    let isChanged = showRadarLook(look)
+    let isChanged = showRadarLook(asked.look.framed.named(for: place, places: radarPlaces()))
     radarAsked?.isSeen = true
     return isChanged
   }
@@ -2266,32 +2369,23 @@ final class WeatherToolModel {
     guard old != look else { return false }
     radarLooks[pageID] = look
     guard old?.square != look.square else { return false }
+    isRadarPastSmallest = false
+    foldRadarWithoutDetails()
     // Entered: what became of the ask is under the button from here on. One still on the air has nothing to
     // read yet, and keeps its notice for later.
     if look.square == radarAsked?.look.square, radarAskedOutcome() != nil { radarAsked?.isSeen = true }
     return true
   }
 
-  /// Play and Pause in the panel's header. A panel over most of the map comes down to half first. Sends
-  /// nothing.
-  func tapRadarPlay(on screen: WeatherPageScreen, reduceMotion: Bool) {
-    guard let loop = screen.radarPage?.loop else { return }
-    if !radarPlayer.isPlaying, mapDetent == .full {
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { mapDetent = .half }
-    }
-    radarPlayer.toggle(loop: loop)
+  /// The details go when the page has none to show, and the panel folds with them.
+  private func foldRadarWithoutDetails() {
+    if isRadarOpen, screen?.hasRadarDetails != true { isRadarOpen = false }
   }
 
-  /// Radar opened on the ground a map moved by hand shows, with the panel at the height it has. Nil when
-  /// there is no such map, or no square for its ground.
-  private func openRadar(at room: WeatherRadarRoom?) -> MeshWXRadarTile? {
-    guard let room, let (build, place) = radarGround(selectedPageID),
-          let look = WeatherRadarLook.looking(
-            at: room, place: place, tiles: build.context.radarTiles, now: now, places: radarPlaces())
-    else { return nil }
-    if storeRadarLook(look, forPageID: selectedPageID) { radarPlayer.reset() }
-    mapFocus = .radar
-    return look.square
+  /// Play and Pause in the panel's header. Sends nothing.
+  func tapRadarPlay(on screen: WeatherPageScreen) {
+    guard let loop = screen.radarPage?.loop else { return }
+    radarPlayer.toggle(loop: loop)
   }
 
   /// Radar opened at the place, whatever square was left there before.
@@ -2303,7 +2397,7 @@ final class WeatherToolModel {
   }
 
   /// The round refresh button on the Map (`WeatherMapRefreshTap`). It always answers a tap: with a
-  /// request, or with why nothing was asked. Only a map under the person's finger answers nothing, and the
+  /// request, or with why nothing was asked. Only a map that is not still answers nothing, and the
   /// button is off then.
   func tapMapRefresh(on screen: WeatherPageScreen) async {
     let page = screen.radarPage

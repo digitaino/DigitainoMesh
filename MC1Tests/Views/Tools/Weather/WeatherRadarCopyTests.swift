@@ -116,15 +116,13 @@ struct WeatherRadarCopyTests {
   }
 
   /// Half an hour is two mosaics. The picture stays on screen — where a storm was half an hour
-  /// ago is worth more than nothing — and that it has moved is a sentence of its own, so the time line
-  /// stays short enough for the folded panel's one line.
+  /// ago is worth more than nothing — and its line turns to the caution tone.
   @Test
   func `from thirty minutes the picture is old, and the time line stays the time and the age`() {
     #expect(!Self.picture(minutesOld: 29).age.isOld)
     #expect(Self.timeLine(minutesOld: 29) == "Picture from 10:51 PM · 29 min old")
     #expect(Self.picture(minutesOld: 45).age.isOld)
     #expect(Self.timeLine(minutesOld: 45) == "Picture from 10:35 PM · 45 min old")
-    #expect(L10n.Weather.Weather.Radar.moved == "Precipitation has moved since.")
   }
 
   // MARK: - Refusals (§3)
@@ -189,7 +187,7 @@ struct WeatherRadarCopyTests {
   ) -> WeatherRadarPage {
     .make(
       look: WeatherRadarLook(
-        square: square, point: R.houston, seenFrom: R.houston, isHome: false,
+        square: square, point: R.houston, isHome: false,
         spot: isNamed ? WeatherRadarSpot(name: "Houston", coordinate: R.houston) : nil, isFarOut: isFarOut
       ),
       tiles: tiles, now: F.now
@@ -215,7 +213,7 @@ struct WeatherRadarCopyTests {
       let line = WeatherCopy.radarHeader(page: page, shown: shown, now: F.now, calendar: F.calendar, locale: F.locale)
       return (F.plain(line.text), line.isCaution)
     }
-    #expect(line(page()) == ("No radar picture here", false))
+    #expect(line(page()) == ("Move the map to choose the area.", false))
     let hour = [45, 30, 15, 0].map { R.picture(R.houstonClosest, minutesOld: $0) }
     #expect(line(page(R.houstonClosest, hour), shown: Self.minutes(ago: 30)) == ("10:50 PM · 2 of 4", true))
     // The closest picture lies inside the middle square and covers a quarter of it.
@@ -223,6 +221,27 @@ struct WeatherRadarCopyTests {
     #expect(line(page(R.houstonClosest, [R.picture(R.houstonClosest)])) == ("Picture from 11:08 PM · 12 min old", false))
     #expect(line(page(R.houstonClosest, [R.picture(R.houstonMiddle, minutesOld: 31)]))
       == ("Picture from 10:49 PM · 31 min old", true))
+  }
+
+  /// The frame on the map says it, and once is enough. VoiceOver cannot see the frame.
+  @Test @MainActor
+  func `No radar picture here is spoken in the header and not shown there`() {
+    func line(isSpoken: Bool) -> String {
+      WeatherCopy.radarHeader(page: page(), isSpoken: isSpoken, now: F.now, calendar: F.calendar, locale: F.locale).text
+    }
+    #expect(line(isSpoken: true) == "No radar picture here")
+    #expect(line(isSpoken: false) == "Move the map to choose the area.")
+  }
+
+  /// The two squares the owner asked about, by the towns the app ships with.
+  @Test
+  func `the Florida square is titled Tallahassee and its neighbor Pensacola`() {
+    for (west, south, title) in [(-85.0, 29.0, "Radar near Tallahassee"), (-88, 30, "Radar near Pensacola")] {
+      let square = MeshWXRadarTile(south: south, west: west, zoom: 0)
+      let spot = WeatherRadarSpot.naming(square, place: nil, places: MeshWXTables.shared.places)
+      let look = WeatherRadarLook(square: square, point: WeatherRadarSquare.middle(square), isHome: false, spot: spot)
+      #expect(WeatherCopy.radarTitle(.make(look: look, tiles: [], now: F.now)) == title)
+    }
   }
 
   @Test @MainActor
@@ -265,8 +284,9 @@ struct WeatherRadarCopyTests {
       (settled(.notAvailable(.unsupported)), "WX-AUS does not receive radar pictures."),
       (settled(.notAvailable(.rateLimited)), "WX-AUS sent this picture a few minutes ago and has nothing newer yet."),
       (.quiet(F.now), "WX-AUS not heard since 11:20 PM — it may not answer"),
-      (.boxOnly, "Radar is for the box only. Zoom in to choose the area."),
-      (.moveMap, "Move the map to get radar somewhere else."),
+      (.smallest, "Smallest radar area. Close radar to zoom in further."),
+      (.newest, "This is the newest picture WX-AUS has."),
+      (.pictureUp, "Move the map to choose the area."),
       (.tapToAsk, "Tap to ask WX-AUS. The answer can take a minute.")
     ]
     for (line, text) in expected { #expect(words(line) == text) }
@@ -282,26 +302,31 @@ struct WeatherRadarCopyTests {
   }
 
   @Test @MainActor
-  func `the sentence is about the town in the title, and never about ground the picture may not cover`() {
+  func `away from home the reading is of the area, and never of ground the picture may not cover`() {
     let own = R.houstonClosest
-    #expect(WeatherCopy.radarSentence(page()) == nil)
-    #expect(WeatherCopy.radarSentence(page(R.houstonMiddle, [R.picture(own)])) == nil)
-    let rain = WeatherCopy.radarSentence(page(own, [R.picture(own)]))
-    #expect(rain?.text.hasPrefix("Dry at Houston. Nearest precipitation ") == true && rain?.isCaution == false)
-    let dry = R.picture(own, wet: [])
-    #expect(WeatherCopy.radarSentence(page(own, [dry])).map(\.text) == "No precipitation on this picture.")
-    #expect(WeatherCopy.radarSentence(page(own, [dry], isNamed: false)).map(\.text) == "No precipitation on this picture.")
-    #expect(WeatherCopy.radarSentence(page(own, [R.picture(own)], isNamed: false)) == nil)
-    // The picture stops short of the town: the northern quarter of the square, to 30.5 N.
-    let bounds = MeshWXRadarBounds(row0: 0, row1: 7, col0: 0, col1: 31)
-    #expect(WeatherCopy.radarSentence(page(own, [R.picture(own, bounds: bounds)])) == nil)
-    #expect(WeatherCopy.radarSentence(page(own, [R.picture(own, wet: [], bounds: bounds)])).map(\.text)
-      == "No precipitation on this picture.")
-    // No US town in the square: the doubt, and nothing else, whatever names the ground.
-    for isNamed in [false, true] {
-      let far = WeatherCopy.radarSentence(page(own, [dry], isNamed: isNamed, isFarOut: true))
-      #expect(far?.text == "Radar may not reach this far" && far?.isCaution == true)
+    func reading(_ page: WeatherRadarPage, isFull: Bool = true) -> (text: String, isCaution: Bool)? {
+      WeatherCopy.radarReading(page, isFull: isFull).map { (F.plain($0.text), $0.isCaution) }
     }
+    #expect(reading(page()) == nil)
+    #expect(reading(page(R.houstonMiddle, [R.picture(own)])) == nil, "part of the square")
+    #expect(reading(page(own, [R.picture(own)])).map(\.text) == "A little precipitation in this area.")
+    #expect(reading(page(own, [R.picture(own, wet: [.heavy])])).map(\.text) == "Heavy precipitation in a small part of this area.")
+    // The label in the frame says it.
+    #expect(reading(page(own, [R.picture(own, wet: [])])) == nil)
+    #expect(reading(page(own, [R.picture(own, wet: [])], isFarOut: true)) == nil)
+    // Dry where the radar looked, which is not all of it.
+    let bounds = MeshWXRadarBounds(row0: 0, row1: 7, col0: 0, col1: 31)
+    let part = reading(page(own, [R.picture(own, wet: [], bounds: bounds)]))
+    #expect(part?.text == "Part of this area is outside the radar picture." && part?.isCaution == true)
+  }
+
+  @Test @MainActor
+  func `at home the reading is measured from the place, and only the full one names a separate heavy core`() throws {
+    let home = R.page(R.closest, [R.picture(wet: [.heavy, .light])])
+    let line = F.plain(try #require(WeatherCopy.radarReading(home, isFull: false)).text)
+    let full = F.plain(try #require(WeatherCopy.radarReading(home, isFull: true)).text)
+    #expect(line.hasPrefix("Dry at Austin. Nearest precipitation ") && !line.contains("Heavy"))
+    #expect(full.hasPrefix(line) && full.contains(" Heavy precipitation "))
   }
 
   @Test @MainActor
@@ -309,18 +334,30 @@ struct WeatherRadarCopyTests {
     let own = R.houstonClosest
     let dry = R.picture(own, wet: [])
     #expect(spoken(page(own, [dry]))
-      == "Radar near Houston. Picture from 11:08 PM, 12 minutes old. No precipitation on this picture.")
+      == "Radar near Houston. Picture from 11:08 PM, 12 minutes old. No precipitation at 11:08 PM.")
     #expect(spoken(page(own, [dry], isNamed: false, isFarOut: true))
       == "Radar for this area. Picture from 11:08 PM, 12 minutes old. Radar may not reach this far.")
     #expect(spoken(page(R.houstonMiddle, [R.picture(own)])) == "Radar near Houston. Only part of this area, 11:08 PM.")
     #expect(spoken(page()) == "Radar near Houston. No radar picture here.")
     #expect(spoken(nil) == "Radar")
-    // A wider picture that is wet only outside the square, on ground without a name: the box says it is dry.
+    // A wider picture that is wet only outside the square is dry here.
     let wide = R.picture(MeshWXRadarTile(south: 28, west: -98, zoom: 1), wet: [.moderate])
     let whole = page(own, [wide], isNamed: false)
-    #expect(whole.reach == .whole && WeatherCopy.radarSentence(whole) == nil)
+    #expect(whole.reach == .whole)
     #expect(spoken(whole)
       == "Radar for this area. Picture from 11:08 PM, 12 minutes old. No precipitation at 11:08 PM.")
+    #expect(spoken(page(own, [R.picture(own)]))
+      == "Radar near Houston. Picture from 11:08 PM, 12 minutes old. A little precipitation in this area.")
+  }
+
+  @Test @MainActor
+  func `over an older picture of the loop nothing is said of the newest`() throws {
+    let own = R.houstonClosest
+    for wet in [[], [MeshWXRadarLevel.moderate]] {
+      let page = page(own, [R.picture(own, minutesOld: 12, wet: wet), R.picture(own, minutesOld: 42, wet: wet)])
+      let older = try #require(page.loop.frames.first?.takenMinutes)
+      #expect(spoken(page, shown: older) == "Radar near Houston. 10:38 PM, 1 of 2.")
+    }
   }
 
   @Test @MainActor
@@ -328,7 +365,7 @@ struct WeatherRadarCopyTests {
     let own = R.houstonClosest
     #expect(spoken(page(), namesButton: true) == "Radar near Houston. No radar picture here. Get radar here.")
     #expect(spoken(page(own, [R.picture(own, wet: [])]), namesButton: true)
-      == "Radar near Houston. Picture from 11:08 PM, 12 minutes old. No precipitation on this picture.")
+      == "Radar near Houston. Picture from 11:08 PM, 12 minutes old. No precipitation at 11:08 PM. Get a newer picture.")
     #expect(WeatherRadarLook.Direction.allCases.map(WeatherCopy.radarMove)
       == ["Move north", "Move south", "Move east", "Move west"])
     #expect(L10n.Weather.Weather.Radar.further == "See further out")

@@ -34,7 +34,7 @@ public enum WeatherRadarSquare {
   }
 
   /// The part of `square` outside a picture's known ground, as at most four boxes; the whole square
-  /// when there is no picture. The label "No radar picture here" stands on one of them.
+  /// when there is no picture. The label for ground without a picture stands on one of them.
   public static func uncovered(
     _ square: MeshWXRadarTile, by ground: WeatherRadarRectangle?
   ) -> [WeatherRadarRectangle] {
@@ -86,11 +86,31 @@ public struct WeatherRadarPage: Sendable, Hashable {
     case newer
   }
 
+  /// What the picture says about the square, as a value without its words. It counts only the cells inside
+  /// the square.
+  public enum Reading: Sendable, Hashable {
+    /// Measured from the selected place, on its own square.
+    case place(WeatherRadarSummary, name: String)
+    case area(Area)
+    /// No precipitation on the part of the square the radar covered, which is not all of it. Never that the
+    /// square is dry.
+    case partlyCovered
+  }
+
+  /// How much precipitation is in the square, where there is no place to measure from.
+  public enum Area: Sendable, Hashable {
+    case none, little, light, moderate, heavy
+    /// Heavy, on a small part of the square.
+    case heavySpot
+  }
+
   /// What clear ground in the square means.
   public enum EmptyLabel: Sendable, Hashable {
     /// No radar picture is held for it.
     case noPicture
-    /// The picture is dry, at the time printed on it.
+    /// The picture drawn does not reach it.
+    case partMissing
+    /// The picture is dry, at the time printed on it, however old that is.
     case clear(Date)
     /// The picture is dry, but no US place is in the square, so the radar may not reach it.
     case farOut
@@ -98,8 +118,8 @@ public struct WeatherRadarPage: Sendable, Hashable {
 
   /// The square, and the ground it was chosen for.
   public var look: WeatherRadarLook
-  /// The picture drawn; nil when nothing is. Its summary is measured from the town in the title, else
-  /// from the point looked at.
+  /// The picture drawn; nil when nothing is. Its summary is of the square alone, and is measured from the
+  /// place or town in the title, else from the point looked at.
   public var picture: WeatherRadarPicture?
   /// Nil when nothing is drawn.
   public var reach: Reach?
@@ -110,10 +130,15 @@ public struct WeatherRadarPage: Sendable, Hashable {
   public var emptyLabelGround: [WeatherRadarRectangle]
   /// A picture of the whole square shows no precipitation in it, and no US place is in it either.
   public var isFarOut: Bool
+  /// A cell with precipitation is inside the square, on whichever picture is drawn.
+  public var isWetInside: Bool
+  /// What a picture of the whole square says. Nil when ``emptyLabel`` says it already, and for no picture or
+  /// one of only part of the square.
+  public var reading: Reading?
 
-  /// What the page is about, what the map outlines and what the ask asks for.
+  /// What the page is about, what the map frames and what the ask asks for.
   public var square: MeshWXRadarTile { look.square }
-  /// The town the ground is called by; nil when none names it.
+  /// What the square is called by; nil when nothing names it.
   public var title: WeatherRadarSpot? { look.spot }
   /// The ways VoiceOver can move the square, in the order they are offered.
   public var moves: [WeatherRadarLook.Direction] { WeatherRadarLook.Direction.allCases.filter(look.canMove) }
@@ -129,28 +154,52 @@ public struct WeatherRadarPage: Sendable, Hashable {
     let square = WeatherRadarRectangle(look.square)
     var page = WeatherRadarPage(
       look: look,
-      picture: shown.map { .make($0.tile, coordinate: look.spot?.coordinate ?? look.point, now: now) },
+      picture: shown.map {
+        .make($0.tile, coordinate: look.spot?.coordinate ?? look.point, inside: look.square, now: now)
+      },
       reach: shown?.reach,
       loop: shown?.reach == .own ? .make(tile: look.square, tiles: tiles, now: now) : .empty,
-      emptyLabel: nil, emptyLabelGround: [], isFarOut: false
+      emptyLabel: nil, emptyLabelGround: [], isFarOut: false,
+      isWetInside: shown?.tile.isWet(inside: look.square) ?? false, reading: nil
     )
     guard let shown, shown.reach != .part else {
-      page.emptyLabel = .noPicture
+      page.emptyLabel = shown == nil ? .noPicture : .partMissing
       page.emptyLabelGround = WeatherRadarSquare.uncovered(look.square, by: shown?.tile.knownGround)
         .sorted { $0.area > $1.area }
       return page
     }
-    guard !shown.tile.isWet(inside: look.square) else { return page }
-    page.isFarOut = look.isFarOut
-    // Ground the radar did not cover is gray on the map, and no words over it can be true of all of it.
-    guard shown.tile.knownGround.contains(square) else { return page }
-    if look.isFarOut {
-      page.emptyLabel = .farOut
-    } else if page.picture?.age.isOld == false {
-      page.emptyLabel = .clear(shown.tile.takenAt)
+    let isCovered = shown.tile.knownGround.contains(square)
+    if !page.isWetInside {
+      page.isFarOut = look.isFarOut
+      // Ground the radar did not cover is gray on the map, and no words over it can be true of all of it.
+      if isCovered {
+        page.emptyLabel = look.isFarOut ? .farOut : .clear(shown.tile.takenAt)
+        page.emptyLabelGround = [square]
+      }
     }
-    page.emptyLabelGround = page.emptyLabel == nil ? [] : [square]
+    page.reading = page.reading(of: shown.tile, isCovered: isCovered)
     return page
+  }
+
+  /// The part of the square heavy precipitation covers before it is said of the whole of it, and the part
+  /// any precipitation covers before it is more than a little.
+  static let smallShare = 0.05
+  /// The part of the wet cells that are moderate before the square is.
+  static let moderateShare = 0.1
+
+  private func reading(of tile: WeatherStoredRadarTile, isCovered: Bool) -> Reading? {
+    guard emptyLabel == nil else { return nil }
+    if !isWetInside { return isCovered ? .area(.none) : .partlyCovered }
+    // Where the radar did not cover the place itself, there is nothing to say from it.
+    if look.isHome, let title, title.isPlace, let summary = picture?.summary, summary.here != nil {
+      return .place(summary, name: title.name)
+    }
+    let shares = tile.shares(inside: square)
+    let (light, moderate, heavy) = (shares[.light] ?? 0, shares[.moderate] ?? 0, shares[.heavy] ?? 0)
+    let wet = light + moderate + heavy
+    if heavy > 0 { return .area(heavy >= Self.smallShare ? .heavy : .heavySpot) }
+    if wet < Self.smallShare { return .area(.little) }
+    return .area(moderate >= Self.moderateShare * wet ? .moderate : .light)
   }
 
   /// The one ask of the page, always for its square. The button and the refresh button share it.
@@ -165,6 +214,9 @@ public struct WeatherRadarPage: Sendable, Hashable {
     case .own: .newer
     }
   }
+
+  /// The rest of the last hour can be asked for: only with the square's own picture up, and not all of it held.
+  public var offersLastHour: Bool { reach == .own && !loop.isFull }
 
   /// How old the square's own picture has to be, and how long ago it has to have come, before a tap is
   /// likely to bring a newer one.

@@ -3,77 +3,92 @@ import Foundation
 import MeshWX
 import Testing
 
-/// What the ground in the middle of the radar map is called (docs/MESHWX_UI.md §18.2).
+/// What the square of the radar map is called (docs/MESHWX_UI.md §18.2).
 @Suite("Weather radar spot")
 struct WeatherRadarSpotTests {
   typealias F = WeatherRadarScreenTests
 
   static let towns = MeshWXTables.shared.places
-  static let sanAntonio = MeshWXCoordinate(latitude: 29.42, longitude: -98.49)
-  static let sanMarcos = MeshWXCoordinate(latitude: 29.88, longitude: -97.94)
 
-  static func name(_ point: MeshWXCoordinate, _ zoom: Int, place: WeatherPlace? = F.place()) -> String? {
-    WeatherRadarSpot.at(point, zoom: zoom, place: place, places: towns)?.name
+  static func tile(_ zoom: Int, _ south: Double, _ west: Double) -> MeshWXRadarTile {
+    MeshWXRadarTile(south: south, west: west, zoom: zoom)
   }
 
+  static func town(
+    _ name: String, _ population: Int, _ latitude: Double, _ longitude: Double, state: String = "TX"
+  ) -> MeshWXPlace {
+    MeshWXPlace(name: name, state: state, lat: latitude, lon: longitude, population: population)
+  }
+
+  /// The real list of places.
   @Test
-  func `each of the checked towns is named`() {
-    let checked: [(String, Double, Double)] = [
-      ("San Antonio", 29.42, -98.49), ("Killeen", 31.12, -97.73), ("Waco", 31.55, -97.15),
-      ("College Station", 30.63, -96.33), ("Houston", 29.76, -95.37), ("Beaumont", 30.08, -94.13),
-      ("Lake Charles", 30.23, -93.22), ("Lafayette", 30.22, -92.02), ("Baton Rouge", 30.45, -91.15),
-      ("New Orleans", 29.95, -90.07), ("Denver", 39.74, -104.99), ("San Juan", 18.47, -66.11),
-      ("Anchorage", 61.22, -149.90)
+  func `the square is named after its largest town`() {
+    let named: [(square: MeshWXRadarTile, name: String?)] = [
+      (Self.tile(0, 29, -85), "Tallahassee"), (Self.tile(0, 30, -88), "Pensacola"),
+      (Self.tile(0, 29, -96), "Houston"), (Self.tile(0, 29, -95), "Beaumont"),
+      (Self.tile(0, 30, -96), "The Woodlands"), (Self.tile(0, 29, -99), "San Antonio"),
+      (Self.tile(0, 28, -99), "San Antonio"), (Self.tile(1, 28, -100), "San Antonio"),
+      (Self.tile(1, 28, -98), "Houston"), (Self.tile(1, 28, -96), "Houston"),
+      (Self.tile(2, 24, -100), "Houston"), (Self.tile(2, 28, -100), "Houston"),
+      (Self.tile(2, 32, -100), "Dallas"), (Self.tile(0, 32, -98), "Dallas"),
+      (Self.tile(0, 30, -104), "Odessa"), (Self.tile(0, 39, -118), "Battle Mountain"),
+      (Self.tile(0, 46, -70), "Madawaska"), (Self.tile(0, 25, -82), "Miami"),
+      (Self.tile(0, 34, -91), "Memphis"), (Self.tile(0, 37, -83), "Huntington"),
+      (Self.tile(0, 45, -120), "Kennewick"), (Self.tile(0, 40, -75), "New York City"),
+      (Self.tile(0, 38, -117), nil), (Self.tile(0, 26, -92), nil),
+      (Self.tile(0, 35, -108), "Rio Rancho"), (Self.tile(0, 35, -107), "Rio Rancho")
     ]
-    for (town, latitude, longitude) in checked {
-      for zoom in 0...2 {
-        #expect(Self.name(MeshWXCoordinate(latitude: latitude, longitude: longitude), zoom) == town, "\(zoom)")
-      }
+    let austins = [Self.tile(0, 29, -99), Self.tile(1, 28, -100), Self.tile(2, 28, -100)]
+    let austin = F.place()
+    for (square, name) in named {
+      #expect(WeatherRadarSpot.naming(square, place: nil, places: Self.towns)?.name == name, "\(square)")
+      // With Austin selected, only its own square of each size goes by its name.
+      let isOwn = WeatherRadarSquare.own(austin, zoom: square.zoom) == square
+      #expect(isOwn == austins.contains(square))
+      let spot = WeatherRadarSpot.naming(square, place: isOwn ? austin : nil, places: Self.towns)
+      #expect(spot?.name == (isOwn ? "Austin" : name), "\(square)")
+      #expect(spot?.isPlace ?? false == isOwn)
     }
   }
 
   @Test
-  func `San Antonio in the middle is never called Austin`() {
-    #expect(Self.name(Self.sanAntonio, 1) == "San Antonio")
-    #expect(Self.name(Self.sanAntonio, 2) == "San Antonio")
-  }
-
-  @Test
-  func `San Marcos keeps its name at the closest size`() {
-    #expect(Self.name(Self.sanMarcos, 0) == "San Marcos")
-    #expect(Self.name(Self.sanMarcos, 1) == "San Marcos")
-    #expect(Self.name(Self.sanMarcos, 2) == "Austin")
-  }
-
-  @Test
-  func `the place wins within ten, fifteen and twenty kilometres, and not beyond`() {
-    let place = F.place(MeshWXCoordinate(latitude: 30, longitude: -98), label: "Smallville, TX")
-    for (zoom, limit) in [(0, 10.0), (1, 15), (2, 20)] {
-      func name(_ kilometres: Double) -> String? {
-        let point = MeshWXCoordinate(latitude: 30 + kilometres / 111.19, longitude: -98)
-        let city = MeshWXPlace(name: "BIG CITY", state: "TX", lat: point.latitude, lon: -98, population: 900_000)
-        return WeatherRadarSpot.at(point, zoom: zoom, place: place, places: [city])?.name
-      }
-      #expect(name(0) == "Smallville")
-      #expect(name(limit - 0.2) == "Smallville")
-      #expect(name(limit + 0.2) == "Big City")
+  func `the name does not depend on where in the square the map was`() {
+    typealias L = WeatherRadarLookTests
+    let start = L.look(on: Self.tile(0, 29, -99))
+    for (latitude, longitude) in [(30.0, -95.0), (29.8, -95.3), (30.2, -94.8), (30.1, -95.24)] {
+      let look = L.rest(start, latitude, longitude, places: L.towns)
+      #expect(look.square == Self.tile(0, 29, -96) && look.spot?.name == "Houston")
     }
   }
 
   @Test
   func `a place without a label names nothing`() {
     let nameless = F.place(label: "")
-    #expect(WeatherRadarSpot.at(F.austin, zoom: 0, place: nameless, places: []) == nil)
-    #expect(Self.name(F.austin, 0, place: nameless) == "Austin")
+    #expect(WeatherRadarSpot.naming(WeatherRadarPageTests.closest, place: nameless, places: []) == nil)
+    let town = WeatherRadarSpot.naming(WeatherRadarPageTests.closest, place: nameless, places: Self.towns)
+    #expect(town?.name == "San Antonio" && town?.isPlace == false)
   }
 
   @Test
-  func `open water, and a point far from every town, have no name`() {
-    for zoom in 0...2 {
-      #expect(Self.name(MeshWXCoordinate(latitude: 26, longitude: -90), zoom) == nil)
-      // The interior of northern Mexico.
-      #expect(Self.name(MeshWXCoordinate(latitude: 26, longitude: -106), zoom) == nil)
-    }
+  func `equal populations go to the one nearer the middle`() {
+    let square = WeatherRadarPageTests.closest
+    let (far, near) = (Self.town("FAR", 5000, 30.6, -98), Self.town("NEAR", 5000, 30.2, -98))
+    let twin = Self.town("TWIN", 5000, 30.2, -98)
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [far, near])?.name == "Near")
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [near, far])?.name == "Near")
+    // Then the first in the list.
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [far, twin, near])?.name == "Twin")
+  }
+
+  @Test
+  func `a town at the edge names the square only when no other does`() {
+    let square = WeatherRadarPageTests.closest
+    let edge = Self.town("EDGE", 90_000, 29.05, -98)
+    let inside = Self.town("INSIDE", 1000, 30, -98)
+    let hamlet = Self.town("HAMLET", 999, 30, -98)
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [edge, inside])?.name == "Inside")
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [edge, hamlet])?.name == "Edge")
+    #expect(WeatherRadarSpot.naming(square, place: nil, places: [hamlet]) == nil)
   }
 
   @Test

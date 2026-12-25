@@ -35,32 +35,35 @@ struct WeatherRadarAskLineTests {
   static func line(
     look: WeatherRadarLook = austin, reach: WeatherRadarPage.Reach? = nil, own: WeatherRequestStatus = .idle,
     asked: WeatherRadarAsked? = nil, _ askedStatus: WeatherRequestStatus? = nil, covers: Bool = false,
-    arriving: MeshWXRadarTile? = nil, isTooSoon: Bool = false, quietSince: Date? = nil
+    arriving: MeshWXRadarTile? = nil, isTooSoon: Bool = false, isPastSmallest: Bool = false,
+    brought: WeatherRadarAskLine.Brought? = nil, quietSince: Date? = nil
   ) -> WeatherRadarAskLine {
     .make(
       look: look, reach: reach, ownStatus: own, asked: asked, askedStatus: askedStatus, askedCoversLook: covers,
-      arrivingSquare: arriving, isTooSoon: isTooSoon, quietSince: quietSince)
+      arrivingSquare: arriving, isTooSoon: isTooSoon, isPastSmallest: isPastSmallest, broughtPicture: brought,
+      quietSince: quietSince)
   }
 
   /// Each case with the next one also true, as far as both can be.
   @Test
   func `the lines come in the order of the contract`() {
     let quiet = Self.now.addingTimeInterval(-7200)
-    var small = Self.austin
-    small.isSmall = true
 
     #expect(Self.line(own: Self.pending, arriving: Self.austin.square) == .own(Self.pending))
     #expect(Self.line(own: .blocked(.radioOffline), arriving: Self.austin.square) == .lastHour)
     #expect(Self.line(own: .blocked(.radioOffline), asked: Self.asked(), Self.pending) == .blocked(.radioOffline))
     #expect(Self.line(own: .waitingForOther, asked: Self.asked(), Self.pending) == .elsewherePending(name: "Houston"))
     #expect(Self.line(own: .waitingForOther, isTooSoon: true) == .waiting)
-    #expect(Self.line(own: Self.settled(), isTooSoon: true) == .tooSoon)
+    #expect(Self.line(own: .waitingForOther, isPastSmallest: true) == .waiting)
+    #expect(Self.line(own: Self.settled(), isTooSoon: true, isPastSmallest: true) == .tooSoon)
+    #expect(Self.line(own: Self.settled(), isPastSmallest: true) == .smallest)
+    #expect(Self.line(asked: Self.asked(), Self.settled(), isPastSmallest: true) == .smallest)
+    #expect(Self.line(reach: .own, own: Self.settled(), isPastSmallest: true, brought: .newest) == .smallest)
     #expect(Self.line(own: Self.settled(), quietSince: quiet) == .own(Self.settled()))
     #expect(Self.line(asked: Self.asked(), Self.settled(), quietSince: quiet) == .elsewhereArrived(name: "Houston"))
-    #expect(Self.line(look: small, reach: .own, quietSince: quiet) == .quiet(quiet))
-    #expect(Self.line(look: small, reach: .own) == .boxOnly)
-    #expect(Self.line(reach: .own) == .moveMap)
-    for reach in [nil, WeatherRadarPage.Reach.whole, .part] { #expect(Self.line(reach: reach) == .tapToAsk) }
+    #expect(Self.line(reach: .own, quietSince: quiet) == .quiet(quiet))
+    for reach in [WeatherRadarPage.Reach.own, .whole] { #expect(Self.line(reach: reach) == .pictureUp) }
+    for reach in [nil, WeatherRadarPage.Reach.part] { #expect(Self.line(reach: reach) == .tapToAsk) }
   }
 
   @Test
@@ -137,15 +140,57 @@ struct WeatherRadarAskLineTests {
 
   @Test
   func `with nothing asked no line speaks of an answer on its way`() {
-    var small = Self.austin
-    small.isSmall = true
-    for look in [Self.austin, small] {
+    for isPastSmallest in [false, true] {
       for reach in [nil, WeatherRadarPage.Reach.own, .whole, .part] {
-        let line = Self.line(look: look, reach: reach)
-        #expect([.boxOnly, .moveMap, .tapToAsk].contains(line))
+        let line = Self.line(reach: reach, isPastSmallest: isPastSmallest)
+        #expect([.smallest, .pictureUp, .tapToAsk].contains(line))
         #expect(line.canAsk && !line.isBusy && !line.offersShow)
       }
     }
+  }
+
+  // MARK: - An answer that is on screen
+
+  /// The line after an answer to an ask a minute ago, with this picture held.
+  private static func answered(
+    madeMinutesBefore age: UInt32, receivedAt: Date = now, isUnchanged: Bool = false,
+    outcome: WeatherRequestOutcome = .answered, square: MeshWXRadarTile = houston.square
+  ) -> WeatherRadarAskLine {
+    let held = WeatherRadarScreenTests.tile(
+      south: square.south, west: square.west, zoom: square.zoom,
+      takenMinutes: MeshWXPresentation.unixMinutes(for: receivedAt) - age, receivedAt: receivedAt)
+    let page = WeatherRadarPage.make(look: houston, tiles: [held], now: now)
+    let status = settled(outcome)
+    let brought = WeatherRadarAskLine.brought(by: asked(), status: status, isUnchanged: isUnchanged, on: page)
+    return line(look: houston, reach: page.reach, own: status, asked: asked(), status, brought: brought)
+  }
+
+  @Test
+  func `an answer that brought a picture is not said, and one ten minutes old is the newest there is`() {
+    #expect(Self.answered(madeMinutesBefore: 0) == .pictureUp)
+    #expect(Self.answered(madeMinutesBefore: 9) == .pictureUp)
+    #expect(Self.answered(madeMinutesBefore: 10) == .newest)
+    #expect(Self.answered(madeMinutesBefore: 40) == .newest)
+    #expect(WeatherRadarAskLine.newest.canAsk && !WeatherRadarAskLine.newest.isBusy)
+  }
+
+  @Test
+  func `an answer that brought nothing on screen keeps its line`() {
+    let answered = WeatherRadarAskLine.own(Self.settled())
+    // A last hour of only older pictures: the one drawn came before the ask.
+    #expect(Self.answered(madeMinutesBefore: 12, receivedAt: Self.now.addingTimeInterval(-61)) == answered)
+    #expect(Self.answered(madeMinutesBefore: 12, isUnchanged: true) == answered)
+    // A wider picture is not the one asked for.
+    #expect(Self.answered(madeMinutesBefore: 12, square: Self.houston.square.wider) == answered)
+    let held = WeatherRequestOutcome.alreadyReceived(receivedAt: Self.now, contentAsOf: Self.now)
+    for outcome in [Self.refused, .timedOut(botWasHeard: false), held] {
+      #expect(Self.answered(madeMinutesBefore: 12, outcome: outcome) == .own(Self.settled(outcome)))
+    }
+    // Another square's answer says nothing of this one.
+    let page = WeatherRadarPage.make(
+      look: Self.austin, tiles: [WeatherRadarPageTests.held(Self.austin.square, receivedAt: Self.now)], now: Self.now)
+    #expect(WeatherRadarAskLine.brought(
+      by: Self.asked(), status: Self.settled(), isUnchanged: false, on: page) == nil)
   }
 
   @Test
@@ -159,4 +204,9 @@ struct WeatherRadarAskLineTests {
     #expect(Self.line(own: Self.settled(Self.refused)).canAsk)
     #expect(Self.line(quietSince: Self.now).canAsk)
   }
+}
+
+private extension MeshWXRadarTile {
+  /// The widest square round the same middle.
+  var wider: MeshWXRadarTile { .containing(latitude: south + 1, longitude: west + 1, zoom: 2) }
 }

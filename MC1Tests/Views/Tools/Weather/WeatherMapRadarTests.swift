@@ -22,7 +22,10 @@ enum WeatherRadarFixture {
   static let middle = MeshWXRadarTile(south: 28, west: -100, zoom: 1)
   static let widest = MeshWXRadarTile(south: 28, west: -100, zoom: 2)
   static let houston = MeshWXCoordinate(latitude: 29.7604, longitude: -95.3698)
-  /// The squares of the map with Houston in the middle.
+  /// Ground from which a pan from Austin's own squares goes to the two under it.
+  static let overHouston = MeshWXCoordinate(latitude: 29.9, longitude: -95.3)
+  /// The middle of Austin's closest and middle squares.
+  static let overAustin = MeshWXCoordinate(latitude: 30, longitude: -98)
   static let houstonClosest = MeshWXRadarTile(south: 29, west: -96, zoom: 0)
   static let houstonMiddle = MeshWXRadarTile(south: 28, west: -98, zoom: 1)
 
@@ -49,14 +52,14 @@ enum WeatherRadarFixture {
   static func page(_ square: MeshWXRadarTile, _ tiles: [WeatherStoredRadarTile]) -> WeatherRadarPage {
     .make(
       look: WeatherRadarLook(
-        square: square, point: austin.coordinate, seenFrom: WeatherRadarSquare.middle(square), isHome: true,
-        spot: WeatherRadarSpot(name: "Austin", coordinate: austin.coordinate)
+        square: square, point: austin.coordinate, isHome: true,
+        spot: WeatherRadarSpot(name: "Austin", coordinate: austin.coordinate, isPlace: true)
       ),
       tiles: tiles, now: F.now
     )
   }
 
-  /// The map on a phone with the panel at half. The closest square is framed at 105 points to a degree, the
+  /// A map in a room of an ordinary phone. The closest square is framed at 105 points to a degree, the
   /// middle one at 53 and the widest at 26.
   static func room(
     _ pointsPerDegree: Double, over middle: MeshWXCoordinate = austin.coordinate, height: Double = 243
@@ -85,7 +88,7 @@ enum WeatherRadarFixture {
 
   static func build(
     place: WeatherPlace? = austin, tiles: [WeatherStoredRadarTile] = [], alert: WeatherAlertItem? = nil,
-    pageID: String = WeatherPage.myLocationID, now: Date = F.now
+    pageID: String = WeatherPage.myLocationID, now: Date = F.now, isRadioConnected: Bool = true
   ) -> WeatherPageBuild {
     let bot = WeatherBot(
       publicKey: Data([0x1D, 0x04]) + Data(repeating: 0x55, count: 30), name: "WX-AUS", latitude: 30.2672,
@@ -95,7 +98,7 @@ enum WeatherRadarFixture {
     state.radarTiles = tiles
     let snapshot = WeatherScreenSnapshot.make(
       WeatherScreenSnapshot.Inputs(
-        states: [botID: state], bots: [bot], pick: nil, place: place, pageID: pageID, isRadioConnected: true,
+        states: [botID: state], bots: [bot], pick: nil, place: place, pageID: pageID, isRadioConnected: isRadioConnected,
         firmwareSupportsWeather: true, firmwareVersion: "v1.15.0", hasWeatherChannel: true,
         session: WeatherSessionInfo(startedAt: F.now), now: now, calendar: F.calendar
       ),
@@ -108,10 +111,11 @@ enum WeatherRadarFixture {
   }
 
   static func model(
-    place: WeatherPlace? = austin, tiles: [WeatherStoredRadarTile] = [], alert: WeatherAlertItem? = nil
+    place: WeatherPlace? = austin, tiles: [WeatherStoredRadarTile] = [], alert: WeatherAlertItem? = nil,
+    isRadioConnected: Bool = true
   ) -> WeatherToolModel {
     let model = WeatherToolModel()
-    model.open(on: build(place: place, tiles: tiles, alert: alert))
+    model.open(on: build(place: place, tiles: tiles, alert: alert, isRadioConnected: isRadioConnected))
     return model
   }
 }
@@ -151,6 +155,46 @@ struct WeatherMapRadarTests {
   }
 
   @Test
+  func `the Radar button is unlit after X with no picture, and lit with one`() throws {
+    for (tiles, isLit) in [([], false), ([R.picture()], true)] {
+      let model = R.model(tiles: tiles)
+      let screen = try #require(model.screen)
+      func lit() -> Bool {
+        let layer = WeatherMapRadarLayer.make(
+          page: screen.radarPage, isOn: model.mapShowsRadar, isPageOpen: model.mapFocus == .radar)
+        return WeatherRadarButtonTap.isLit(
+          isOn: model.mapShowsRadar, isPageOpen: model.mapFocus == .radar, hasPicture: layer?.picture != nil)
+      }
+      #expect(!lit())
+      model.tapRadarButton()
+      #expect(lit())
+      model.closeRadar()
+      #expect(lit() == isLit)
+      // One tap brings the page and the square back.
+      model.tapRadarButton()
+      #expect(lit() && model.mapFocus == .radar)
+      model.tapRadarButton()
+      #expect(!lit() && !model.mapShowsRadar)
+    }
+    // A picture that comes later lights it.
+    let late = R.model()
+    late.tapRadarButton()
+    late.closeRadar()
+    late.land(R.build(tiles: [R.picture()]), isSelected: true)
+    #expect(WeatherMapRadarLayer.make(page: late.screen?.radarPage, isOn: late.mapShowsRadar, isPageOpen: false)?.picture != nil)
+  }
+
+  @Test
+  func `with its page open the Radar button says Radar, and closed the time of the picture`() {
+    func text(isPageOpen: Bool) -> String {
+      F.plain(WeatherCopy.radarButton(
+        isOn: true, isPageOpen: isPageOpen, page: R.page(R.closest, [R.picture()]), now: F.now, calendar: F.calendar,
+        locale: F.locale).text)
+    }
+    #expect(text(isPageOpen: true) == "Radar" && text(isPageOpen: false) == "11:08 PM")
+  }
+
+  @Test
   func `refresh on the radar page never asks for the alert map`() {
     for hasPage in [false, true] {
       #expect(WeatherMapRefreshTap.make(isRadarPage: false, hasPage: hasPage) == .asToday)
@@ -169,7 +213,7 @@ struct WeatherMapRadarTests {
   @Test
   func `the header is the picture's time and age, in caution from half an hour`() {
     #expect(header(nil) == ("", false))
-    #expect(header(R.page(R.closest, [])) == ("No radar picture here", false))
+    #expect(header(R.page(R.closest, [])) == ("Move the map to choose the area.", false))
     #expect(header(R.page(R.closest, [R.picture()])) == ("Picture from 11:08 PM · 12 min old", false))
     #expect(header(R.page(R.closest, [R.picture(minutesOld: 29)])).isCaution == false)
     #expect(header(R.page(R.closest, [R.picture(minutesOld: 30)])).isCaution)
@@ -234,28 +278,111 @@ struct WeatherMapRadarTests {
 
   // MARK: - The Get button and the panel under it
 
-  @Test
-  func `at the largest text the whole header is over the switch, folded and at half`() {
-    func heights(_ available: CGFloat, ask: CGFloat? = 170, header: CGFloat = 469, isLarge: Bool = true) -> WeatherMapPanelHeights {
-      WeatherMapPanelHeights(available: available, peek: 280, ask: ask, header: header, isAccessibilitySize: isLarge)
-    }
-    let whole = 469 + WeatherMapView.switchHeight
-    #expect(heights(700).folded == whole && heights(700).half == whole && heights(700).full == 644)
-    // On the smallest phone half leaves the buttons over the map their room, and full height shows all of it.
-    #expect(heights(600).half == 480 && heights(600).folded == 480 && heights(600).full >= whole)
-    // The other pages of the panel, and a header that has not been laid out.
-    #expect(heights(700, ask: nil).folded == 280 && heights(700, ask: nil).half == 700 * 0.56)
-    #expect(heights(700, header: 0).folded == 700 * 0.56 - 40 && heights(700, header: 0).half == 700 * 0.56)
+  /// The panel on a phone whose screen is 786 points high between the safe areas, with one row under the button.
+  private func heights(
+    available: CGFloat = 786, header: CGFloat = 155, tallest: CGFloat = 0, details: CGFloat = 0, isLarge: Bool = false
+  ) -> WeatherRadarPanelHeights {
+    WeatherRadarPanelHeights(
+      available: available, nominal: 155, header: header, tallestHeader: tallest, details: details,
+      isAccessibilitySize: isLarge)
   }
 
   @Test
-  func `at ordinary text the panel folds to one height, and gives the longest line under the button its room`() {
-    func heights(_ header: CGFloat, ask: CGFloat? = 92) -> WeatherMapPanelHeights {
-      WeatherMapPanelHeights(available: 700, peek: 156, ask: ask, header: header, isAccessibilitySize: false)
+  func `the resting panel is one height in every state`() {
+    for details: CGFloat in [0, 90, 240, 900] {
+      #expect(heights(details: details).resting == 223)
+      #expect(heights(details: details).camera(isOpen: false) == 223)
     }
-    #expect(heights(120).folded == 248 && heights(173).folded == 248 && heights(173).half == 700 * 0.56)
-    #expect(heights(189).folded == 257)
-    #expect(heights(189, ask: nil).folded == 156)
+    // Before it has been laid out too.
+    #expect(heights(header: 0).resting == 223)
+  }
+
+  @Test
+  func `the open panel is as tall as its details and leaves a room of 200`() {
+    #expect(heights(details: 180).open == 403)
+    for available: CGFloat in [786, 724, 593] {
+      let long = heights(available: available, details: 900)
+      let room = available - WeatherRadarPanelHeights.top - WeatherRadarPanelHeights.credits - long.open
+      #expect(room == 200 && long.camera(isOpen: true) == long.open)
+    }
+  }
+
+  @Test
+  func `an answer does not change the camera's room`() {
+    let before = heights()
+    // A long refusal adds a row to the header, and the panel grows upward by it.
+    let after = heights(header: 171, tallest: 171)
+    #expect(after.resting == before.resting + 16)
+    #expect(after.camera(isOpen: false) == before.camera(isOpen: false))
+    #expect(heights(header: 171, details: 180).camera(isOpen: true) == heights(details: 180).camera(isOpen: true))
+  }
+
+  @Test
+  func `without details there is one height`() {
+    let only = heights()
+    #expect(only.open == only.resting && only.camera(isOpen: true) == only.camera(isOpen: false))
+    #expect(only.height(isOpen: false, drag: 300) == 223 && only.height(isOpen: false, drag: -300) == 223)
+    #expect(!only.release(from: false, predicted: 900))
+  }
+
+  @Test
+  func `release takes the nearer height, and nothing blank is pulled up`() {
+    let panel = heights(details: 200)
+    #expect(panel.release(from: false, predicted: 101) && !panel.release(from: false, predicted: 99))
+    #expect(!panel.release(from: true, predicted: -101) && panel.release(from: true, predicted: -99))
+    #expect(panel.height(isOpen: false, drag: 60) == 283)
+    #expect(panel.height(isOpen: false, drag: 500) == panel.open && panel.height(isOpen: true, drag: 40) == panel.open)
+  }
+
+  @Test
+  func `at the largest text the room is 200 or half`() {
+    // 490 of 786 leave 200, and on a short screen half is more.
+    #expect(heights(header: 700, isLarge: true).resting == 490)
+    #expect(heights(available: 500, header: 700, isLarge: true).resting == 250)
+    #expect(heights(header: 300, isLarge: true).resting == 368)
+    // Open, the details may cover the map, and the camera stays.
+    let open = heights(header: 300, tallest: 300, details: 900, isLarge: true)
+    #expect(open.open == 730 && open.camera(isOpen: true) == open.resting)
+  }
+
+  @Test
+  func `at the largest text an ask and its answer do not change the camera's room once the tallest header has been seen`() {
+    let seen = heights(header: 340, tallest: 340, isLarge: true).camera(isOpen: false)
+    for header: CGFloat in [300, 340, 280] {
+      #expect(heights(header: header, tallest: 340, isLarge: true).camera(isOpen: false) == seen)
+    }
+  }
+
+  @Test
+  func `the panel at the side is as tall as what it holds, at most as it is on the other pages`() {
+    #expect(heights(header: 140, details: 200).card == 352)
+    #expect(heights(header: 140, details: 2000).card == 774 && heights(header: 0).card == 774)
+  }
+
+  @Test
+  func `a phone on its side has the panel at the side, upright and in a narrow window it is at the foot`() {
+    func layout(_ width: CGFloat, _ height: CGFloat) -> WeatherMapLayout {
+      .make(size: CGSize(width: width, height: height), wholeHeight: height + 74, nominal: 155)
+    }
+    #expect(layout(667, 343).isWide && layout(667, 343).panelWidth < 301)
+    #expect(!layout(375, 593).isWide && !layout(507, 860).isWide && !layout(430, 786).isWide)
+    #expect(layout(750, 340) == WeatherMapLayout(isWide: true, panelWidth: 380) && layout(1024, 900).isWide)
+  }
+
+  @Test
+  func `the keyboard does not turn the layout of an upright phone`() {
+    // 593 points between the safe areas, 260 of them under the keyboard.
+    let small = WeatherMapLayout.make(size: CGSize(width: 375, height: 333), wholeHeight: 667, nominal: 155)
+    #expect(!small.isWide)
+    let onItsSide = WeatherMapLayout.make(size: CGSize(width: 667, height: 130), wholeHeight: 375, nominal: 155)
+    #expect(onItsSide.isWide)
+  }
+
+  @Test
+  func `a tap on the map does nothing on the radar page, and works on the others`() {
+    #expect(!WeatherMapTap.counts(on: .radar, showsAlerts: true))
+    #expect(WeatherMapTap.counts(on: .list, showsAlerts: true) && WeatherMapTap.counts(on: .states, showsAlerts: true))
+    #expect(!WeatherMapTap.counts(on: .list, showsAlerts: false))
   }
 
   @Test
@@ -289,7 +416,7 @@ struct WeatherMapRadarTests {
   }
 
   @Test
-  func `a borrowed picture has an edge round its known ground and no gray, and the box is the square`() {
+  func `a borrowed picture has an edge round its known ground and no gray`() {
     let own = layer([R.picture()])
     #expect(own?.outline == R.closest && own?.isBox == true)
     #expect(own?.picture != nil && own?.edge == nil && own?.showsUnknown == true)
@@ -304,12 +431,12 @@ struct WeatherMapRadarTests {
     #expect(layer([half], of: R.middle)?.edge
       == WeatherRadarRectangle(level: .none, south: 30, west: -99, north: 31, east: -97))
     let drawn = WeatherRadarDrawing.mapOverlays(layer([half], of: R.middle)).filter { !$0.features.isEmpty }
-    #expect(drawn.map(\.id) == ["radar-2", "radar-edge", "radar-outline"])
+    #expect(drawn.map(\.id) == ["radar-2", "radar-edge"])
     #expect(WeatherRadarDrawing.mapOverlays(layer([half])).first?.features.isEmpty == false, "its own square is gray there")
   }
 
   @Test
-  func `with nothing held only the box is drawn`() {
+  func `with nothing held nothing is drawn`() {
     let none = layer([])
     #expect(none?.outline == R.closest && none?.isBox == true)
     #expect(none?.picture == nil && none?.edge == nil)
@@ -328,7 +455,7 @@ struct WeatherMapRadarTests {
 
   /// The map stacks overlays in the order they are first created, so all six are always there.
   @Test
-  func `the radar is always the same six overlays in one order`() throws {
+  func `the radar is always the same six overlays in one order`() {
     let partial = R.picture(wet: [.heavy], bounds: MeshWXRadarBounds(row0: 0, row1: 15, col0: 0, col1: 15))
     let layers = [
       nil, layer([]), layer([R.picture(wet: [])]), layer([R.picture(wet: [.light, .moderate, .heavy])]), layer([partial]),
@@ -341,10 +468,11 @@ struct WeatherMapRadarTests {
       WeatherRadarDrawing.mapOverlays(layer).filter { !$0.features.isEmpty }.map(\.id)
     }
     #expect(drawn(nil) == [])
-    #expect(drawn(layer([])) == ["radar-outline"])
-    #expect(drawn(layer([R.picture(wet: [])])) == ["radar-outline"])
-    #expect(drawn(layer([partial])) == ["radar-unknown", "radar-3", "radar-outline"])
-    #expect(drawn(layer([R.picture()], of: R.middle)) == ["radar-2", "radar-edge", "radar-outline"])
+    // The page's square is the frame on the screen.
+    #expect(drawn(layer([])) == [])
+    #expect(drawn(layer([R.picture(wet: [])])) == [])
+    #expect(drawn(layer([partial])) == ["radar-unknown", "radar-3"])
+    #expect(drawn(layer([R.picture()], of: R.middle)) == ["radar-2", "radar-edge"])
     #expect(drawn(layer([R.picture()], of: R.middle, isOpen: false)) == ["radar-2", "radar-edge"])
 
     // The paint of an empty level is the paint it has with cells: a changed paint is made again, on top.
@@ -352,20 +480,6 @@ struct WeatherMapRadarTests {
     let full = WeatherRadarDrawing.mapOverlays(layer([R.picture(wet: [.light, .moderate, .heavy])]))
     #expect(empty.map(\.paint) == full.map(\.paint))
     #expect(WeatherRadarDrawing.mapOverlays(layer([partial])).map(\.paint) == empty.map(\.paint))
-
-    let outline = try #require(WeatherRadarDrawing.mapOverlays(layer([R.picture()], of: R.middle)).last)
-    guard case let .weightedLine(line) = outline.paint else {
-      Issue.record("expected a line, got \(outline.paint)")
-      return
-    }
-    #expect(line.color == .black && line.casing != nil)
-    guard case let .polyline(ring) = outline.features.first?.geometry else {
-      Issue.record("expected a line, got \(outline.features)")
-      return
-    }
-    #expect(ring.count == 5)
-    #expect(ring.map(\.latitude).min() == 28 && ring.map(\.latitude).max() == 32)
-    #expect(ring.map(\.longitude).min() == -100 && ring.map(\.longitude).max() == -96)
   }
 
   // MARK: - The scenery
@@ -377,8 +491,8 @@ struct WeatherMapRadarTests {
     WeatherMapSceneKey(
       alerts: alerts, mapOnly: mapOnly, isMapOld: isMapOld,
       selection: WeatherAreaSelection(isWholeCountry: false, states: states), showsAlerts: showsAlerts,
-      drawsRadar: radar != nil, radarSquare: radar?.outline, place: R.austin,
-      subject: WeatherMapSubject(pageID: "here", focus: focus, square: radar?.outline)
+      drawsRadar: radar != nil || focus == .radar, radarSquare: focus == .radar ? nil : radar?.outline, place: R.austin,
+      subject: WeatherMapSubject(pageID: "here", focus: focus)
     )
   }
 
@@ -431,6 +545,37 @@ struct WeatherMapRadarTests {
     #expect(!dry.drawing(radar: WeatherRadarDrawing.mapOverlays(rain)).overlays.contains { $0.id.hasPrefix("radar-") })
   }
 
+  @Test
+  func `alerts on the radar page are one gray, old ones fainter, with ids of their own`() async throws {
+    let tornado = try R.alert("TO.W")
+    let severe = try R.alert("SV.W", etn: 3, isHere: false)
+    let shaded = [WeatherMapList.MapOnly(event: tornado.warning.event, codes: ["TXC453"], builtAt: .distantPast)]
+    var seen: Set<String> = []
+    for isMapOld in [false, true] {
+      let made = await scenery(key(.radar, alerts: [tornado, severe], mapOnly: shaded, isMapOld: isMapOld, radar: layer([])))
+      #expect(made.alerts.count == 3 && made.drawsRadar)
+      for overlay in made.alerts {
+        guard case let .weightedLine(line) = overlay.paint else {
+          Issue.record("\(overlay.id) is not a line")
+          continue
+        }
+        let isOld = isMapOld && overlay.id.contains("shaded")
+        #expect(line.color == UIColor(white: 0.5, alpha: 1) && line.width == 1...1)
+        #expect(line.opacity == (isOld ? 0.3...0.3 : 0.6...0.6), "\(overlay.id)")
+        #expect(overlay.id.contains(isOld ? "old-radar-page" : "plain-radar-page"))
+        seen.insert(overlay.id)
+      }
+      // Off, there are none. The six of the radar are still under where they would be.
+      let off = await scenery(key(.radar, alerts: [tornado], isMapOld: isMapOld, showsAlerts: false, radar: layer([])))
+      #expect(off.alerts.isEmpty)
+      let ids = made.drawing(radar: WeatherRadarDrawing.mapOverlays(nil)).overlays.map(\.id)
+      #expect(Array(ids.dropFirst().prefix(6)) == Self.layerIDs)
+      // The other pages keep their colors, under other ids.
+      let list = await scenery(key(alerts: [tornado, severe], mapOnly: shaded, isMapOld: isMapOld, radar: layer([R.picture()])))
+      #expect(Set(list.alerts.map(\.id)).isDisjoint(with: seen))
+    }
+  }
+
   private func box(_ tile: MeshWXRadarTile) -> WeatherMapBounds {
     WeatherMapBounds(
       minLatitude: tile.south, maxLatitude: tile.north, minLongitude: tile.west, maxLongitude: tile.east
@@ -438,9 +583,9 @@ struct WeatherMapRadarTests {
   }
 
   @Test
-  func `the radar page frames its square, whatever picture is drawn`() async throws {
-    #expect(await scenery(key(.radar, radar: layer([]))).bounds == box(R.closest))
-    #expect(await scenery(key(.radar, radar: layer([R.picture()], of: R.middle))).bounds == box(R.middle))
+  func `the drawing of the radar page has no box, and the picture's is framed while the alerts are off`() async throws {
+    #expect(await scenery(key(.radar, radar: layer([]))).bounds == nil)
+    #expect(await scenery(key(.radar, showsAlerts: false, radar: layer([R.picture()], of: R.middle))).bounds == nil)
     // On the list the chosen states are framed, and the picture only while the alerts are off.
     let closed = layer([R.picture()], of: R.middle, isOpen: false)
     #expect(await scenery(key(radar: closed)).bounds != box(R.closest))
@@ -455,19 +600,15 @@ struct WeatherMapRadarTests {
 
   @Test
   func `new alerts, a new picture and another default state are the same subject`() throws {
-    let square = R.closest
-    let list = WeatherMapSubject(pageID: "here", focus: .list, chosen: nil, square: square)
-    // Nothing the person chose, so the state the phone is in does not count, and neither does the
-    // square of a picture drawn with its page closed.
-    #expect(list == WeatherMapSubject(pageID: "here", focus: .list, chosen: nil, square: R.middle))
+    let list = WeatherMapSubject(pageID: "here", focus: .list, chosen: nil)
     let texas = WeatherAreaSelection(isWholeCountry: false, states: ["TX"])
     #expect(list != WeatherMapSubject(pageID: "here", focus: .list, chosen: texas))
     #expect(WeatherMapSubject(pageID: "here", focus: .states, chosen: texas) != WeatherMapSubject(pageID: "here", focus: .states))
-    let radar = WeatherMapSubject(pageID: "here", focus: .radar, square: square)
-    #expect(radar == WeatherMapSubject(pageID: "here", focus: .radar, chosen: texas, square: square))
-    #expect(radar != WeatherMapSubject(pageID: "here", focus: .radar, square: R.middle))
-    #expect(radar != WeatherMapSubject(pageID: "at:32.777,-96.797", focus: .radar, square: square))
-    #expect(radar != WeatherMapSubject(pageID: "here", focus: .radar, openings: 1, square: square))
+    // Every square of the radar page is the same one: a pan does not draw the alerts again.
+    let radar = WeatherMapSubject(pageID: "here", focus: .radar)
+    #expect(radar == WeatherMapSubject(pageID: "here", focus: .radar, chosen: texas))
+    #expect(radar != WeatherMapSubject(pageID: "at:32.777,-96.797", focus: .radar))
+    #expect(radar != WeatherMapSubject(pageID: "here", focus: .radar, openings: 1))
     #expect(radar != list)
     let alert = WeatherMapFocus.alert(try R.alert("TO.W").identity)
     #expect(WeatherMapSubject(pageID: "here", focus: alert, chosen: texas) == WeatherMapSubject(pageID: "here", focus: alert))
@@ -476,7 +617,7 @@ struct WeatherMapRadarTests {
   @Test
   func `a map moved by hand stays until something else is opened`() throws {
     let list = WeatherMapSubject(pageID: "here", focus: .list)
-    let radar = WeatherMapSubject(pageID: "here", focus: .radar, square: R.closest)
+    let states = WeatherMapSubject(pageID: "here", focus: .states)
     var camera = WeatherMapCamera()
     camera.landed(list)
     #expect(camera.frameRequest == 1)
@@ -484,249 +625,105 @@ struct WeatherMapRadarTests {
     #expect(camera.isHeld)
     camera.landed(list)
     #expect(camera.isHeld && camera.frameRequest == 1)
-    camera.landed(radar)
+    camera.landed(states)
     #expect(!camera.isHeld && camera.frameRequest == 2)
     camera.moved()
     camera.recenter()
     #expect(!camera.isHeld && camera.frameRequest == 3)
-  }
-
-  private func radarSubject(_ square: MeshWXRadarTile, openings: Int = 0) -> WeatherMapSubject {
-    WeatherMapSubject(pageID: "here", focus: .radar, openings: openings, square: square)
-  }
-
-  @Test
-  func `a square the person's pan changed is not framed`() {
-    var camera = WeatherMapCamera()
-    camera.landed(radarSubject(R.closest))
-    camera.moved()
-    var panned = camera
-    panned.follow(to: R.houstonClosest, pageID: "here")
-    panned.landed(radarSubject(R.houstonClosest))
-    #expect(panned.isHeld && panned.frameRequest == 1)
-    // It holds the map by itself.
-    var free = WeatherMapCamera()
-    free.landed(radarSubject(R.closest))
-    free.follow(to: R.middle, pageID: "here")
-    #expect(free.isHeld && free.framed == radarSubject(R.middle))
-    // Another page's square is another subject.
-    var elsewhere = camera
-    elsewhere.follow(to: R.middle, pageID: "at:32.777,-96.797")
-    #expect(elsewhere.framed == radarSubject(R.closest))
-
-    // One that Show, home or VoiceOver changed is.
-    camera.landed(radarSubject(R.middle))
-    #expect(!camera.isHeld && camera.frameRequest == 2)
-  }
-
-  @Test
-  func `opening radar on a map moved by hand does not frame it`() {
-    var camera = WeatherMapCamera()
-    camera.landed(WeatherMapSubject(pageID: "here", focus: .list))
-    camera.moved()
-    camera.stay(on: radarSubject(R.houstonClosest, openings: 3))
-    camera.landed(radarSubject(R.houstonClosest, openings: 3))
-    #expect(camera.isHeld && camera.frameRequest == 1)
-    // The next pan is one of the radar page's.
-    camera.follow(to: R.closest, pageID: "here")
-    camera.landed(radarSubject(R.closest, openings: 3))
-    #expect(camera.isHeld && camera.frameRequest == 1)
+    // The radar page's drawing moves nothing: its map goes to the square by itself.
+    camera.landed(WeatherMapSubject(pageID: "here", focus: .radar))
+    #expect(camera.frameRequest == 3 && camera.framed?.focus == .radar)
   }
 
   // MARK: - Where the person left the map
 
-  private static let radarSubject = WeatherMapSubject(pageID: "here", focus: .radar, square: R.closest)
-
-  /// The map over Austin on a phone, with the panel at half unless a height is given.
-  private static func room(_ pointsPerDegree: Double, height: Double = 243, longitude: Double = -97.7431) -> WeatherRadarRoom {
-    WeatherRadarRoom(
-      width: 357, height: height, pointsPerDegree: pointsPerDegree,
-      middle: MeshWXCoordinate(latitude: 30.2672, longitude: longitude)
-    )
+  /// The map over Austin.
+  private static func room(_ pointsPerDegree: Double, longitude: Double = -98) -> WeatherRadarRoom {
+    R.room(pointsPerDegree, over: MeshWXCoordinate(latitude: 30, longitude: longitude))
   }
 
-  /// The map as the page wires it: the same signals, in the order the shared map gives them.
+  /// The person's gestures as the shared map reports them.
   @MainActor
-  private struct Map {
+  private struct Gestures {
     var camera = WeatherMapCamera()
     var watch = WeatherMapRestWatch()
-    var subject = WeatherMapRadarTests.radarSubject
+    var subject = WeatherMapSubject(pageID: "here", focus: .radar)
 
-    mutating func land(_ subject: WeatherMapSubject? = nil) {
-      if let subject { self.subject = subject }
-      camera.landed(self.subject)
+    mutating func settle(_ pointsPerDegree: Double, longitude: Double = -98) {
+      watch.settled(WeatherMapRadarTests.room(pointsPerDegree, longitude: longitude), padding: .zero)
     }
 
-    mutating func settle(_ pointsPerDegree: Double, height: Double = 243, longitude: Double = -97.7431) {
-      watch.settled(
-        WeatherMapRadarTests.room(pointsPerDegree, height: height, longitude: longitude), padding: .zero, camera: camera)
-    }
+    mutating func end() -> WeatherMapRest? { watch.userSettled(camera: camera, subject: subject) }
 
-    mutating func begin() {
+    mutating func gesture(to pointsPerDegree: Double, longitude: Double = -98) -> WeatherMapRest? {
       watch.began(camera: camera)
-      if !camera.isHeld { camera.moved() }
-    }
-
-    mutating func end() -> WeatherMapRest? {
-      watch.userSettled(camera: camera, subject: subject)
-    }
-
-    mutating func gesture(
-      to pointsPerDegree: Double, height: Double = 243, longitude: Double = -97.7431
-    ) -> WeatherMapRest? {
-      begin()
-      settle(pointsPerDegree, height: height, longitude: longitude)
+      settle(pointsPerDegree, longitude: longitude)
       return end()
     }
   }
 
-  /// The radar page, framed on the closest square and at rest.
-  private static func framed() -> Map {
-    var map = Map()
-    map.land()
+  @Test
+  func `a rest says where the gesture began, and whether it was a zoom`() {
+    var map = Gestures()
+    #expect(map.end() == nil, "nothing was touched")
+    // On a map that had not come to rest before, there is no beginning.
+    let first = map.gesture(to: 105, longitude: -97)
+    #expect(first == WeatherMapRest(room: Self.room(105, longitude: -97), isZoom: false, start: nil))
+    let pan = map.gesture(to: 105.5, longitude: -95)
+    #expect(pan?.isZoom == false && pan?.start?.longitude == -97)
+    #expect(map.gesture(to: 50, longitude: -95)?.isZoom == true)
+    #expect(map.gesture(to: 80, longitude: -95)?.isZoom == true)
+    // On another page it is nothing to the radar.
+    map.subject = WeatherMapSubject(pageID: "here", focus: .list)
+    #expect(map.gesture(to: 20) == nil)
+  }
+
+  @Test
+  func `a gesture that catches a drift is judged with it, from where the first began`() {
+    var map = Gestures()
     map.settle(105)
-    return map
-  }
-
-  @Test
-  func `the app's own moves are never the person's`() {
-    var untouched = Map()
-    #expect(untouched.end() == nil)
-
-    var map = Self.framed()
-    #expect(map.end() == nil)
-    map.land(WeatherMapSubject(pageID: "here", focus: .radar, square: R.middle))
-    map.settle(53)
-    #expect(map.end() == nil)
-    // The panel folds on a map nobody moved, which is framed again in the larger room.
-    map.settle(89, height: 487)
-    #expect(map.end() == nil)
-  }
-
-  @Test
-  func `a pan is a rest without a zoom`() {
-    for scale in [105.0, 20, 400] {
-      var map = Self.framed()
-      map.settle(scale)
-      #expect(map.gesture(to: scale, longitude: -90) == .init(room: Self.room(scale, longitude: -90), zoom: nil))
-      #expect(map.gesture(to: scale * 1.005, longitude: -85)?.zoom == nil)
-    }
-    // Also on a map that had not come to rest before.
-    var early = Map()
-    early.land()
-    #expect(early.gesture(to: 105, longitude: -95) == .init(room: Self.room(105, longitude: -95), zoom: nil))
-  }
-
-  @Test
-  func `a rest reported after the next gesture began counts for nothing`() {
-    var map = Self.framed()
-    map.begin()
-    map.settle(105, longitude: -96)
+    map.watch.began(camera: map.camera)
+    map.settle(50, longitude: -96)
     // The finger is down again before the shared map tells of the rest.
-    map.begin()
-    #expect(map.watch.isMoving)
-    #expect(map.end() == nil)
+    map.watch.began(camera: map.camera)
+    #expect(map.watch.isMoving && map.end() == nil)
     map.settle(50, longitude: -95)
-    #expect(!map.watch.isMoving)
-    // The whole movement, from where the first one began.
-    #expect(map.end() == .init(room: Self.room(50, longitude: -95), zoom: .zoomOut))
+    let whole = map.end()
+    #expect(whole == WeatherMapRest(
+      room: Self.room(50, longitude: -95), isZoom: true, start: MeshWXCoordinate(latitude: 30, longitude: -98)))
+    // Once: the next one begins there.
+    let next = map.gesture(to: 50, longitude: -94)
+    #expect(next?.isZoom == false && next?.start?.longitude == -95)
   }
 
   @Test
-  func `a pinch is a zoom with the room it ended in, and small ones are judged on where they end`() {
-    var map = Self.framed()
-    #expect(map.gesture(to: 50) == .init(room: Self.room(50), zoom: .zoomOut))
-    #expect(map.gesture(to: 80) == .init(room: Self.room(80), zoom: .zoomIn))
-
-    var small = Self.framed()
-    #expect(small.gesture(to: 75) == .init(room: Self.room(75), zoom: .zoomOut))
-    #expect(small.gesture(to: 55) == .init(room: Self.room(55), zoom: .zoomOut))
+  func `a wheel stroke that pauses gives a zoom each time`() {
+    var map = Gestures()
+    map.settle(105)
+    map.watch.began(camera: map.camera)
+    for scale in [80.0, 50] {
+      map.settle(scale)
+      let rest = map.end()
+      #expect(rest?.isZoom == true && rest?.room.pointsPerDegree == scale)
+    }
   }
 
   @Test
   func `a gesture under way when the app frames the map does nothing, and the next one counts`() {
     for settlesFirst in [false, true] {
-      var map = Map()
-      map.land(WeatherMapSubject(pageID: "here", focus: .list))
+      var map = Gestures()
       map.settle(40)
-      map.begin()
+      map.watch.began(camera: map.camera)
       if settlesFirst { map.settle(20) }
-      map.land(Self.radarSubject)
+      map.camera.recenter()
       if !settlesFirst { map.settle(20) }
       #expect(map.end() == nil)
       map.settle(105)
-      #expect(map.gesture(to: 50)?.zoom == .zoomOut)
+      #expect(map.gesture(to: 50)?.isZoom == true)
     }
   }
 
-  @Test
-  func `a gesture before the radar page is framed, or on another page, does not count`() {
-    var early = Map()
-    early.land(WeatherMapSubject(pageID: "here", focus: .list))
-    early.settle(40)
-    // The panel has turned to the radar, and its drawing has not landed yet.
-    early.subject = Self.radarSubject
-    #expect(early.gesture(to: 20) == nil)
-
-    var list = Map()
-    list.land(WeatherMapSubject(pageID: "here", focus: .list))
-    list.settle(40)
-    #expect(list.gesture(to: 20) == nil)
-    #expect(list.gesture(to: 20, longitude: -95) == nil)
-  }
-
-  @Test
-  func `a pinch that interrupts the opening is measured from where the map was caught`() throws {
-    var map = Map()
-    map.settle(20)
-    map.land()
-    map.settle(90)
-    let judged = map.gesture(to: 50)
-    let rest = try #require(judged)
-    #expect(rest.zoom == .zoomOut)
-    #expect(WeatherRadarFit.size(current: 0, room: rest.room, isZoomIn: false) == 1)
-  }
-
-  @Test
-  func `a pinch whose drift a pan catches is counted, once`() {
-    var map = Self.framed()
-    map.begin()
-    map.settle(50)
-    map.begin()
-    map.settle(50, longitude: -96)
-    #expect(map.end() == .init(room: Self.room(50, longitude: -96), zoom: .zoomOut))
-    #expect(map.gesture(to: 50, longitude: -95)?.zoom == nil)
-  }
-
-  @Test
-  func `a wheel stroke that pauses gives a zoom each time`() {
-    var map = Self.framed()
-    map.begin()
-    map.settle(80)
-    #expect(map.end() == .init(room: Self.room(80), zoom: .zoomOut))
-    map.settle(50)
-    #expect(map.end() == .init(room: Self.room(50), zoom: .zoomOut))
-  }
-
-  @Test
-  func `after a fold of a map held by hand a nudge is a pan, and a real zoom counts`() {
-    var map = Self.framed()
-    #expect(map.gesture(to: 100)?.zoom == .zoomOut)
-    // The slide after the fold shows the new room.
-    map.settle(100, height: 395)
-    #expect(map.end()?.zoom == nil)
-    #expect(map.gesture(to: 100 / 1.05, height: 395)?.zoom == .some(nil))
-    #expect(map.gesture(to: 100 / 1.3, height: 395) == .init(room: Self.room(100 / 1.3, height: 395), zoom: .zoomOut))
-    // Once: the next small one counts again.
-    #expect(map.gesture(to: 100 / 1.4, height: 395)?.zoom == .zoomOut)
-
-    // A map nobody moved is framed again by the fold.
-    var free = Self.framed()
-    free.settle(178, height: 487)
-    #expect(free.gesture(to: 178 / 1.05, height: 487)?.zoom == .zoomOut)
-  }
-
-  // MARK: - The room when the panel changes height
+  // MARK: - The room
 
   private static let phone = CGSize(width: 393, height: 852)
   private static let safeArea = UIEdgeInsets(top: 103, left: 0, bottom: 34, right: 0)
@@ -734,7 +731,8 @@ struct WeatherMapRadarTests {
   private static let folded = UIEdgeInsets(top: 163, left: 16, bottom: 294, right: 16)
 
   private func isNear(_ one: MeshWXCoordinate, _ other: MeshWXCoordinate) -> Bool {
-    abs(one.latitude - other.latitude) < 1e-6 && abs(one.longitude - other.longitude) < 1e-6
+    let across = one.longitude - other.longitude
+    return abs(one.latitude - other.latitude) < 1e-6 && abs(across - (across / 360).rounded() * 360) < 1e-6
   }
 
   @Test
@@ -752,30 +750,9 @@ struct WeatherMapRadarTests {
     #expect(abs(room.brought(from: Self.half, to: wide).middle.longitude - (room.middle.longitude + 100 / 105)) < 1e-9)
   }
 
-  /// The list's map does not move when the panel folds, so what is in the middle is not what was there when
-  /// the map last came to rest.
-  @Test
-  func `pan, fold, Radar: the square is round the middle of what is on screen`() throws {
-    var camera = WeatherMapCamera()
-    var watch = WeatherMapRestWatch()
-    #expect(watch.room(for: Self.half) == nil)
-    camera.landed(WeatherMapSubject(pageID: "here", focus: .list))
-    camera.moved()
-    watch.settled(R.room(105, over: MeshWXCoordinate(latitude: 30.2, longitude: -95.37)), padding: Self.half, camera: camera)
-
-    let model = R.model()
-    model.openMap()
-    let open = try #require(watch.room(for: Self.half))
-    let folded = try #require(watch.room(for: Self.folded))
-    #expect(open.middle.latitude > 29.5 && folded.middle.latitude < 29.6)
-    #expect(model.tapRadarButton(room: folded) == R.houstonClosest)
-    #expect(model.radarLook(forPageID: WeatherPage.myLocationID)?.point == folded.middle)
-  }
-
   /// What a box looks like once the map has framed it between these edges.
-  private func framed(_ box: WeatherMapBounds, padding: UIEdgeInsets, size: CGSize) -> WeatherRadarRoom {
-    let rect = WeatherAlertMapView.roomRect(
-      bounds: CGRect(origin: .zero, size: size), padding: padding, safeArea: Self.safeArea)
+  private static func framed(_ box: WeatherMapBounds, padding: UIEdgeInsets, size: CGSize) -> WeatherRadarRoom {
+    let rect = WeatherAlertMapView.roomRect(bounds: CGRect(origin: .zero, size: size), padding: padding, safeArea: .zero)
     let (south, north) = (WeatherMapMercator.up(box.minLatitude), WeatherMapMercator.up(box.maxLatitude))
     return WeatherRadarRoom(
       width: rect.width, height: rect.height,
@@ -785,93 +762,707 @@ struct WeatherMapRadarTests {
     )
   }
 
-  private func rest(_ room: WeatherRadarRoom, _ padding: UIEdgeInsets, size: CGSize = phone, turned: Double = 0) -> WeatherMapMiddle.Rest {
-    WeatherMapMiddle.Rest(room: room, padding: padding, size: size, safeArea: Self.safeArea, direction: turned)
+  // MARK: - The frame
+
+  /// A screen, its safe area, and the frame of Austin's closest square on it.
+  private static let screens: [(size: CGSize, safeArea: UIEdgeInsets, frame: CGSize?)] = [
+    (CGSize(width: 430, height: 932), UIEdgeInsets(top: 112, left: 0, bottom: 34, right: 0), CGSize(width: 394, height: 455)),
+    (CGSize(width: 402, height: 874), UIEdgeInsets(top: 116, left: 0, bottom: 34, right: 0), CGSize(width: 351, height: 405)),
+    (CGSize(width: 375, height: 667), UIEdgeInsets(top: 74, left: 0, bottom: 0, right: 0), CGSize(width: 237, height: 274)),
+    // On its side, on a phone and on one with a notch, and a tablet.
+    (CGSize(width: 667, height: 375), UIEdgeInsets(top: 32, left: 0, bottom: 0, right: 0), nil),
+    (CGSize(width: 844, height: 390), UIEdgeInsets(top: 32, left: 47, bottom: 21, right: 47), nil),
+    (CGSize(width: 1366, height: 1024), UIEdgeInsets(top: 74, left: 0, bottom: 20, right: 0), nil)
+  ]
+
+  private static func course(_ target: WeatherMapTarget?, on screen: (size: CGSize, safeArea: UIEdgeInsets, frame: CGSize?))
+    -> (course: WeatherRadarCourse, layout: WeatherMapLayout) {
+    let inside = CGRect(origin: .zero, size: screen.size).inset(by: screen.safeArea).size
+    let layout = WeatherMapLayout.make(size: inside, wholeHeight: screen.size.height, nominal: 155)
+    let panel = WeatherRadarPanelHeights(available: inside.height, nominal: 155, header: 155)
+    let padding = WeatherRadarPanelHeights.padding(
+      safeArea: screen.safeArea, layout: layout, panel: panel.camera(isOpen: false))
+    return (WeatherRadarCourse(target: target, pageID: "here", padding: padding, size: screen.size), layout)
   }
 
-  /// `WeatherMapMiddle` where `#require` can call it.
-  @MainActor
-  private final class Kept {
-    var middle = WeatherMapMiddle()
+  @Test
+  func `the frame is inside the room and centered`() throws {
+    for screen in Self.screens {
+      for south in [24.0, 30, 47, 65] {
+        for zoom in 0...2 {
+          for farScale in [nil, 4.0] {
+            let square = MeshWXRadarTile(south: south, west: -100, zoom: zoom)
+            let target = WeatherMapTarget(square: square, farScale: farScale)
+            let (course, layout) = Self.course(target, on: screen)
+            let frame = try #require(WeatherRadarFrame.rect(target, in: course.room))
+            #expect(course.room.insetBy(dx: -1e-6, dy: -1e-6).contains(frame))
+            #expect(abs(frame.midX - course.room.midX) < 1e-6 && abs(frame.midY - course.room.midY) < 1e-6)
+            // Clear of the panel at the side.
+            if layout.isWide { #expect(frame.minX >= screen.safeArea.left + layout.panelWidth + 12) }
+          }
+        }
+      }
+      let (course, layout) = Self.course(WeatherMapTarget(square: R.closest), on: screen)
+      let frame = try #require(course.target.flatMap { WeatherRadarFrame.rect($0, in: course.room) })
+      if let expected = screen.frame {
+        #expect(!layout.isWide && course.room.height >= 200)
+        #expect(abs(frame.width - expected.width) <= 1 && abs(frame.height - expected.height) <= 1, "\(frame)")
+      } else {
+        #expect(layout.isWide && course.room.height > 150)
+      }
+    }
+    // A very small window has none.
+    let small = CGRect(x: 0, y: 0, width: 300, height: 50)
+    #expect(WeatherRadarFrame.rect(WeatherMapTarget(square: R.closest), in: small) == nil)
+  }
 
-    func box(from old: UIEdgeInsets, to new: UIEdgeInsets, size: CGSize) -> WeatherMapBounds? {
-      middle.bounds(from: old, to: new, size: size)
+  @Test
+  func `the target box framed gives the square its frame`() throws {
+    let exact = [24.0, 30, 47, 65].flatMap { south in
+      (0...2).map { WeatherMapTarget(square: MeshWXRadarTile(south: south, west: -100, zoom: $0)) }
+    }
+    // Seattle, Anchorage, Honolulu, and one that ends at 180 degrees.
+    let far = [(44.0, -124.0), (56, -156), (16, -160), (48, 172), (48, -180)].flatMap { south, west in
+      [1.5, 2.4, 4, 7, 10].map {
+        WeatherMapTarget(square: MeshWXRadarTile(south: south, west: west, zoom: 2), farScale: $0)
+      }
+    }
+    for screen in Self.screens {
+      for target in exact + far {
+        let course = Self.course(target, on: screen).course
+        let box = try #require(WeatherAlertMapView.box(
+          drawing: nil, target: target, framesTargetOnly: true, size: course.size, padding: course.padding))
+        #expect(CLLocationCoordinate2DIsValid(box.mapLibre.sw) && CLLocationCoordinate2DIsValid(box.mapLibre.ne))
+        let seen = Self.framed(box, padding: course.padding, size: course.size)
+        #expect(isNear(seen.middle, WeatherRadarFit.middle(of: target.square)))
+        if let farScale = target.farScale { #expect(abs(seen.pointsPerDegree - farScale) < 1e-6) }
+        #expect(WeatherRadarFrame.isFramed(target, seen: seen, in: course.room) == true)
+      }
     }
   }
 
   @Test
-  func `the slide keeps middle and scale`() throws {
-    let room = R.room(105, over: R.houston)
-    let kept = Kept()
-    #expect(kept.box(from: Self.half, to: Self.folded, size: Self.phone) == nil)
-    kept.middle.rested(rest(room, Self.half), isKept: true)
-    let slid = framed(
-      try #require(kept.box(from: Self.half, to: Self.folded, size: Self.phone)), padding: Self.folded, size: Self.phone)
-    #expect(slid.height == 395)
-    #expect(isNear(slid.middle, R.houston) && abs(slid.pointsPerDegree - 105) < 1e-6)
-
-    // Raised again before that has come to rest.
-    let back = framed(
-      try #require(kept.box(from: Self.folded, to: Self.half, size: Self.phone)), padding: Self.half, size: Self.phone)
-    #expect(isNear(back.middle, R.houston) && abs(back.pointsPerDegree - 105) < 1e-6)
-
-    // Once the person has moved on, their new ground counts.
-    kept.middle.released()
-    kept.middle.rested(rest(R.room(60), Self.half), isKept: true)
-    let next = framed(
-      try #require(kept.box(from: Self.half, to: Self.folded, size: Self.phone)), padding: Self.folded, size: Self.phone)
-    #expect(isNear(next.middle, R.austin.coordinate) && abs(next.pointsPerDegree - 60) < 1e-6)
+  func `frame and ground are compared to within two points`() {
+    let target = WeatherMapTarget(square: R.closest)
+    let course = Self.course(target, on: Self.screens[0]).course
+    let middle = WeatherRadarFit.middle(of: R.closest)
+    func isFramed(off points: Double, scale: Double = 197, height: Double? = nil) -> Bool? {
+      let room = WeatherRadarRoom(
+        width: course.room.width, height: height ?? course.room.height, pointsPerDegree: scale,
+        middle: MeshWXCoordinate(latitude: middle.latitude, longitude: middle.longitude + points / scale + 360))
+      return WeatherRadarFrame.isFramed(target, seen: room, in: course.room)
+    }
+    #expect(isFramed(off: 0) == true && isFramed(off: 1.9) == true && isFramed(off: 2.5) == false)
+    #expect(isFramed(off: 0, scale: 200) == false)
+    // Seen in a room of another size it says nothing.
+    #expect(isFramed(off: 50, height: 100) == nil)
   }
 
   @Test
-  func `a panel that changes while the person's gesture drifts does not take the map back`() throws {
-    let kept = Kept()
-    kept.middle.rested(rest(R.room(105), Self.half), isKept: true)
-    // Flicked from Austin toward Houston, and folded before the map has stopped.
-    kept.middle.began()
-    #expect(kept.box(from: Self.half, to: Self.folded, size: Self.phone) == nil)
-    kept.middle.rested(rest(R.room(105, over: R.houston, height: 395), Self.folded), isKept: true)
-    #expect(kept.middle == {
-      var only = WeatherMapMiddle()
-      only.rested(rest(R.room(105, over: R.houston, height: 395), Self.folded), isKept: true)
-      return only
-    }(), "nothing of Austin is kept")
-    let raised = framed(
-      try #require(kept.box(from: Self.folded, to: Self.half, size: Self.phone)), padding: Self.half, size: Self.phone)
-    #expect(isNear(raised.middle, R.houston) && abs(raised.pointsPerDegree - 105) < 1e-6)
+  func `a square that reaches past the end of the map is framed too`() throws {
+    let target = WeatherMapTarget(square: MeshWXRadarTile(south: 80, west: -100, zoom: 2))
+    for screen in Self.screens {
+      let course = Self.course(target, on: screen).course
+      // As the map frames it: as high as its part up to the end of the map.
+      var seen = WeatherRadarRoom(
+        width: course.room.width, height: course.room.height, pointsPerDegree: 1,
+        middle: WeatherRadarFit.middle(of: target.square))
+      seen.pointsPerDegree = try #require(WeatherRadarFit.scale(of: target.square, in: seen))
+      #expect(WeatherRadarFrame.isFramed(target, seen: seen, in: course.room) == true)
+    }
   }
 
   @Test
-  func `a phone that is turned keeps the ground that was in the middle`() throws {
-    let kept = Kept()
-    kept.middle.rested(rest(R.room(105, over: R.houston), Self.half), isKept: true)
-    let across = CGSize(width: 852, height: 393)
-    let wide = UIEdgeInsets(top: 100, left: 404, bottom: 92, right: 24)
-    // The map comes to rest by itself at its new size, with other ground in the middle.
-    kept.middle.rested(rest(R.room(105, over: R.austin.coordinate), wide, size: across), isKept: true)
-    let slid = framed(try #require(kept.box(from: wide, to: wide, size: across)), padding: wide, size: across)
-    #expect(isNear(slid.middle, R.houston) && abs(slid.pointsPerDegree - 105) < 1e-6)
+  func `the frame keeps its place under the finger, and goes to its new size when the map sets out`() throws {
+    let room = Self.course(nil, on: Self.screens[0]).course.room
+    let old = try #require(WeatherRadarFrame.rect(WeatherMapTarget(square: R.closest), in: room))
+    let north = WeatherMapTarget(square: MeshWXRadarTile(south: 45, west: -98, zoom: 0))
+    let new = try #require(WeatherRadarFrame.rect(north, in: room))
+    #expect(old != new)
+    func shown(_ target: WeatherMapTarget, _ phase: WeatherRadarMotion.Phase, seen: WeatherRadarRoom? = nil) -> CGRect? {
+      WeatherRadarFrame.shown(target, phase: phase, seen: seen, in: room, last: old)
+    }
+    #expect(shown(north, .moving) == old && shown(north, .waiting) == old)
+    #expect(shown(north, .gliding) == new && shown(north, .still) == new)
+    // Far out the map has the scale already.
+    let far = WeatherMapTarget(square: R.widest, farScale: 10)
+    let small = try #require(shown(far, .waiting))
+    #expect(abs(small.width - 80) < 1e-6 && abs(small.midX - old.midX) < 1e-6 && shown(far, .moving) == old)
+    // Where the map could not bring the square into the middle, the frame is drawn round the square.
+    let seen = WeatherRadarRoom(
+      width: room.width, height: room.height, pointsPerDegree: new.width / 2,
+      middle: MeshWXCoordinate(latitude: WeatherRadarFit.middle(of: north.square).latitude, longitude: -96.8))
+    let there = try #require(shown(north, .still, seen: seen))
+    #expect(abs(there.midX - (new.midX - 0.2 * new.width / 2)) < 1e-6 && abs(there.width - new.width) < 1e-6)
+    // A map that is not there at all, closer in than the square: the frame stays in sight.
+    var close = seen
+    close.pointsPerDegree *= 8
+    #expect(shown(north, .still, seen: close) == new)
+    // Never without one: also before anything was drawn.
+    #expect(WeatherRadarFrame.shown(north, phase: .moving, seen: nil, in: room, last: nil) == new)
   }
 
   @Test
-  func `on a turned map the box still fits at the same scale`() throws {
-    let kept = Kept()
-    kept.middle.rested(rest(R.room(105), Self.half, turned: 90), isKept: true)
-    let box = try #require(kept.box(from: Self.half, to: Self.folded, size: Self.phone))
-    // A quarter turn lays its width along the height of the room, 357 by 395.
-    let width = (box.maxLongitude - box.minLongitude) * 105
-    let height = (WeatherMapMercator.up(box.maxLatitude) - WeatherMapMercator.up(box.minLatitude)) * 105
-    #expect(width <= 395.001 && height <= 357.001)
-    #expect(max(width / 395, height / 357) > 0.999)
+  func `the ground outside is dimmed by what the map looks like`() {
+    #expect(WeatherRadarFrame.dimming(style: .standard, isDarkBasemap: false) == 0.35)
+    #expect(WeatherRadarFrame.dimming(style: .topo, isDarkBasemap: false) == 0.35)
+    #expect(WeatherRadarFrame.dimming(style: .standard, isDarkBasemap: true) == 0.5)
+    #expect(WeatherRadarFrame.dimming(style: .satellite, isDarkBasemap: false) == 0.45)
   }
 
-  // MARK: - The label in the square
+  // MARK: - The map as the page moves it
+
+  /// The canvas without its views: the page's own model, camera and watch, a map that goes where it is asked to, and
+  /// the passes in which SwiftUI hands one to the other.
+  @MainActor
+  private final class Canvas {
+    let model: WeatherToolModel
+    var camera = WeatherMapCamera()
+    var watch = WeatherMapRestWatch()
+    var details: CGFloat = 200
+    /// What the map shows.
+    private(set) var seen: WeatherRadarRoom
+    /// How often the map was sent somewhere, and to which square last.
+    private(set) var frames = 0
+    private(set) var target: WeatherMapTarget?
+    /// The box of the drawing on the map.
+    var drawing: WeatherMapBounds?
+    /// The map ignores what it is asked.
+    var isStuck = false
+    /// A finger that touches the map stops it here, as a part of the way.
+    var stopsAt: Double?
+    private var last: WeatherRadarCourse?
+    private var lastRequest = 0
+    private let size = WeatherMapRadarTests.screens[0].size
+
+    init(_ model: WeatherToolModel) {
+      self.model = model
+      seen = WeatherMapRadarTests.R.room(105)
+    }
+
+    var motion: WeatherRadarMotion { model.radarMotion }
+    var isRadarPage: Bool { model.mapFocus == .radar }
+
+    var course: WeatherRadarCourse {
+      let look = isRadarPage ? model.radarLook(forPageID: model.selectedPageID) : nil
+      let hasDetails = model.screen?.hasRadarDetails == true
+      let panel = WeatherRadarPanelHeights(
+        available: 786, nominal: 155, header: 155, details: hasDetails ? details : 0)
+      var course = WeatherMapRadarTests.course(look.map(WeatherMapTarget.init), on: WeatherMapRadarTests.screens[0]).course
+      course.padding.bottom = isRadarPage ? panel.camera(isOpen: model.isRadarOpen) + 34 + 36 : 486
+      course.openings = model.mapOpenings
+      course.cuts = motion.cuts
+      return course
+    }
+
+    /// SwiftUI has seen the changes.
+    func update() {
+      for _ in 0..<3 {
+        let new = course
+        let phase = motion.phase
+        let target = phase == .gliding || phase == .still ? new.target : nil
+        let isNewRoom = last.map { $0.padding != new.padding } ?? false
+        if isNewRoom || lastRequest != camera.frameRequest {
+          let isAsked = lastRequest != camera.frameRequest
+          lastRequest = camera.frameRequest
+          let box = WeatherAlertMapView.box(
+            drawing: drawing, target: target, framesTargetOnly: isRadarPage, size: size, padding: new.padding)
+          if let box, isAsked || target != nil || !camera.isHeld {
+            frames += 1
+            self.target = target
+            if !isStuck, !watch.isMoving {
+              let end = WeatherMapRadarTests.framed(box, padding: new.padding, size: size)
+              let part = stopsAt ?? 1
+              seen.pointsPerDegree *= pow(end.pointsPerDegree / seen.pointsPerDegree, part)
+              seen.middle.latitude += (end.middle.latitude - seen.middle.latitude) * part
+              seen.middle.longitude += (end.middle.longitude - seen.middle.longitude) * part
+              (seen.width, seen.height) = (end.width, end.height)
+            }
+            if target != nil { motion.glide() }
+          }
+        }
+        if last != new { motion.steer(from: last, to: new, camera: &camera) }
+        last = new
+      }
+    }
+
+    /// The finger comes down and moves the map.
+    func drag(east spans: Double = 0, scale: Double? = nil) {
+      watch.began(camera: camera)
+      if !camera.isHeld || camera.isParked { camera.moved() }
+      if isRadarPage { motion.beginMoving() }
+      update()
+      let square = model.radarSquare(forPageID: model.selectedPageID)?.spanDegrees ?? 2
+      seen = room(at: course.padding)
+      seen.middle.longitude += spans * square
+      if let scale { seen.pointsPerDegree = scale }
+    }
+
+    /// The map as it lies, in the room it has now.
+    private func room(at padding: UIEdgeInsets) -> WeatherRadarRoom {
+      let rect = WeatherAlertMapView.roomRect(bounds: CGRect(origin: .zero, size: size), padding: padding, safeArea: .zero)
+      var room = seen
+      (room.width, room.height) = (rect.width, rect.height)
+      return room
+    }
+
+    /// The map stops, and the shared map tells of it: at once, and of the person's gesture a moment later.
+    func rest(isGesture: Bool = true) {
+      seen = room(at: course.padding)
+      watch.settled(seen, padding: course.padding)
+      switch motion.phase {
+      case .waiting: motion.beginWaiting()
+      case .gliding: endGlide()
+      case .moving, .still: break
+      }
+      if isGesture, !watch.isMoving {
+        let rest = watch.userSettled(camera: camera, subject: WeatherMapSubject(pageID: model.selectedPageID, focus: model.mapFocus))
+        if isRadarPage { model.followMap(rest, forPageID: model.selectedPageID) }
+      }
+      update()
+    }
+
+    func endWait() {
+      if motion.endWait(course: course, watch: watch, camera: &camera) { model.radarCameToRest(forPageID: model.selectedPageID) }
+      update()
+    }
+
+    /// The move has come to rest, or half a second has gone by without one.
+    func endGlide() {
+      if motion.endGlide(course: course, watch: watch, camera: &camera) { model.radarCameToRest(forPageID: model.selectedPageID) }
+      update()
+    }
+
+    /// The page opened and the map on its square.
+    static func open(_ model: WeatherToolModel) -> Canvas {
+      let canvas = Canvas(model)
+      canvas.update()
+      model.openMap(.radar)
+      canvas.update()
+      canvas.rest(isGesture: false)
+      return canvas
+    }
+
+    var isFramed: Bool { course.isFramed(on: watch) == true }
+    var square: MeshWXRadarTile? { model.radarSquare(forPageID: model.selectedPageID) }
+    /// What the buttons go by.
+    var canAsk: Bool { model.screen?.canAskRadar == true }
+
+    /// The frame on the screen.
+    var shown: CGRect? {
+      let course = course
+      return course.target.flatMap {
+        WeatherRadarFrame.shown($0, phase: motion.phase, seen: watch.room(for: course.padding), in: course.room, last: nil)
+      }
+    }
+
+    func closeRadar() {
+      model.closeRadar(on: model.selectedPageID, camera: &camera, watch: &watch)
+      update()
+    }
+
+    /// The Radar button with the page closed.
+    func openRadar() {
+      model.openRadar(
+        on: model.selectedPageID, camera: camera, watch: watch,
+        resting: WeatherMapRadarTests.course(nil, on: WeatherMapRadarTests.screens[0]).course.padding,
+        present: course.padding)
+      update()
+    }
+  }
+
+  @Test
+  func `the page opens with the square in its frame`() {
+    let canvas = Canvas.open(R.model())
+    #expect(canvas.motion.phase == .still && canvas.isFramed && canvas.square == R.closest && canvas.canAsk)
+  }
+
+  @Test
+  func `a pan goes through its phases to the next square, and asks are off until still`() {
+    let canvas = Canvas.open(R.model())
+    let frames = canvas.frames
+    canvas.drag(east: 0.13)
+    #expect(canvas.motion.phase == .moving && !canvas.canAsk)
+    canvas.rest()
+    // The square is decided, and the map has not gone there yet.
+    #expect(canvas.motion.phase == .waiting && !canvas.canAsk && canvas.frames == frames)
+    let next = MeshWXRadarTile(south: 29, west: -98, zoom: 0)
+    #expect(canvas.square == next)
+    canvas.endWait()
+    #expect(canvas.motion.phase == .gliding && !canvas.canAsk && canvas.frames == frames + 1)
+    canvas.rest(isGesture: false)
+    #expect(canvas.motion.phase == .still && canvas.canAsk && canvas.isFramed && canvas.square == next)
+    // Its own move is not judged as one of the person's.
+    canvas.endWait()
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .still && canvas.frames == frames + 1 && canvas.square == next)
+  }
+
+  @Test
+  func `a nudge that keeps the square still brings the map back`() {
+    let canvas = Canvas.open(R.model())
+    let frames = canvas.frames
+    canvas.drag(east: 0.1)
+    canvas.rest()
+    #expect(canvas.square == R.closest && !canvas.isFramed)
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed && canvas.frames == frames + 1 && canvas.canAsk)
+    // One that leaves the square in its frame has nothing to bring back.
+    canvas.drag(east: 0.001)
+    canvas.rest()
+    canvas.endWait()
+    #expect(canvas.motion.phase == .still && canvas.frames == frames + 1)
+  }
+
+  @Test
+  func `a chain of flicks waits after each, and the map goes once`() {
+    let canvas = Canvas.open(R.model())
+    let frames = canvas.frames
+    canvas.drag(east: 0.4)
+    canvas.rest()
+    let waits = canvas.motion.waits
+    canvas.drag(east: 0.4)
+    #expect(canvas.motion.phase == .moving)
+    // The wait of the first is over, and nothing moves under the finger.
+    canvas.endWait()
+    #expect(canvas.motion.phase == .moving && canvas.frames == frames)
+    canvas.rest()
+    #expect(canvas.motion.waits > waits && canvas.frames == frames)
+    // A mouse wheel rests again and again.
+    canvas.rest(isGesture: false)
+    #expect(canvas.motion.phase == .waiting && canvas.motion.waits > waits + 1)
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    #expect(canvas.frames == frames + 1 && canvas.isFramed)
+    #expect(canvas.square == MeshWXRadarTile(south: 29, west: -97, zoom: 0))
+  }
+
+  @Test
+  func `a glide without a rest ends too, and one that missed is tried once more`() {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(east: 0.4)
+    canvas.rest()
+    canvas.isStuck = true
+    canvas.endWait()
+    let frames = canvas.frames
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .gliding && canvas.frames == frames + 1)
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .still && canvas.canAsk && canvas.frames == frames + 1)
+  }
+
+  @Test
+  func `a glide that a touch stops halfway goes on until the square is in its frame`() {
+    let canvas = Canvas.open(R.model())
+    // Zoomed in to the streets, and the map is touched again and again on its way out.
+    canvas.drag(scale: 197 * 32)
+    canvas.rest()
+    canvas.stopsAt = 0.3
+    canvas.endWait()
+    for touch in 1...4 {
+      canvas.rest(isGesture: false)
+      #expect(canvas.motion.phase == .gliding && !canvas.canAsk && !canvas.isFramed, "touch \(touch)")
+    }
+    canvas.stopsAt = nil
+    canvas.rest(isGesture: false)
+    canvas.rest(isGesture: false)
+    #expect(canvas.motion.phase == .still && canvas.isFramed && canvas.canAsk)
+  }
+
+  @Test
+  func `a glide that was caught does not use up the second try of the next one`() {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(scale: 197 * 32)
+    canvas.rest()
+    canvas.isStuck = true
+    canvas.endWait()
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .gliding)
+    canvas.drag()
+    canvas.rest()
+    canvas.endWait()
+    // The first miss of this one, on the same square and the same map.
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .gliding)
+    canvas.isStuck = false
+    canvas.camera.recenter()
+    canvas.update()
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed && canvas.canAsk)
+  }
+
+  @Test
+  func `home while the map still drifts is not done before the square is in its frame`() throws {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(east: 6)
+    canvas.model.showRadarHome()
+    canvas.update()
+    #expect(canvas.motion.phase == .gliding)
+    // The drift outlasts the wait for a rest, more than once.
+    for _ in 0..<3 {
+      let glides = canvas.motion.glides
+      canvas.endGlide()
+      #expect(canvas.motion.phase == .gliding && !canvas.canAsk && canvas.motion.glides > glides)
+      let shown = try #require(canvas.shown)
+      #expect(abs(shown.midX - canvas.course.room.midX) < 1e-6)
+    }
+    canvas.rest(isGesture: false)
+    #expect(canvas.motion.phase == .gliding && !canvas.canAsk)
+    canvas.rest(isGesture: false)
+    #expect(canvas.motion.phase == .still && canvas.isFramed && canvas.square == R.closest)
+  }
+
+  @Test
+  func `a finger that catches the glide has the map`() {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(east: 0.5)
+    canvas.rest()
+    canvas.endWait()
+    let frames = canvas.frames
+    canvas.drag(east: 0.5)
+    canvas.endGlide()
+    #expect(canvas.motion.phase == .moving && canvas.frames == frames)
+    canvas.rest()
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed && canvas.canAsk)
+  }
+
+  @Test
+  func `a room change in moving or waiting frames nothing, and in still the same square again`() {
+    let canvas = Canvas.open(R.model(tiles: [R.picture()]))
+    let frames = canvas.frames
+    canvas.model.isRadarOpen = true
+    canvas.update()
+    #expect(canvas.motion.phase == .gliding && canvas.frames == frames + 1 && canvas.target?.square == R.closest)
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed && canvas.canAsk)
+
+    canvas.drag(east: 0.05)
+    canvas.details = 150
+    canvas.update()
+    #expect(canvas.frames == frames + 1)
+    canvas.rest()
+    canvas.details = 100
+    canvas.update()
+    #expect(canvas.motion.phase == .waiting && canvas.frames == frames + 1)
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    #expect(canvas.frames == frames + 2 && canvas.isFramed)
+  }
+
+  @Test
+  func `details that fold as the square changes frame the map once, on the new square`() {
+    let canvas = Canvas.open(R.model(tiles: [R.picture()]))
+    canvas.model.isRadarOpen = true
+    canvas.update()
+    canvas.rest(isGesture: false)
+    let frames = canvas.frames
+    canvas.drag(east: 1)
+    canvas.rest()
+    #expect(!canvas.model.isRadarOpen && canvas.frames == frames)
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    let next = MeshWXRadarTile(south: 29, west: -97, zoom: 0)
+    #expect(canvas.frames == frames + 1 && canvas.target?.square == next && canvas.isFramed)
+
+    // The same on the way home.
+    let home = Canvas.open(R.model(tiles: [R.picture(), R.picture(next)]))
+    home.drag(east: 1)
+    home.rest()
+    home.endWait()
+    home.rest(isGesture: false)
+    home.model.isRadarOpen = true
+    home.update()
+    home.rest(isGesture: false)
+    let before = home.frames
+    home.model.showRadarHome()
+    home.update()
+    home.rest(isGesture: false)
+    #expect(home.frames == before + 1 && home.target?.square == R.closest && home.isFramed && home.canAsk)
+  }
+
+  @Test
+  func `home, Show, a VoiceOver move and picking the place again move the map at once, also out of a wait`() {
+    let ways: [(String, (WeatherToolModel) -> Void)] = [
+      ("home", { $0.showRadarHome() }), ("VoiceOver", { $0.moveRadar(.north) }),
+      ("the place again", { $0.pickPage($0.selectedPageID) }), ("opening it again", { $0.openMap(.radar) })
+    ]
+    for (name, way) in ways {
+      for waits in [false, true] {
+        let canvas = Canvas.open(R.model())
+        canvas.drag(east: 0.05)
+        if waits { canvas.rest() }
+        let frames = canvas.frames
+        way(canvas.model)
+        canvas.update()
+        #expect(canvas.motion.phase == .gliding && canvas.frames == frames + 1, "\(name)")
+        // The map sets out when the drift is over.
+        if !waits { canvas.rest(isGesture: false) }
+        canvas.rest(isGesture: false)
+        #expect(canvas.isFramed && canvas.canAsk, "\(name)")
+      }
+    }
+  }
+
+  @Test
+  func `an ask, an answer, a refusal and an old picture do not move the map`() {
+    let canvas = Canvas.open(R.model())
+    let frames = canvas.frames
+    canvas.model.beginRequest(.radar(latitude: 30, longitude: -98, zoom: 0))
+    canvas.update()
+    canvas.model.endRequest(.radar(latitude: 30, longitude: -98, zoom: 0))
+    for minutesOld: UInt32 in [1, 29, 30, 80] {
+      canvas.model.land(R.build(tiles: [R.picture(minutesOld: minutesOld)]), isSelected: true)
+      canvas.update()
+    }
+    #expect(canvas.frames == frames && canvas.motion.phase == .still)
+  }
+
+  @Test
+  func `leaving the radar page does not frame, not in the wait either, and Radar after X is the same square`() {
+    for waits in [false, true] {
+      let canvas = Canvas.open(R.model())
+      canvas.drag(east: 0.5)
+      canvas.rest()
+      if !waits {
+        canvas.endWait()
+        canvas.rest(isGesture: false)
+      }
+      let (frames, square) = (canvas.frames, canvas.square)
+      canvas.drawing = .lower48
+      canvas.closeRadar()
+      canvas.endWait()
+      canvas.endGlide()
+      #expect(canvas.frames == frames && canvas.canAsk && canvas.camera.isHeld && canvas.camera.isParked)
+      // The way back to the chosen states is the round button.
+      canvas.model.tapRadarButton()
+      canvas.update()
+      canvas.rest(isGesture: false)
+      #expect(canvas.square == square && canvas.isFramed)
+    }
+  }
+
+  @Test
+  func `X, a gesture through the canvas's own condition, Radar: the ground on screen`() {
+    let canvas = Canvas.open(R.model())
+    canvas.closeRadar()
+    #expect(canvas.camera.isParked, "left, and not moved")
+    canvas.drag(east: 2)
+    canvas.rest()
+    #expect(canvas.camera.isHeld && !canvas.camera.isParked)
+    canvas.openRadar()
+    #expect(canvas.square?.west == -95 && canvas.square?.zoom == 0)
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed)
+  }
+
+  @Test
+  func `X with the details open, a nudge, Radar: the same square`() {
+    let canvas = Canvas.open(R.model(tiles: [R.picture()]))
+    canvas.model.isRadarOpen = true
+    canvas.update()
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed)
+    canvas.closeRadar()
+    for _ in 0..<2 {
+      canvas.drag(east: 0.04)
+      canvas.rest()
+    }
+    #expect(!canvas.camera.isParked)
+    canvas.openRadar()
+    #expect(canvas.square == R.closest)
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed)
+    // Nudges that add up are no nudge.
+    canvas.closeRadar()
+    for _ in 0..<4 {
+      canvas.drag(east: 0.2)
+      canvas.rest()
+    }
+    canvas.openRadar()
+    #expect(canvas.square != R.closest)
+  }
+
+  @Test
+  func `the round button after X, a nudge, Radar: the ground on screen and not the last square`() {
+    let canvas = Canvas.open(R.model())
+    canvas.drawing = WeatherMapBounds(minLatitude: 41, maxLatitude: 49, minLongitude: -124, maxLongitude: -116)
+    canvas.closeRadar()
+    canvas.camera.recenter()
+    canvas.update()
+    canvas.rest(isGesture: false)
+    canvas.drag(east: 0.02)
+    canvas.rest()
+    canvas.openRadar()
+    #expect(canvas.square?.contains(latitude: 45, longitude: -120) == true)
+  }
+
+  @Test
+  func `X while the map still moves, Radar: the ground on screen`() {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(east: 2)
+    canvas.closeRadar()
+    canvas.rest()
+    #expect(canvas.camera.isHeld && canvas.motion.phase == .still)
+    canvas.openRadar()
+    #expect(canvas.square?.west == -95)
+  }
+
+  @Test
+  func `an alert opened from the radar page is framed on the alert`() async throws {
+    let tornado = try R.alert("TO.W")
+    let canvas = Canvas.open(R.model(alert: tornado))
+    let frames = canvas.frames
+    canvas.model.openMap(.alert(tornado.identity))
+    // The drawing on the map is still the radar page's, which has no box.
+    canvas.update()
+    #expect(canvas.frames == frames)
+    let made = await scenery(key(.alert(tornado.identity), alerts: [tornado]))
+    canvas.drawing = made.bounds
+    canvas.camera.landed(made.subject)
+    canvas.update()
+    #expect(canvas.frames == frames + 1 && canvas.target == nil)
+    #expect(abs(canvas.seen.middle.longitude + 97.75) < 0.1)
+  }
+
+  @Test
+  func `without a target the radar page never frames the states`() {
+    let padding = Self.half
+    func box(_ target: WeatherMapTarget?, only: Bool) -> WeatherMapBounds? {
+      WeatherAlertMapView.box(drawing: .lower48, target: target, framesTargetOnly: only, size: Self.phone, padding: padding)
+    }
+    #expect(box(nil, only: true) == nil)
+    #expect(box(WeatherMapTarget(square: R.closest), only: true) == self.box(R.closest))
+    // Every other map frames its drawing.
+    #expect(box(nil, only: false) == .lower48)
+  }
+
+  @Test
+  func `a gesture that zooms out to the country keeps its scale, and one on Houston to the streets goes back out`() throws {
+    let canvas = Canvas.open(R.model())
+    canvas.drag(scale: 6)
+    canvas.rest()
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    let far = try #require(WeatherRadarFrame.rect(canvas.course.target ?? WeatherMapTarget(square: R.closest), in: canvas.course.room))
+    #expect(abs(canvas.seen.pointsPerDegree - 6) < 1e-6 && abs(far.width - 48) < 1e-6 && canvas.isFramed)
+    canvas.drag(scale: 5000)
+    canvas.rest()
+    #expect(canvas.model.isRadarPastSmallest && canvas.square?.zoom == 0)
+    canvas.endWait()
+    canvas.rest(isGesture: false)
+    #expect(canvas.isFramed && canvas.canAsk && canvas.seen.pointsPerDegree < 200)
+  }
+
+  // MARK: - The label in the frame
 
   @Test
   func `the label stands inside its ground and the room, or not at all`() throws {
     let label = CGSize(width: 180, height: 36)
     func spot(_ square: MeshWXRadarTile, _ room: WeatherRadarRoom) -> CGPoint? {
-      WeatherRadarEmptyLabel.spot(for: label, over: ground(square), in: room)
+      WeatherRadarFrame.spot(for: label, over: ground(square), in: room)
     }
     // Framed exactly: in the middle of the square.
     let framed = R.room(105, over: WeatherRadarSquare.middle(R.closest))
@@ -885,35 +1476,52 @@ struct WeatherMapRadarTests {
     let right = min((-97 + 98.7) * 105, 357.0 / 2)
     #expect(moved.x - 90 >= left + 8 - 1e-6 && moved.x + 90 <= right - 8 + 1e-6)
 
-    // Far out the square is smaller than the words, and a little wider than them is not enough.
-    #expect(spot(R.widest, R.room(5)) == nil)
+    // A little wider than the words is not enough, and the square may not be in the room.
     #expect(spot(R.closest, R.room(95, over: WeatherRadarSquare.middle(R.closest))) == nil)
-    // The square is not in the room.
     #expect(spot(R.closest, R.room(105, over: R.houston)) == nil)
-    // Not measured yet.
-    #expect(WeatherRadarEmptyLabel.spot(for: .zero, over: ground(R.closest), in: framed) == nil)
-
-    // Part of the square has a picture: the words are on the rest.
-    let page = R.page(R.houstonMiddle, [R.picture(R.middle, column: 20)])
-    #expect(page.reach == .part && page.emptyLabel == .noPicture)
-    let rest = try #require(page.emptyLabelGround.first)
-    #expect(rest.west == -96 && rest.east == -94)
-    let room = R.room(105, over: MeshWXCoordinate(latitude: 30, longitude: -95.7))
-    let onRest = try #require(WeatherRadarEmptyLabel.spot(for: label, over: rest, in: room))
-    #expect(onRest.x - 90 > (-96 + 95.7) * 105 && onRest.x + 90 < 357.0 / 2)
-
+    #expect(WeatherRadarFrame.spot(for: .zero, over: ground(R.closest), in: framed) == nil)
     // A map panned round past the date line counts on.
     let past = R.room(105, over: MeshWXCoordinate(latitude: 30, longitude: -98 + 360))
     #expect(try abs(#require(spot(R.closest, past)).x) < 1e-6)
   }
 
   @Test
-  func `a map that is turned or tilted has no label`() {
-    #expect(WeatherAlertMapView.isNorthUp(direction: 0, pitch: 0))
-    #expect(WeatherAlertMapView.isNorthUp(direction: 356, pitch: 0))
-    #expect(!WeatherAlertMapView.isNorthUp(direction: 350, pitch: 0))
-    #expect(!WeatherAlertMapView.isNorthUp(direction: 90, pitch: 0))
-    #expect(!WeatherAlertMapView.isNorthUp(direction: 0, pitch: 30))
+  func `the label stands under a frame that is too small for it`() throws {
+    let label = CGSize(width: 180, height: 36)
+    let room = CGRect(x: 20, y: 160, width: 394, height: 467)
+    func spot(_ target: WeatherMapTarget, place: MeshWXCoordinate? = nil) throws -> (at: CGPoint, frame: CGRect) {
+      let frame = try #require(WeatherRadarFrame.rect(target, in: room))
+      return (try #require(WeatherRadarFrame.labelSpot(
+        for: label, part: nil, place: place, square: target.square, frame: frame, room: room)), frame)
+    }
+    let far = try spot(WeatherMapTarget(square: R.widest, farScale: 6))
+    #expect(far.at.x == far.frame.midX && far.at.y == far.frame.maxY + 12 + 18)
+    let whole = try spot(WeatherMapTarget(square: R.closest))
+    #expect(whole.at == CGPoint(x: whole.frame.midX, y: whole.frame.midY))
+    // The place's dot in the middle sends it down, and one farther off does not.
+    let dot = try spot(WeatherMapTarget(square: R.closest), place: MeshWXCoordinate(latitude: 30.05, longitude: -98.1))
+    #expect(abs(dot.at.y - (dot.frame.minY + dot.frame.height * 0.72)) < 1e-6)
+    #expect(try spot(WeatherMapTarget(square: R.closest), place: R.austin.coordinate).at.y == whole.frame.midY)
+    // Not measured yet.
+    #expect(WeatherRadarFrame.labelSpot(
+      for: .zero, part: nil, place: nil, square: R.closest, frame: whole.frame, room: room) == nil)
+  }
+
+  @Test
+  func `the words for a part without a picture stand on that part, or nowhere`() throws {
+    let page = R.page(R.houstonMiddle, [R.picture(R.middle, column: 20)])
+    #expect(page.reach == .part && page.emptyLabel == .partMissing)
+    let part = try #require(page.emptyLabelGround.first)
+    #expect(part.west == -96 && part.east == -94)
+    let room = CGRect(x: 20, y: 160, width: 394, height: 467)
+    let frame = try #require(WeatherRadarFrame.rect(WeatherMapTarget(square: R.houstonMiddle), in: room))
+    func spot(_ width: CGFloat) -> CGPoint? {
+      WeatherRadarFrame.labelSpot(
+        for: CGSize(width: width, height: 36), part: part, place: nil, square: R.houstonMiddle, frame: frame, room: room)
+    }
+    let at = try #require(spot(170))
+    #expect(at.x - 85 > frame.midX && at.x + 85 < frame.maxX)
+    #expect(spot(220) == nil)
   }
 
   @Test
@@ -922,6 +1530,7 @@ struct WeatherMapRadarTests {
       F.plain(WeatherCopy.radarEmptyLabel(label, now: F.now, calendar: F.calendar, locale: F.locale))
     }
     #expect(words(.noPicture) == "No radar picture here")
+    #expect(words(.partMissing) == "No picture for this part")
     #expect(words(.clear(F.now)) == "No precipitation at 11:20 PM")
     #expect(words(.farOut) == "Radar may not reach this far")
   }
@@ -1025,27 +1634,16 @@ struct WeatherMapRadarTests {
   // MARK: - The warning, once
 
   @Test
-  func `the strip over the app stands down only for the warning the radar page names`() throws {
+  func `the strip over the app always shows on the radar page`() throws {
     let tornado = try R.alert("TO.W").identity
     let other = try R.alert("SV.W").identity
-    func isSaid(
-      _ focus: WeatherMapFocus, section: WeatherToolSection = .map, onScreen: Bool = true, folded: Bool = false,
-      row: MeshWXWarningIdentity?
-    ) -> Bool {
-      WeatherWarningStripModifier.isSaid(
-        tornado, section: section, focus: focus, isMapOnScreen: onScreen, isPanelFolded: folded, radarWarning: row
-      )
+    func isSaid(_ focus: WeatherMapFocus, section: WeatherToolSection = .map) -> Bool {
+      WeatherWarningStripModifier.isSaid(tornado, section: section, focus: focus)
     }
-    #expect(isSaid(.radar, row: tornado))
-    #expect(!isSaid(.radar, row: other))
-    #expect(!isSaid(.radar, row: nil))
-    #expect(!isSaid(.radar, folded: true, row: tornado))
-    #expect(!isSaid(.radar, onScreen: false, row: tornado))
-    #expect(isSaid(.radar, section: .now, row: nil))
-    #expect(isSaid(.list, row: nil))
-    #expect(isSaid(.alert(tornado), row: nil))
-    #expect(!isSaid(.alert(other), row: tornado))
-    #expect(!isSaid(.states, row: tornado))
+    #expect(!isSaid(.radar))
+    #expect(isSaid(.radar, section: .now))
+    #expect(isSaid(.list) && isSaid(.alert(tornado)))
+    #expect(!isSaid(.alert(other)) && !isSaid(.states))
   }
 
   @Test
@@ -1055,28 +1653,5 @@ struct WeatherMapRadarTests {
     #expect(R.model(alert: try R.alert("TO.A")).screen?.radarWarning == nil)
     #expect(R.model(alert: try R.alert("HT.Y")).screen?.radarWarning == nil)
     #expect(R.model().screen?.radarWarning == nil)
-  }
-
-  @Test
-  func `the warning row and the strip over the app are never both away while a warning covers the place`() throws {
-    let tornado = try R.alert("TO.W")
-    let model = R.model(alert: tornado)
-    let screen = try #require(model.screen)
-    func isStripUp(isFolded: Bool) -> Bool {
-      !WeatherWarningStripModifier.isSaid(
-        tornado.identity, section: model.section, focus: model.mapFocus, isMapOnScreen: true, isPanelFolded: isFolded,
-        radarWarning: screen.radarWarning?.identity
-      )
-    }
-    model.openMap(.radar)
-    #expect(screen.radarWarning == tornado)
-    #expect(!isStripUp(isFolded: false) && isStripUp(isFolded: true))
-    // The square leaves Austin, and the row with it.
-    #expect(model.followMap(
-      WeatherMapRest(room: R.room(105, over: R.houston), zoom: nil), forPageID: screen.pageID) == R.houstonClosest)
-    #expect(screen.radarWarning == nil)
-    #expect(isStripUp(isFolded: false) && isStripUp(isFolded: true))
-    model.showRadarHome()
-    #expect(screen.radarWarning == tornado && !isStripUp(isFolded: false))
   }
 }

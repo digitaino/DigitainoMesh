@@ -62,16 +62,28 @@ struct WeatherRadarPageModelTests {
     }
   }
 
-  /// The person drags the map until this is in the middle of it, at the scale the square was framed at.
+  /// The person drags the map until this is in the middle of it, at the scale the square was framed at, and the
+  /// map goes to its square.
+  ///
+  /// - Returns: The new square, nil when it stays.
   @discardableResult
   private func pan(_ model: WeatherToolModel, to middle: MeshWXCoordinate, scale: Double = 105) -> MeshWXRadarTile? {
-    model.radarMotion.beginMoving()
-    return model.followMap(WeatherMapRest(room: R.room(scale, over: middle), zoom: nil), forPageID: model.selectedPageID)
+    gesture(model, WeatherMapRest(room: R.room(scale, over: middle), isZoom: false))
   }
 
+  /// The same for a pinch over the selected place.
   @discardableResult
-  private func zoom(_ model: WeatherToolModel, _ zoom: WeatherRadarZoom, to scale: Double) -> MeshWXRadarTile? {
-    model.followMap(WeatherMapRest(room: R.room(scale), zoom: zoom), forPageID: Self.page)
+  private func zoom(_ model: WeatherToolModel, to scale: Double) -> MeshWXRadarTile? {
+    gesture(model, WeatherMapRest(room: R.room(scale), isZoom: true, start: R.austin.coordinate))
+  }
+
+  private func gesture(_ model: WeatherToolModel, _ rest: WeatherMapRest?) -> MeshWXRadarTile? {
+    let before = model.radarSquare(forPageID: model.selectedPageID)
+    model.radarMotion.beginMoving()
+    model.followMap(rest, forPageID: model.selectedPageID)
+    model.radarCameToRest(forPageID: model.selectedPageID)
+    let after = model.radarSquare(forPageID: model.selectedPageID)
+    return after == before ? nil : after
   }
 
   private func squares(_ model: WeatherToolModel) -> [String: MeshWXRadarTile] {
@@ -111,22 +123,24 @@ struct WeatherRadarPageModelTests {
     model.land(R.build(tiles: [R.picture(R.middle)]), isSelected: true)
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
     model.showInPanel(.list)
-    #expect(model.tapRadarButton() == nil)
+    model.tapRadarButton()
     #expect(model.mapFocus == .radar)
     model.settleRadarSquare(forPageID: Self.page)
     #expect(squares(model) == [Self.page: R.closest])
   }
 
   @Test
-  func `turning radar off and on starts afresh`() {
+  func `off and on again brings back the square`() {
     let model = R.model(tiles: [R.picture()])
     model.tapRadarButton()
-    #expect(model.resizeRadar(by: 1) && model.resizeRadar(by: 1))
+    #expect(model.radarSquare(forPageID: Self.page) == R.closest)
+    #expect(model.resizeRadar(by: 1) && model.moveRadar(.east))
+    let left = model.radarLook(forPageID: Self.page)
     model.tapRadarButton()
     #expect(!model.mapShowsRadar && model.mapFocus == .list)
-    #expect(model.radarSquare(forPageID: Self.page) == R.widest)
     model.tapRadarButton()
-    #expect(model.radarSquare(forPageID: Self.page) == R.closest)
+    #expect(model.mapShowsRadar && model.mapFocus == .radar)
+    #expect(model.radarLook(forPageID: Self.page) == left)
   }
 
   @Test
@@ -139,40 +153,60 @@ struct WeatherRadarPageModelTests {
     #expect(!model.showRadarHome() && !model.moveRadar(.north) && !model.resizeRadar(by: 1))
   }
 
+  /// What the Radar button is handed on a map moved by hand.
+  private func open(_ model: WeatherToolModel, on scale: Double, over middle: MeshWXCoordinate) -> MeshWXRadarTile? {
+    model.tapRadarButton(room: R.room(scale, over: middle), seen: middle)
+    return model.radarSquare(forPageID: Self.page)
+  }
+
   @Test
-  func `the Radar button opens where a map moved by hand is, and at the place otherwise`() {
+  func `the Radar button opens where a map moved by hand is, and at the last square otherwise`() {
     let model = R.model()
     model.openMap()
     model.mapDetent = .peek
-    // Off and on, on a map over Houston: its square, and the panel stays folded.
-    #expect(model.tapRadarButton(room: R.room(105, over: R.houston)) == R.houstonClosest)
-    #expect(model.mapFocus == .radar && model.mapDetent == .peek)
+    // Off and on, on a map over Houston: its square. The other pages keep the height of their panel.
+    #expect(open(model, on: 105, over: R.overHouston) == R.houstonClosest)
+    #expect(model.mapFocus == .radar && !model.isRadarOpen)
     #expect(model.radarLook(forPageID: Self.page)?.isHome == false)
     #expect(model.screen?.radarPage?.title?.name == "Houston")
-    // Far out it takes the size that is not too small.
     model.showInPanel(.list)
-    #expect(model.tapRadarButton(room: R.room(50, over: R.houston)) == R.houstonMiddle)
-    // With its page closed and the map not moved since: the square last in force, for the map to frame.
+    #expect(model.mapDetent == .peek)
+    // Zoomed out, the size that fits best.
+    #expect(open(model, on: 50, over: R.overHouston) == R.houstonMiddle)
+    // Not moved since the page was left.
     model.showInPanel(.list)
-    #expect(model.tapRadarButton() == nil)
+    model.tapRadarButton()
     #expect(model.radarSquare(forPageID: Self.page) == R.houstonMiddle)
-    #expect(model.mapDetent == .half)
-    // Off, and on again without a map moved by hand: home.
-    model.tapRadarButton()
-    #expect(model.tapRadarButton() == nil)
-    #expect(model.radarSquare(forPageID: Self.page) == R.closest)
     // Ground that no square can be asked for.
+    model.showInPanel(.list)
+    #expect(open(model, on: 105, over: MeshWXCoordinate(latitude: 86, longitude: -98)) == R.closest)
+    #expect(model.mapFocus == .radar)
+    // With nothing left on this visit: the place.
+    let fresh = R.model()
+    fresh.tapRadarButton()
+    #expect(fresh.radarLook(forPageID: Self.page)?.isHome == true)
+  }
+
+  @Test
+  func `closed and opened again, a map that is far out is as it was left`() throws {
+    let model = R.model()
+    model.openMap(.radar)
+    zoom(model, to: 5)
+    let left = try #require(model.radarLook(forPageID: Self.page))
+    #expect(left.square == R.widest && left.farScale == 5)
+    model.showInPanel(.list)
     model.tapRadarButton()
-    let pole = MeshWXCoordinate(latitude: 86, longitude: -98)
-    #expect(model.tapRadarButton(room: R.room(105, over: pole)) == nil)
-    #expect(model.mapFocus == .radar && model.radarSquare(forPageID: Self.page) == R.closest)
+    #expect(model.radarLook(forPageID: Self.page) == left)
+    // The way home frames it.
+    model.showRadarHome()
+    #expect(model.radarLook(forPageID: Self.page)?.isFar == false)
   }
 
   @Test
   func `opening from Now is always the place`() {
     let model = R.model()
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     model.section = .now
     model.openMap(.radar)
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
@@ -205,9 +239,9 @@ struct WeatherRadarPageModelTests {
       model.openMap(.radar)
       let before = try #require(model.screen?.radarPage)
       #expect(before.square == home && before.title?.name == "Austin" && before.reach == .own)
-      #expect(line(model) == .moveMap)
+      #expect(line(model) == .pictureUp)
 
-      #expect(pan(model, to: R.houston, scale: scale) == houston)
+      #expect(pan(model, to: R.overHouston, scale: scale) == houston)
       let page = try #require(model.screen?.radarPage)
       #expect(page.square == houston && page.title?.name == "Houston")
       #expect(page.ask.request == ask && page.button == .here)
@@ -224,7 +258,7 @@ struct WeatherRadarPageModelTests {
       let model = R.model(tiles: tiles)
       model.openMap(.radar)
       #expect(model.screen?.radarPage?.loop.canPlay == true)
-      pan(model, to: R.houston, scale: scale)
+      pan(model, to: R.overHouston, scale: scale)
       let page = try #require(model.screen?.radarPage)
       #expect(page.picture == nil && page.reach == nil && !page.loop.canPlay)
       #expect(page.emptyLabel == .noPicture)
@@ -234,14 +268,14 @@ struct WeatherRadarPageModelTests {
       #expect(button.text == "Radar" && !button.isTime)
       #expect(WeatherMapRadarLayer.make(page: page, isOn: true, isPageOpen: true)?.picture == nil)
       #expect(try words(model) == [
-        "Radar near Houston", "No radar picture here", "Get radar here",
+        "Radar near Houston", "Move the map to choose the area.", "Get radar here",
         "Tap to ask WX-AUS. The answer can take a minute.", "-"
       ])
       #expect(model.screen?.radarWarning == nil)
     }
   }
 
-  /// Everything the panel says of the page, top to bottom: title, time line, button, its line and the sentence.
+  /// Everything the panel says of the page: title, time line, button, its line and the full reading.
   private func words(_ model: WeatherToolModel) throws -> [String] {
     let screen = try #require(model.screen)
     let page = try #require(screen.radarPage)
@@ -250,7 +284,7 @@ struct WeatherRadarPageModelTests {
       locale: F.locale)
     return [
       WeatherCopy.radarTitle(page), header.text, WeatherCopy.radarGetTitle(page.button),
-      try #require(screen.radarAskLineText).text, WeatherCopy.radarSentence(page)?.text ?? "-"
+      try #require(screen.radarAskLineText).text, WeatherCopy.radarReading(page, isFull: true)?.text ?? "-"
     ].map(F.plain)
   }
 
@@ -259,7 +293,7 @@ struct WeatherRadarPageModelTests {
     // The northern row, wet from 98 W to its end: the half of Austin's square that Houston's shares.
     let model = R.model(tiles: [R.picture(R.middle, minutesOld: 24, column: 20)])
     model.openMap(.radar)
-    pan(model, to: R.houston, scale: 53)
+    pan(model, to: R.overHouston, scale: 53)
     #expect(model.screen?.radarPage?.reach == .part)
     #expect(try words(model) == [
       "Radar near Houston", "Only part of this area · 10:56 PM", "Get radar here",
@@ -282,12 +316,12 @@ struct WeatherRadarPageModelTests {
     model.openMap(.radar)
     let home = [
       "Radar near Austin", "Picture from 10:56 PM · 24 min old", "Get a newer picture",
-      "Move the map to get radar somewhere else.", "No precipitation on this picture."
+      "Move the map to choose the area.", "-"
     ]
     #expect(try words(model) == home)
     #expect(model.screen?.isRadarGetProminent == true)
 
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(try words(model)[3] == "Tap to ask WX-AUS. The answer can take a minute.")
     #expect(model.screen?.isRadarGetProminent == true)
     #expect(air.sent.isEmpty)
@@ -300,13 +334,106 @@ struct WeatherRadarPageModelTests {
     air.land([austin, R.picture(R.houstonClosest, minutesOld: 20, receivedAt: F.now)])
     let answered = try words(model)
     #expect(answered[0] == "Radar near Houston" && answered[1] == "Picture from 11:00 PM · 20 min old")
-    #expect(answered[2] == "Get a newer picture" && answered[3] == "WX-AUS answered at 11:20 PM")
-    #expect(answered[4].hasPrefix("Dry at Houston. Nearest precipitation"))
+    #expect(answered[2] == "Get a newer picture" && answered[3] == "This is the newest picture WX-AUS has.")
+    #expect(answered[4] == "A little precipitation in this area.")
     #expect(model.screen?.isRadarGetProminent == false, "old, but as new as it gets")
 
     model.showRadarHome()
     #expect(try words(model) == home)
     #expect(air.sent.count == 1)
+  }
+
+  /// One row of docs/MESHWX_UI.md §18.3's table: what the person reads in one state of the page, folded.
+  private struct Seen: Equatable {
+    var line1: String
+    var button: String
+    var line2: String
+    var frame: String?
+    var details: [WeatherRadarDetails.Row]
+    /// What is in the slot beside X.
+    var slot: String?
+  }
+
+  private func seen(_ model: WeatherToolModel) throws -> Seen {
+    let screen = try #require(model.screen)
+    let page = try #require(screen.radarPage)
+    let words = try words(model)
+    let isAtRest = model.radarPlayer.position(in: page.loop) == nil
+    let label = isAtRest ? page.emptyLabel : nil
+    return Seen(
+      line1: words[1], button: words[2], line2: words[3],
+      frame: label.map { F.plain(WeatherCopy.radarEmptyLabel($0, now: F.now, calendar: F.calendar, locale: F.locale)) },
+      details: WeatherRadarDetails.rows(page, hasWarning: screen.radarWarning != nil),
+      slot: page.loop.canPlay ? "play" : WeatherRadarLastHourButton.isOffered(on: page) ? "last hour" : nil
+    )
+  }
+
+  @Test
+  func `each state of the page says one thing in each place`() throws {
+    let tap = "Tap to ask WX-AUS. The answer can take a minute."
+    let move = "Move the map to choose the area."
+    let picture = "Picture from 11:08 PM · 12 min old"
+    let newer = "Get a newer picture"
+    func open(_ tiles: [WeatherStoredRadarTile], alert: WeatherAlertItem? = nil) -> WeatherToolModel {
+      let model = R.model(tiles: tiles, alert: alert)
+      model.openMap(.radar)
+      return model
+    }
+
+    let none = open([])
+    #expect(try seen(none) == Seen(
+      line1: move, button: "Get radar here", line2: tap, frame: "No radar picture here", details: [], slot: nil))
+    #expect(none.screen?.hasRadarDetails == false)
+
+    // Austin's picture in the next size out, of which it is a quarter.
+    let part = open([R.picture()])
+    part.resizeRadar(by: 1)
+    #expect(try seen(part) == Seen(
+      line1: "Only part of this area · 11:08 PM", button: "Get radar here", line2: tap, frame: "No picture for this part",
+      details: [.reading, .notes], slot: nil))
+    #expect(part.screen?.radarPage?.reading == nil && part.screen?.radarPage?.isWetInside == true, "the color key only")
+
+    let whole = open([R.picture(R.middle, wet: [.heavy], column: 8)])
+    whole.resizeRadar(by: -1)
+    let wholeSeen = try seen(whole)
+    #expect(wholeSeen.line1 == picture && wholeSeen.button == "Get a sharper picture" && wholeSeen.frame != "No radar picture here")
+    #expect(wholeSeen.slot == nil && wholeSeen.details.last == .notes && !wholeSeen.details.contains(.lastHour))
+
+    let wet = open([R.picture(wet: [.light])])
+    let reading = try #require(wet.screen?.radarPage.flatMap { WeatherCopy.radarReading($0, isFull: false) }).text
+    #expect(try seen(wet) == Seen(
+      line1: picture, button: newer, line2: F.plain(reading), frame: nil, details: [.reading, .lastHour, .notes],
+      slot: "last hour"))
+    #expect(reading.hasPrefix("Dry at Austin. Nearest precipitation "))
+
+    // Dry: said in the frame, and no blank row in the details.
+    #expect(try seen(open([R.picture(wet: [])])) == Seen(
+      line1: picture, button: newer, line2: move, frame: "No precipitation at 11:08 PM", details: [.lastHour, .notes],
+      slot: "last hour"))
+
+    let hour = (0..<5).map { R.picture(minutesOld: UInt32($0) * 15) }
+    let two = try seen(open(Array(hour.prefix(2))))
+    #expect(two.details == [.strip, .reading, .lastHour, .notes] && two.slot == "play")
+    let all = open(hour)
+    #expect(try seen(all).details == [.strip, .reading, .notes] && seen(all).slot == "play")
+
+    // Paused on an older picture: its time, and no words about the newest.
+    let loop = try #require(all.screen?.radarPage?.loop)
+    all.radarPlayer.show(loop.frames[1].takenMinutes, loop: loop)
+    let older = try seen(all)
+    #expect(older.line1 == "10:35 PM · 2 of 5" && older.line2 == move && older.frame == nil)
+
+    // A warning comes on top, also without a picture.
+    let tornado = try R.alert("TO.W")
+    #expect(try seen(open([], alert: tornado)).details == [.warning])
+    #expect(try seen(open([R.picture()], alert: tornado)).details.first == .warning)
+  }
+
+  @Test
+  func `a page that is not built says Radar and nothing else`() throws {
+    #expect(WeatherCopy.radarTitle(nil) == "Radar")
+    #expect(WeatherCopy.radarHeader(page: nil, now: F.now, calendar: F.calendar, locale: F.locale).text.isEmpty)
+    #expect(!WeatherRadarLastHourButton.isOffered(on: nil))
   }
 
   @Test
@@ -341,74 +468,69 @@ struct WeatherRadarPageModelTests {
     model.openMap(.radar)
     for focus in [WeatherMapFocus.list, .states] {
       model.showInPanel(focus)
-      #expect(pan(model, to: R.houston) == nil)
+      #expect(pan(model, to: R.overHouston) == nil)
     }
     model.showInPanel(.radar)
     model.mapShowsRadar = false
-    #expect(pan(model, to: R.houston) == nil)
+    #expect(pan(model, to: R.overHouston) == nil)
     #expect(squares(model) == [Self.page: R.closest])
 
     let nowhere = R.model(place: nil)
     nowhere.openMap(.radar)
-    #expect(pan(nowhere, to: R.houston) == nil)
+    #expect(pan(nowhere, to: R.overHouston) == nil)
     #expect(nowhere.radarLooks.isEmpty)
   }
 
   @Test
-  func `the square follows the person's zoom out and in, and keeps through closing the page`() {
+  func `the square follows the person's zoom out and in, and a pinch too far in says that it is the smallest`() {
     let model = R.model()
     let probe = watch(model)
     model.openMap(.radar)
-    #expect(zoom(model, .zoomOut, to: 90) == nil)
-    #expect(zoom(model, .zoomOut, to: 50) == R.middle)
-    #expect(zoom(model, .zoomOut, to: 25) == R.widest)
-    #expect(zoom(model, .zoomOut, to: 5) == nil)
-    #expect(line(model) == .boxOnly)
-    #expect(zoom(model, .zoomIn, to: 50) == R.middle)
-    #expect(zoom(model, .zoomIn, to: 105) == R.closest)
-    #expect(zoom(model, .zoomOut, to: 20) == R.widest)
-
-    model.showInPanel(.list)
-    model.tapRadarButton()
-    model.settleRadarSquare(forPageID: Self.page)
-    #expect(model.radarSquare(forPageID: Self.page) == R.widest)
-    #expect(zoom(model, .zoomIn, to: 105) == R.closest)
+    #expect(zoom(model, to: 90) == nil)
+    #expect(zoom(model, to: 50) == R.middle)
+    #expect(zoom(model, to: 25) == R.widest)
+    #expect(zoom(model, to: 5) == nil)
+    #expect(model.radarLook(forPageID: Self.page)?.isFar == true)
+    #expect(zoom(model, to: 50) == R.middle)
+    // Two sizes at once, and past the last one.
+    #expect(zoom(model, to: 20) == R.widest)
+    #expect(zoom(model, to: 400) == R.closest)
+    #expect(line(model) == .smallest)
+    #expect(model.screen?.radarAskLineText?.text == "Smallest radar area. Close radar to zoom in further.")
+    // The next gesture ends it, and so does another square.
+    pan(model, to: R.overAustin)
+    #expect(line(model) == .tapToAsk)
+    zoom(model, to: 400)
+    #expect(line(model) == .smallest)
+    model.moveRadar(.east)
+    #expect(line(model) == .tapToAsk)
     #expect(probe.sent.isEmpty)
   }
 
   @Test
-  func `a late drawing of the square the person left is not current, and would move the map`() {
-    let model = R.model()
+  func `without a radio the line still says why the map moved back from a pinch too far in`() {
+    let model = R.model(isRadioConnected: false)
     model.openMap(.radar)
-    let old = WeatherMapSubject(pageID: Self.page, focus: .radar, square: R.closest)
-    let new = WeatherMapSubject(pageID: Self.page, focus: .radar, square: R.houstonClosest)
-    #expect(model.isCurrent(old) && !model.isCurrent(new))
-
-    var camera = WeatherMapCamera()
-    camera.landed(old)
-    camera.moved()
-    #expect(pan(model, to: R.houston) == R.houstonClosest)
-    camera.follow(to: R.houstonClosest, pageID: Self.page)
-    #expect(!model.isCurrent(old) && model.isCurrent(new))
-    #expect(model.isCurrent(WeatherMapSubject(pageID: Self.page, focus: .list)))
-
-    let requests = camera.frameRequest
-    var late = camera
-    late.landed(old)
-    #expect(late != camera)
-    camera.landed(new)
-    #expect(camera.isHeld && camera.frameRequest == requests)
+    let offline = model.screen?.radarAskLineText?.text
+    #expect(offline?.hasPrefix("Connect your radio") == true)
+    zoom(model, to: 400)
+    // Only the words change. The button stays off.
+    #expect(line(model) == .blocked(.radioOffline))
+    #expect(model.screen?.canAskRadar == false)
+    #expect(model.screen?.radarAskLineText?.text == "Smallest radar area. Close radar to zoom in further.")
+    pan(model, to: R.overAustin)
+    #expect(model.screen?.radarAskLineText?.text == offline)
   }
 
   @Test
   func `folding and unfolding change nothing`() {
     let model = R.model()
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     let look = model.radarLook(forPageID: Self.page)
-    for detent in WeatherMapDetent.allCases {
-      model.mapDetent = detent
-      model.isMapPanelFolded = detent == .peek
+    for isOpen in [true, false] {
+      model.isRadarOpen = isOpen
+      model.areRadarDetailsShown = isOpen
       model.settleRadarSquare(forPageID: Self.page)
       #expect(model.radarLook(forPageID: Self.page) == look)
     }
@@ -431,14 +553,16 @@ struct WeatherRadarPageModelTests {
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
     arrive(model, Self.dallas)
     #expect(model.radarSquare(forPageID: Self.page) == WeatherRadarSquare.own(place(Self.dallas), zoom: 0))
-    // Not while a finger is on the map.
+    // Not while the map moves, but once it is still: a nudge at home stays home.
     model.radarMotion.beginMoving()
     arrive(model, R.austin.coordinate)
     #expect(model.radarSquare(forPageID: Self.page) == WeatherRadarSquare.own(place(Self.dallas), zoom: 0))
-    // Nor after any gesture, one that keeps the square included.
-    pan(model, to: Self.dallas)
-    arrive(model, R.houston)
-    #expect(model.radarSquare(forPageID: Self.page) == WeatherRadarSquare.own(place(Self.dallas), zoom: 0))
+    pan(model, to: WeatherRadarFit.middle(of: WeatherRadarSquare.own(place(Self.dallas), zoom: 0)))
+    #expect(model.radarSquare(forPageID: Self.page) == R.closest)
+    // Away from home it leaves the square alone.
+    pan(model, to: R.overHouston)
+    arrive(model, Self.dallas)
+    #expect(model.radarSquare(forPageID: Self.page) == R.houstonClosest)
     model.openMap(.radar)
     #expect(model.moveRadar(.north))
     let moved = model.radarSquare(forPageID: Self.page)
@@ -501,6 +625,28 @@ struct WeatherRadarPageModelTests {
     #expect(probe.sent.isEmpty)
   }
 
+  /// Pulling the details up, as the last-hour button and the handle do, closing with X, and a glide.
+  @Test
+  func `opening the details, X, Radar again and the map's own way to its square send nothing`() {
+    let model = R.model(tiles: [R.picture()])
+    let probe = watch(model)
+    model.openMap(.radar)
+    #expect(WeatherRadarLastHourButton.isOffered(on: model.screen?.radarPage))
+    model.toggleRadarDetails()
+    #expect(model.isRadarOpen)
+    model.toggleRadarDetails()
+    #expect(!model.isRadarOpen)
+    model.closeRadar()
+    model.tapRadarButton()
+    model.radarMotion.beginMoving()
+    model.followMap(WeatherMapRest(room: R.room(105, over: R.overHouston), isZoom: false), forPageID: Self.page)
+    model.radarMotion.glide()
+    model.radarCameToRest(forPageID: Self.page)
+    #expect(model.radarSquare(forPageID: Self.page) == R.houstonClosest)
+    #expect(!WeatherRadarLastHourButton.isOffered(on: model.screen?.radarPage), "no picture there")
+    #expect(probe.sent.isEmpty)
+  }
+
   @Test
   func `every VoiceOver action, Show, home and another place send nothing`() async throws {
     let model = WeatherToolModel(savedPlacesStore: WeatherPlaceSearchTests.emptyStore(#function))
@@ -513,11 +659,13 @@ struct WeatherRadarPageModelTests {
     let probe = watch(model)
     for direction in WeatherRadarLook.Direction.allCases { #expect(model.moveRadar(direction)) }
     #expect(model.resizeRadar(by: 1) && model.resizeRadar(by: -1))
-    pan(model, to: R.houston)
-    zoom(model, .zoomOut, to: 20)
+    pan(model, to: R.overHouston)
+    zoom(model, to: 20)
     model.showAskedRadar()
     model.showRadarHome()
-    model.mapDetent = .peek
+    model.isRadarOpen = true
+    model.closeRadar()
+    model.tapRadarButton()
     model.pick(WeatherSavedPlace(label: "Dallas, TX", latitude: 32.7767, longitude: -96.797, chosenAt: F.now))
     model.showPage(Self.page)
     #expect(probe.sent.isEmpty && air.sent.count == 1)
@@ -549,25 +697,33 @@ struct WeatherRadarPageModelTests {
     model.openMap(.radar)
     let screen = try #require(model.screen)
     let request = try loop(model).ask(square: R.closest)
-    model.radarMotion.beginMoving()
-    await model.askRadar(on: screen)
-    await model.askRadarLoop(request, square: R.closest)
-    await model.tapMapRefresh(on: screen)
-    #expect(probe.sent.isEmpty && model.radarLoopAsk == nil && model.radarAsked == nil)
+    #expect(screen.canAskRadar && screen.isMapRefreshEnabled)
+    let motion = model.radarMotion
+    let phases: [(WeatherRadarMotion.Phase, () -> Void)] = [
+      (.moving, motion.beginMoving), (.waiting, motion.beginWaiting), (.gliding, motion.glide)
+    ]
+    for (phase, begin) in phases {
+      begin()
+      #expect(motion.phase == phase && !screen.canAskRadar && !screen.isMapRefreshEnabled, "\(phase)")
+      await model.askRadar(on: screen)
+      await model.askRadarLoop(request, square: R.closest)
+      await model.tapMapRefresh(on: screen)
+      #expect(probe.sent.isEmpty && model.radarLoopAsk == nil && model.radarAsked == nil, "\(phase)")
+    }
     // The taps are not kept, and the next one is for the new ground.
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(probe.sent.isEmpty)
     await model.askRadar(on: screen)
     #expect(probe.sent == [.radar(latitude: 30, longitude: -95, zoom: 0)])
   }
 
   @Test
-  func `the button is ready again after a rest, a frame of the app's, leaving the page and a rest that was never reported`() {
+  func `the button is ready again once the map is still, after a move of the app's and after leaving the page`() {
     let model = R.model()
     model.isMapOnScreen = true
     let ends: [(String, () -> Void)] = [
-      ("a rest", { pan(model, to: R.houston) }),
-      ("a rest that counts for nothing", { _ = model.followMap(nil, forPageID: Self.page) }),
+      ("a rest", { pan(model, to: R.overHouston) }),
+      ("a rest that counts for nothing", { _ = gesture(model, nil) }),
       ("home", { model.showRadarHome() }),
       ("VoiceOver", { model.moveRadar(.north) }),
       ("opening it again", { model.openMap(.radar) }),
@@ -590,66 +746,97 @@ struct WeatherRadarPageModelTests {
     let screen = try #require(model.screen)
     let loop = try loop(model)
     model.mapDetent = .full
-    model.tapRadarPlay(on: screen, reduceMotion: true)
+    model.tapRadarPlay(on: screen)
     #expect(model.radarPlayer.isPlaying)
-    #expect(model.mapDetent == .half, "Play brings a full panel down, so the map is in view")
+    #expect(model.mapDetent == .full, "the height of the other pages is their own")
     model.radarPlayer.advance(loop: loop)
     model.radarPlayer.show(loop.held[1], loop: loop)
-    model.mapDetent = .peek
-    model.tapRadarPlay(on: screen, reduceMotion: true)
-    #expect(model.radarPlayer.isPlaying)
-    #expect(model.mapDetent == .peek)
     model.resizeRadar(by: 1)
     model.resizeRadar(by: -1)
     #expect(probe.sent.isEmpty)
   }
 
-  /// What the camera does once the map has framed the page's square, which `WeatherMapCanvas` passes on.
-  private func frame(_ model: WeatherToolModel) {
-    model.radarFramed(forPageID: model.selectedPageID)
-  }
-
   @Test
-  func `reopened, the box fills the map, and the line does not say to zoom in`() {
-    let ways: [(String, (WeatherToolModel) -> Void)] = [
-      ("X and Radar", { model in
-        model.showInPanel(.list)
-        model.tapRadarButton()
-      }),
-      ("Now and Map", { model in
-        model.section = .now
-        model.section = .map
-      })
-    ]
-    for (name, reopen) in ways {
-      let model = R.model()
-      model.openMap(.radar)
-      zoom(model, .zoomOut, to: 5)
-      #expect(line(model) == .boxOnly, "\(name)")
-      reopen(model)
-      frame(model)
-      #expect(model.radarSquare(forPageID: Self.page) == R.widest, "\(name)")
-      #expect(line(model) == .tapToAsk, "\(name)")
-    }
-  }
-
-  @Test
-  func `reopened, a nudge from the middle of the box keeps the name`() throws {
+  func `reopened, a nudge keeps the square and its name`() throws {
     let model = R.model()
     model.openMap(.radar)
-    // Three tenths of the span east of the middle of its square.
-    pan(model, to: R.houston)
-    pan(model, to: MeshWXCoordinate(latitude: 29.76, longitude: -94.4))
-    let square = try #require(model.radarSquare(forPageID: Self.page))
-    let name = model.screen?.radarPage?.title?.name
+    pan(model, to: R.overHouston)
+    let left = try #require(model.radarLook(forPageID: Self.page))
     model.showInPanel(.list)
     model.tapRadarButton()
-    frame(model)
-    let middle = WeatherRadarSquare.middle(square)
+    let middle = WeatherRadarFit.middle(of: left.square)
     pan(model, to: MeshWXCoordinate(latitude: middle.latitude + 0.05, longitude: middle.longitude + 0.05))
-    #expect(model.radarSquare(forPageID: Self.page) == square)
-    #expect(model.screen?.radarPage?.title?.name == name)
-    #expect(model.radarLook(forPageID: Self.page)?.seenFrom == middle)
+    #expect(model.radarSquare(forPageID: Self.page) == left.square)
+    #expect(model.radarLook(forPageID: Self.page)?.spot == left.spot)
+  }
+
+  @Test
+  func `the way home is there only away from home or far out`() {
+    let model = R.model()
+    model.openMap(.radar)
+    func isThere() -> Bool? { model.radarLook(forPageID: Self.page)?.offersWayHome }
+    #expect(isThere() == false)
+    pan(model, to: MeshWXCoordinate(latitude: 30.1, longitude: -97.9))
+    #expect(isThere() == false, "a nudge")
+    pan(model, to: R.overHouston)
+    #expect(isThere() == true)
+    model.showRadarHome()
+    #expect(isThere() == false)
+    zoom(model, to: 5)
+    #expect(model.radarLook(forPageID: Self.page)?.isHome == true && isThere() == true)
+    model.showRadarHome()
+    #expect(isThere() == false)
+  }
+
+  @Test
+  func `the details fold when a square without a picture is entered`() {
+    let model = R.model(tiles: Self.hour)
+    model.openMap(.radar)
+    #expect(!model.isRadarOpen && model.screen?.hasRadarDetails == true)
+    model.isRadarOpen = true
+    // A nudge keeps them.
+    pan(model, to: R.overAustin)
+    #expect(model.isRadarOpen)
+    pan(model, to: R.overHouston)
+    #expect(!model.isRadarOpen && model.screen?.hasRadarDetails == false)
+    model.showRadarHome()
+    #expect(!model.isRadarOpen)
+    // Home, and a page opened again, start with them folded, picture or not.
+    for reopen in [{ _ = model.showRadarHome() }, { model.showInPanel(.list); model.tapRadarButton() }] {
+      model.isRadarOpen = true
+      reopen()
+      #expect(!model.isRadarOpen)
+    }
+    // The picture goes.
+    model.isRadarOpen = true
+    model.land(R.build(), isSelected: true)
+    #expect(!model.isRadarOpen)
+  }
+
+  @Test
+  func `a warning over the place gives details without a picture`() throws {
+    let model = R.model(alert: try R.alert("TO.W"))
+    model.openMap(.radar)
+    #expect(model.screen?.radarPage?.picture == nil && model.screen?.hasRadarDetails == true)
+    model.isRadarOpen = true
+    pan(model, to: R.overHouston)
+    #expect(model.screen?.hasRadarDetails == false && !model.isRadarOpen)
+  }
+
+  @Test
+  func `in the side layout line 2 does not repeat the reading`() throws {
+    let model = R.model(tiles: [R.picture()])
+    model.openMap(.radar)
+    func words() throws -> String { F.plain(try #require(model.screen?.radarAskLineText).text) }
+    #expect(try words().hasPrefix("Dry at Austin. Nearest precipitation "))
+    model.areRadarDetailsShown = true
+    #expect(try words() == "Move the map to choose the area.")
+    // Nor is the newest picture's reading said over an older one.
+    model.areRadarDetailsShown = false
+    model.land(R.build(tiles: Self.hour), isSelected: true)
+    let loop = try loop(model)
+    model.radarPlayer.show(try #require(loop.held.last), loop: loop)
+    #expect(try words() == "Move the map to choose the area.")
   }
 
   @Test
@@ -661,13 +848,13 @@ struct WeatherRadarPageModelTests {
     #expect(screen.canAskRadar && screen.isMapRefreshEnabled && !screen.isMapRefreshBusy)
     model.radarMotion.beginMoving()
     #expect(!screen.canAskRadar && !screen.isMapRefreshEnabled && !screen.isMapRefreshBusy)
-    pan(model, to: R.austin.coordinate)
+    pan(model, to: R.overAustin)
     #expect(screen.canAskRadar && screen.isMapRefreshEnabled)
 
     // One picture on the air, for this square and seen from another.
     try await ask(model)
     #expect(!screen.canAskRadar && !screen.isMapRefreshEnabled && screen.isMapRefreshBusy)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(!screen.canAskRadar && !screen.isMapRefreshBusy)
     model.showRadarHome()
     try await air.settle(.answered)
@@ -677,7 +864,7 @@ struct WeatherRadarPageModelTests {
     await model.askRadarLoop(try loop(model).ask(square: R.closest), square: R.closest)
     try await air.settle(.answered)
     #expect(!screen.canAskRadar && screen.isMapRefreshBusy)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(!screen.canAskRadar && !screen.isMapRefreshEnabled)
 
     // On the list the map's movement is nothing to the refresh button.
@@ -698,10 +885,9 @@ struct WeatherRadarPageModelTests {
   @Test
   func `the last hour is offered only with the square's own picture up and pictures missing`() {
     #expect(R.page(R.closest, Self.hour).offersLastHour)
-    #expect(!R.page(R.closest, Self.hour).showsMoveNote)
-    #expect(!R.page(R.closest, []).offersLastHour && R.page(R.closest, []).showsMoveNote)
+    #expect(!R.page(R.closest, []).offersLastHour)
     let wide = R.page(R.closest, [R.picture(R.middle)])
-    #expect(wide.reach == .whole && !wide.offersLastHour && wide.showsMoveNote)
+    #expect(wide.reach == .whole && !wide.offersLastHour)
   }
 
   // MARK: - Asking and moving on
@@ -716,12 +902,12 @@ struct WeatherRadarPageModelTests {
         let model = R.model()
         let air = Air(model)
         model.openMap(.radar)
-        pan(model, to: R.houston)
+        pan(model, to: R.overHouston)
         try await ask(model)
         model.radarMotion.beginMoving()
         try await air.settle(outcome)
         if returns {
-          pan(model, to: R.houston)
+          pan(model, to: WeatherRadarFit.middle(of: R.houstonClosest))
           #expect(line(model) == .own(.settled(outcome, at: F.now)))
           pan(model, to: Self.dallas)
           #expect(line(model) == .tapToAsk)
@@ -738,7 +924,7 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     air.now.addTimeInterval(20)
     try await air.settle(.timedOut(botWasHeard: false))
@@ -750,8 +936,11 @@ struct WeatherRadarPageModelTests {
     let arrivedAt = air.now
     air.land([R.picture(R.houstonClosest, minutesOld: 1, receivedAt: arrivedAt)])
     #expect(air.spoken.count == spoken, "only the last ask is announced")
-    pan(model, to: R.houston)
-    #expect(line(model) == .own(.settled(.answered, at: arrivedAt)))
+    pan(model, to: R.overHouston)
+    let request = try #require(model.screen?.radarPage?.ask.request)
+    #expect(model.status(for: request) == .settled(.answered, at: arrivedAt))
+    // The picture is there to see, so the line says what it shows and not that an answer came.
+    #expect(line(model) == .pictureUp)
   }
 
   @Test
@@ -778,10 +967,10 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     #expect(line(model)?.isBusy == true)
-    pan(model, to: R.austin.coordinate)
+    pan(model, to: R.overAustin)
     #expect(line(model) == .elsewherePending(name: "Houston") && line(model)?.canAsk == false)
 
     air.now.addTimeInterval(20)
@@ -795,7 +984,7 @@ struct WeatherRadarPageModelTests {
     // The same for a refusal.
     pan(model, to: Self.dallas)
     try await ask(model)
-    pan(model, to: R.austin.coordinate)
+    pan(model, to: R.overAustin)
     try await air.settle(.notAvailable(.noData))
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
     #expect(line(model) == .elsewhereMissing(name: "Dallas"))
@@ -808,11 +997,11 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     try await air.settle(.answered)
     air.land([R.picture(R.houstonClosest, minutesOld: 1)])
-    #expect(line(model) == .own(.settled(.answered, at: F.now)))
+    #expect(line(model) == .pictureUp, "the picture that came needs no words")
     model.showRadarHome()
     #expect(line(model) == .tapToAsk)
 
@@ -832,7 +1021,7 @@ struct WeatherRadarPageModelTests {
     let model = R.model(tiles: [R.picture(R.houstonClosest, now: F.now.addingTimeInterval(-600))])
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     model.showRadarHome()
     try await air.settle(refused)
@@ -844,7 +1033,7 @@ struct WeatherRadarPageModelTests {
     #expect(line(model) == .tapToAsk, "the notice has ended")
 
     // Its last hour.
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     let request = try loop(model).ask(square: R.houstonClosest)
     await model.askRadarLoop(request, square: R.houstonClosest)
     #expect(air.sent.last?.request == request)
@@ -862,7 +1051,7 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     let named = model.radarLook(forPageID: Self.page)?.spot
     pan(model, to: Self.dallas)
@@ -870,8 +1059,7 @@ struct WeatherRadarPageModelTests {
     let probe = watch(model)
     #expect(model.showAskedRadar())
     let look = try #require(model.radarLook(forPageID: Self.page))
-    #expect(look.square == R.houstonClosest && look.spot == named)
-    #expect(look.seenFrom == WeatherRadarSquare.middle(R.houstonClosest) && !look.isHome)
+    #expect(look.square == R.houstonClosest && look.spot == named && !look.isHome && !look.isFar)
     #expect(probe.sent.isEmpty)
   }
 
@@ -883,7 +1071,7 @@ struct WeatherRadarPageModelTests {
         let model = R.model()
         let air = Air(model)
         model.openMap(.radar)
-        pan(model, to: R.houston)
+        pan(model, to: R.overHouston)
         try await ask(model)
         if isElsewhere { model.showRadarHome() }
         air.now.addTimeInterval(20)
@@ -897,7 +1085,7 @@ struct WeatherRadarPageModelTests {
         let arrivedAt = F.now.addingTimeInterval(35)
         air.land([old, R.picture(R.houstonClosest, minutesOld: 1, receivedAt: arrivedAt)], after: 20)
         #expect(line(model)
-          == (isElsewhere ? .elsewhereArrived(name: "Houston") : .own(.settled(.answered, at: arrivedAt))))
+          == (isElsewhere ? .elsewhereArrived(name: "Houston") : .pictureUp))
         #expect(air.spoken.count == 2)
         #expect(air.spoken.last == (isElsewhere ? "Radar near Houston arrived" : "WX-AUS answered at 11:20 PM"))
         #expect(air.sent.count == 1)
@@ -905,6 +1093,33 @@ struct WeatherRadarPageModelTests {
         air.land([old, R.picture(R.houstonClosest, minutesOld: 1, receivedAt: arrivedAt)], after: 5)
         #expect(air.spoken.count == 2)
       }
+    }
+  }
+
+  @Test
+  func `back on a square asked for before the last one, its picture speaks and not the old answer`() async throws {
+    let model = R.model()
+    let air = Air(model)
+    model.openMap(.radar)
+    // Houston, with a picture made shortly before it came, and one that was the newest there was.
+    for (minutesOld, expected) in [(UInt32(2), WeatherRadarAskLine.pictureUp), (20, .newest)] {
+      pan(model, to: R.overHouston)
+      try await ask(model)
+      air.now.addTimeInterval(5)
+      let houston = R.picture(R.houstonClosest, minutesOld: minutesOld, now: air.now)
+      air.land([houston])
+      try await air.settle(.answered)
+      #expect(line(model) == expected)
+      model.showRadarHome()
+      air.now.addTimeInterval(10)
+      try await ask(model)
+      try await air.settle(.answered)
+      model.land(R.build(tiles: [houston], now: air.now), isSelected: true)
+      pan(model, to: R.overHouston)
+      #expect(model.radarAsked?.look.square == R.closest)
+      #expect(line(model) == expected)
+      air.now.addTimeInterval(10)
+      model.showRadarHome()
     }
   }
 
@@ -925,7 +1140,7 @@ struct WeatherRadarPageModelTests {
       let model = R.model()
       let air = Air(model)
       model.openMap(.radar)
-      pan(model, to: R.houston)
+      pan(model, to: R.overHouston)
       try await ask(model)
       model.showRadarHome()
       try await air.settle(.answered)
@@ -933,7 +1148,7 @@ struct WeatherRadarPageModelTests {
       return (model, air)
     }
     let (entered, first) = try await notified()
-    pan(entered, to: R.houston)
+    pan(entered, to: R.overHouston)
     entered.showRadarHome()
     #expect(line(entered) == .tapToAsk)
 
@@ -957,24 +1172,24 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    zoom(model, .zoomOut, to: 50)
+    zoom(model, to: 50)
     try await ask(model)
-    zoom(model, .zoomIn, to: 105)
+    zoom(model, to: 105)
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
     air.now.addTimeInterval(10)
     try await air.settle(.answered)
     air.land([R.picture(R.middle, minutesOld: 1, now: air.now)])
     #expect(model.screen?.radarPage?.reach == .whole)
-    #expect(line(model) == .tapToAsk)
+    #expect(line(model) == .pictureUp)
 
     // Its own picture is recent and stays up, so the one that came is not on screen.
     let own = R.picture(minutesOld: 20)
     let other = R.model(tiles: [own])
     let radio = Air(other)
     other.openMap(.radar)
-    zoom(other, .zoomOut, to: 50)
+    zoom(other, to: 50)
     try await ask(other)
-    zoom(other, .zoomIn, to: 105)
+    zoom(other, to: 105)
     radio.now.addTimeInterval(10)
     try await radio.settle(.answered)
     radio.land([own, R.picture(R.middle, minutesOld: 1, now: radio.now)])
@@ -1001,7 +1216,7 @@ struct WeatherRadarPageModelTests {
     let model = R.model()
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     model.showRadarHome()
     try await air.settle(.answered)
@@ -1028,7 +1243,7 @@ struct WeatherRadarPageModelTests {
     try await ask(model)
     #expect(line(model) == .own(.settled(.failed("no route"), at: F.now)))
     model.showRadarHome()
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(line(model) == .tapToAsk, "it was read where it was asked")
   }
 
@@ -1053,7 +1268,7 @@ struct WeatherRadarPageModelTests {
     model.open(on: build)
     let air = Air(model)
     model.openMap(.radar)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     try await ask(model)
     let request = try #require(air.sent.first?.request)
     model.showRadarHome()
@@ -1066,7 +1281,7 @@ struct WeatherRadarPageModelTests {
     #expect(air.sent.last?.botID == Self.second.id)
     #expect(line(model) == .elsewherePending(name: "Houston"))
     // Back on the ground it is for, it is that square's own.
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(line(model)?.isBusy == true)
     model.showRadarHome()
     #expect(air.spoken.isEmpty)
@@ -1105,7 +1320,7 @@ struct WeatherRadarPageModelTests {
     let air = Air(model)
     model.openMap(.radar)
     let aways: [(String, () -> Void)] = [
-      ("a pan", { pan(model, to: R.houston, scale: 53) }),
+      ("a pan", { pan(model, to: R.overHouston, scale: 53) }),
       ("a VoiceOver move", { model.moveRadar(.west) })
     ]
     for (name, away) in aways {
@@ -1117,7 +1332,7 @@ struct WeatherRadarPageModelTests {
     // Nothing for the map to wait for when the square is home already.
     #expect(!model.showRadarHome())
 
-    pan(model, to: R.houston, scale: 53)
+    pan(model, to: R.overHouston, scale: 53)
     try await ask(model)
     model.showRadarHome()
     try await air.settle(.answered)
@@ -1144,7 +1359,7 @@ struct WeatherRadarPageModelTests {
   @Test
   func `another place keeps the radar page open on its own square`() {
     let model = opened(#function)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     model.pick(Self.town)
     #expect(model.mapFocus == .radar && model.mapShowsRadar)
     model.land(R.build(place: Self.town.place, pageID: Self.town.id), isSelected: true)
@@ -1161,25 +1376,24 @@ struct WeatherRadarPageModelTests {
   @Test
   func `a place without a build moves the map once, to its square`() throws {
     let model = opened(#function)
-    var camera = WeatherMapCamera()
-    camera.landed(WeatherMapSubject(pageID: Self.page, focus: .radar, square: R.closest))
     #expect(model.waitingRadarScreen == nil)
     model.pick(Self.town)
     // The map is up, about the new page, with nothing to say of it and nothing to frame.
     #expect(model.screen == nil)
     let waiting = try #require(model.waitingRadarScreen)
     #expect(waiting.pageID == Self.town.id && waiting.radarPage == nil)
+    #expect(model.radarLook(forPageID: Self.town.id) == nil)
     #expect(!model.isCurrent(WeatherMapSubject(pageID: Self.town.id, focus: .radar)))
+    #expect(model.isCurrent(WeatherMapSubject(pageID: Self.town.id, focus: .list)))
 
     model.land(R.build(place: Self.town.place, pageID: Self.town.id), isSelected: true)
     #expect(model.waitingRadarScreen == nil)
-    // A drawing begun before the build came does not count either.
-    #expect(!model.isCurrent(WeatherMapSubject(pageID: Self.town.id, focus: .radar)))
-    let subject = WeatherMapSubject(
-      pageID: Self.town.id, focus: .radar, square: WeatherRadarSquare.own(Self.town.place, zoom: 0))
-    #expect(model.isCurrent(subject))
-    camera.landed(subject)
-    #expect(camera.frameRequest == 2)
+    #expect(model.isCurrent(WeatherMapSubject(pageID: Self.town.id, focus: .radar)))
+    // The square the map goes to does not change when it is written down.
+    let square = model.radarSquare(forPageID: Self.town.id)
+    #expect(square == WeatherRadarSquare.own(Self.town.place, zoom: 0))
+    model.settleRadarSquare(forPageID: Self.town.id)
+    #expect(model.radarSquare(forPageID: Self.town.id) == square)
   }
 
   @Test
@@ -1199,11 +1413,11 @@ struct WeatherRadarPageModelTests {
   @Test
   func `the place already selected goes home`() {
     let model = opened(#function)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     var openings = model.mapOpenings
     model.pickPage(Self.page)
     #expect(model.radarSquare(forPageID: Self.page) == R.closest)
-    #expect(model.mapOpenings == openings, "the new square's drawing is framed by itself")
+    #expect(model.mapOpenings == openings, "the map goes to another square by itself")
     // Home already, on a map that may have been moved within the square: framed again.
     model.pickPage(Self.page)
     #expect(model.mapOpenings == openings + 1)
@@ -1211,13 +1425,13 @@ struct WeatherRadarPageModelTests {
     model.pick(Self.town)
     model.land(R.build(place: Self.town.place, pageID: Self.town.id), isSelected: true)
     model.settleRadarSquare(forPageID: Self.town.id)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     model.pick(Self.town)
     #expect(model.radarSquare(forPageID: Self.town.id) == WeatherRadarSquare.own(Self.town.place, zoom: 0))
 
     // Not from Now, and not on another page of the panel.
     openings = model.mapOpenings
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     model.section = .now
     model.pickPage(Self.town.id)
     #expect(model.radarSquare(forPageID: Self.town.id) == R.houstonClosest)
@@ -1261,12 +1475,9 @@ struct WeatherRadarPageModelTests {
     let air = Air(model)
     let screen = try #require(model.screen)
     model.openMap(.radar)
-    pan(model, to: R.houston)
-    model.mapDetent = .peek
-    model.isMapPanelFolded = true
+    pan(model, to: R.overHouston)
     await model.tapMapRefresh(on: screen)
     #expect(air.sent.map(\.request) == [.radar(latitude: 30, longitude: -95, zoom: 0)])
-    #expect(model.mapDetent == .peek)
     #expect(model.radarAsked?.look.square == R.houstonClosest)
     await model.tapMapRefresh(on: screen)
     #expect(air.sent.count == 1)
@@ -1310,7 +1521,7 @@ struct WeatherRadarPageModelTests {
       ("a VoiceOver move", { model.moveRadar(.east) }),
       ("home, although the square stays", { model.showRadarHome() }),
       ("Show", { model.showRadarLook(WeatherRadarLook(
-        square: R.closest, point: R.austin.coordinate, seenFrom: R.austin.coordinate, isHome: false)) }),
+        square: R.closest, point: R.austin.coordinate, isHome: false)) }),
       ("radar off", { model.tapRadarButton() }),
       ("opening radar on the same square", { model.openMap(.radar) })
     ]
@@ -1371,14 +1582,14 @@ struct WeatherRadarPageModelTests {
     let moment = hour.frames[1].takenMinutes
     model.radarPlayer.show(moment, loop: hour)
     // One that leaves the square does not disturb it.
-    #expect(pan(model, to: MeshWXCoordinate(latitude: 30.4, longitude: -97.6)) == nil)
+    #expect(pan(model, to: MeshWXCoordinate(latitude: 30.1, longitude: -97.9)) == nil)
     #expect(model.radarPlayer.position(in: try loop(model)) == moment)
     #expect(pan(model, to: MeshWXCoordinate(latitude: 30, longitude: -97)) == east)
     #expect(model.radarPlayer.position(in: try loop(model)) == moment)
-    pan(model, to: R.austin.coordinate)
-    #expect(zoom(model, .zoomOut, to: 50) == R.middle)
+    pan(model, to: R.overAustin)
+    #expect(zoom(model, to: 50) == R.middle)
     #expect(model.radarPlayer.position(in: try loop(model)) == moment)
-    #expect(zoom(model, .zoomOut, to: 20) == R.widest)
+    #expect(zoom(model, to: 20) == R.widest)
     #expect(model.radarPlayer.shown == nil && !model.radarPlayer.isPlaying)
   }
 
@@ -1391,7 +1602,7 @@ struct WeatherRadarPageModelTests {
     let hour = try loop(model)
     model.radarPlayer.show(try #require(hour.held.last), loop: hour)
     #expect(model.radarPlayer.shown != nil)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(model.screen?.radarPage?.reach == .whole)
     model.land(R.build(tiles: old + [wide, R.picture(R.houstonClosest, minutesOld: 1)]), isSelected: true)
     let page = try #require(model.screen?.radarPage)
@@ -1410,10 +1621,10 @@ struct WeatherRadarPageModelTests {
     #expect(asked.request == request && asked.square == R.closest)
     try await air.settle(.answered)
     #expect(line(model) == .lastHour)
-    pan(model, to: R.houston)
+    pan(model, to: R.overHouston)
     #expect(model.radarLoopAsk == asked)
     #expect(line(model) == .elsewherePending(name: "Austin") && line(model)?.canAsk == false)
-    pan(model, to: R.austin.coordinate)
+    pan(model, to: R.overAustin)
     #expect(line(model) == .lastHour)
     #expect(air.sent.map(\.request) == [request])
   }
@@ -1462,7 +1673,7 @@ struct WeatherRadarPageModelTests {
     model.openMap(.radar)
     try await ask(model)
     let old = try #require(air.sent.first?.request)
-    zoom(model, .zoomOut, to: 50)
+    zoom(model, to: 50)
     guard case .pending = model.status(for: old) else {
       Issue.record("expected it on the air, got \(model.status(for: old))")
       return

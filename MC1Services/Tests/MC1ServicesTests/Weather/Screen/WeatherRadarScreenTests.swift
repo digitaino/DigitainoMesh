@@ -232,6 +232,35 @@ struct WeatherRadarScreenTests {
   }
 
   @Test
+  func `a summary inside a square ignores wet cells outside it`() {
+    // Austin's widest picture, a quarter of a degree to a cell: heavy just north of the closest square, light
+    // farther off inside it.
+    let tile = Self.tile(south: 28, west: -100, zoom: 2, wet: [(19, 9, 3), (27, 5, 1)])
+    let square = MeshWXRadarTile(south: 29, west: -99, zoom: 0)
+    #expect(WeatherRadarSummary.make(tile: tile, coordinate: Self.austin).nearest?.level == .heavy)
+    let inside = WeatherRadarSummary.make(tile: tile, coordinate: Self.austin, inside: square)
+    #expect(inside.nearest?.level == .light && inside.nearestHeavy == nil)
+    #expect(inside.here == MeshWXRadarLevel.none)
+    let outside = Self.tile(south: 28, west: -100, zoom: 2, wet: [(19, 9, 3)])
+    #expect(WeatherRadarSummary.make(tile: outside, coordinate: Self.austin, inside: square).isAllDry)
+  }
+
+  @Test
+  func `the shares of the levels inside a square`() {
+    let square = MeshWXRadarTile(south: 29, west: -99, zoom: 0)
+    // Eight by eight of its cells are the square: rows 20 to 27, columns 4 to 11.
+    let wide = Self.tile(
+      south: 28, west: -100, zoom: 2, wet: [(20, 4, 3), (27, 11, 2), (27, 10, 2), (19, 4, 3), (20, 12, 1)])
+    let shares: [MeshWXRadarLevel: Double] = [.none: 0.953125, .moderate: 0.03125, .heavy: 0.015625]
+    #expect(wide.shares(inside: square) == shares)
+    // Ground the radar did not cover has no share.
+    let half = Self.tile(bounds: MeshWXRadarBounds(row0: 0, row1: 15, col0: 0, col1: 31), wet: [(0, 0, 1)])
+    let known: [MeshWXRadarLevel: Double] = [.none: 0.4990234375, .light: 0.0009765625]
+    #expect(half.shares(inside: square) == known)
+    #expect(half.shares(inside: MeshWXRadarTile(south: 40, west: -80, zoom: 0)).isEmpty)
+  }
+
+  @Test
   func `a picture with nothing on it says so`() {
     let summary = WeatherRadarSummary.make(tile: Self.tile(), coordinate: Self.austin)
     #expect(summary.here == MeshWXRadarLevel.none)

@@ -42,6 +42,44 @@ extension WeatherMapBounds {
   }
 }
 
+/// What the map frames on the radar page: a square and, on a map that is far out, the scale it keeps
+/// (docs/MESHWX_UI.md §18.2). A value and never a finished box, which would be wrong in another room.
+struct WeatherMapTarget: Equatable {
+  var square: MeshWXRadarTile
+  /// Points to one degree of longitude. Nil frames the square exactly.
+  var farScale: Double?
+
+  init(square: MeshWXRadarTile, farScale: Double? = nil) {
+    self.square = square
+    self.farScale = farScale
+  }
+
+  init(_ look: WeatherRadarLook) {
+    self.init(square: look.square, farScale: look.farScale)
+  }
+}
+
+extension WeatherMapBounds {
+  /// The box that brings a target into the middle of a room this large, at the scale it is to have there. Nil
+  /// for a room with nothing left in it.
+  ///
+  /// Far out the box is as high as the room and as wide as the square. The height alone sets the scale, and no
+  /// corner can lie past 180 degrees, which the shared map would drop without a word.
+  static func around(_ target: WeatherMapTarget, room: CGSize) -> WeatherMapBounds? {
+    let square = target.square
+    let measured = WeatherRadarRoom(
+      width: room.width, height: room.height, pointsPerDegree: 1, middle: WeatherRadarFit.middle(of: square))
+    guard let fit = WeatherRadarFit.scale(of: square, in: measured) else { return nil }
+    var box = WeatherMapBounds(
+      minLatitude: square.south, maxLatitude: square.north, minLongitude: square.west, maxLongitude: square.east)
+    guard let scale = target.farScale, scale > 0, scale < fit else { return box }
+    let up = WeatherMapMercator.up(measured.middle.latitude)
+    box.minLatitude = WeatherMapMercator.latitude(up - room.height / 2 / scale)
+    box.maxLatitude = WeatherMapMercator.latitude(up + room.height / 2 / scale)
+    return box.minLatitude.isFinite && box.maxLatitude.isFinite ? box : nil
+  }
+}
+
 /// What to key a drawing on: the warnings, the place, and whether outlines have loaded. Never the
 /// clock: an unchanged set of alerts is not redrawn every 30 seconds.
 struct WeatherMapKey: Hashable {
@@ -236,9 +274,15 @@ struct WeatherAlertMapView: View {
   var onSettle: ((WeatherRadarRoom) -> Void)?
   /// A gesture of the person's came to rest.
   var onUserCameraSettle: (() -> Void)?
-  /// A held map slides when `fitPadding` or its own size changes, so that the ground in the middle of its room
-  /// stays in the middle at the same scale. Off, a held map does not move. It needs `onSettle`.
-  var keepsMiddle = false
+  /// What the map frames in place of the drawing. A change of it alone frames nothing.
+  var target: WeatherMapTarget?
+  /// The map never frames the drawing: without a target it stays where it is.
+  var framesTargetOnly = false
+  /// The map has been asked to go to `target`.
+  var onTargetFrame: (() -> Void)?
+  /// North is up on this map, whatever the setting for the other maps says.
+  var locksNorth = false
+  var allowsPitch = true
 
   @State private var cameraBounds: MLNCoordinateBounds?
   @State private var cameraVersion = 0
@@ -246,8 +290,6 @@ struct WeatherAlertMapView: View {
   @State private var size = CGSize.zero
   /// Raised once each time the view has stopped changing size.
   @State private var settled = 0
-  /// Written each time the map comes to rest, so the body never reads it.
-  @State private var middle = WeatherMapMiddle()
 
   @AppStorage(AppStorageKey.mapStyleSelection.rawValue)
   private var mapStyleSelection: MapStyleSelection = .standard
@@ -268,7 +310,8 @@ struct WeatherAlertMapView: View {
       showsUserLocation: appState.locationService.isAuthorized,
       isInteractive: isInteractive,
       showsScale: false,
-      isNorthLocked: isNorthLocked,
+      isNorthLocked: isNorthLocked || locksNorth,
+      isPitchEnabled: allowsPitch,
       cameraRegion: .constant(nil),
       cameraBounds: cameraBounds,
       cameraRegionVersion: cameraVersion,
@@ -282,25 +325,9 @@ struct WeatherAlertMapView: View {
       },
       // The region it carries can already be that of a camera move of the app's own.
       onCameraRegionChange: onUserCameraSettle.map { report in { _ in report() } },
-      onUserCameraMove: onUserCameraMove.map { report in
-        {
-          middle.began()
-          report()
-        }
-      },
+      onUserCameraMove: onUserCameraMove,
       geometryObserver: onSettle.map { report in
-        .onSettle { mapView in
-          let room = Self.room(of: mapView, fitPadding: fitPadding)
-          let rest = WeatherMapMiddle.Rest(
-            room: room, padding: fitPadding, size: mapView.bounds.size, safeArea: mapView.safeAreaInsets,
-            direction: mapView.direction
-          )
-          let isKept = holdsCamera && keepsMiddle
-          // A turn later, since the map reports the beginning of a gesture a turn late: one that is over within
-          // it would otherwise end before it began.
-          DispatchQueue.main.async { middle.rested(rest, isKept: isKept) }
-          report(room)
-        }
+        .onSettle { mapView in report(Self.room(of: mapView, fitPadding: fitPadding)) }
       },
       isStyleLoaded: $isStyleLoaded
     )
@@ -308,10 +335,10 @@ struct WeatherAlertMapView: View {
       if loaded { frameUnlessHeld() }
     }
     .onChange(of: drawing.bounds) {
-      frameUnlessHeld()
+      if !framesTargetOnly { frameUnlessHeld() }
     }
-    .onChange(of: fitPadding) { old, _ in
-      frameOrSlide(from: old)
+    .onChange(of: fitPadding) {
+      frameUnlessHeld()
     }
     .onChange(of: frameRequest) {
       frame()
@@ -326,7 +353,7 @@ struct WeatherAlertMapView: View {
       settled += 1
     }
     .onChange(of: settled) {
-      frameOrSlide(from: fitPadding)
+      frameUnlessHeld()
     }
     .onAppear {
       frameUnlessHeld()
@@ -339,14 +366,8 @@ struct WeatherAlertMapView: View {
     let middle = mapView.convert(CGPoint(x: rect.midX, y: rect.midY), toCoordinateFrom: mapView)
     return WeatherRadarRoom(
       width: rect.width, height: rect.height, pointsPerDegree: pointsPerDegree(of: mapView),
-      middle: MeshWXCoordinate(latitude: middle.latitude, longitude: middle.longitude),
-      isNorthUp: isNorthUp(direction: mapView.direction, pitch: mapView.camera.pitch)
+      middle: MeshWXCoordinate(latitude: middle.latitude, longitude: middle.longitude)
     )
-  }
-
-  /// Flat, and north within five degrees of up.
-  static func isNorthUp(direction: Double, pitch: Double) -> Bool {
-    abs(direction - (direction / 360).rounded() * 360) <= 5 && pitch < 1
   }
 
   /// Screen points to one degree of longitude, from the length of that degree on the equator.
@@ -364,108 +385,29 @@ struct WeatherAlertMapView: View {
     )
   }
 
+  /// The box a map of this size frames: the target's in the room it has now, else the drawing's. Nil frames
+  /// nothing.
+  static func box(
+    drawing: WeatherMapBounds?, target: WeatherMapTarget?, framesTargetOnly: Bool, size: CGSize, padding: UIEdgeInsets
+  ) -> WeatherMapBounds? {
+    guard let target else { return framesTargetOnly ? nil : drawing }
+    // The padding of a map with a target always reaches past the safe area.
+    let room = roomRect(bounds: CGRect(origin: .zero, size: size), padding: padding, safeArea: .zero)
+    return .around(target, room: room.size)
+  }
+
+  /// A map held where the person left it is not framed again by itself. One with a target is: the person's
+  /// gesture has chosen it.
   private func frameUnlessHeld() {
-    if !holdsCamera { frame() }
+    if target != nil || !holdsCamera { frame() }
   }
 
   private func frame() {
-    guard let bounds = drawing.bounds else { return }
-    middle.released()
-    cameraBounds = bounds.mapLibre
+    let box = Self.box(
+      drawing: drawing.bounds, target: target, framesTargetOnly: framesTargetOnly, size: size, padding: fitPadding)
+    guard let box else { return }
+    cameraBounds = box.mapLibre
     cameraVersion += 1
-  }
-
-  /// The room has changed. The slide goes the way every frame goes, so the shared map sees a move of the
-  /// app's own and not one of the person's.
-  private func frameOrSlide(from old: UIEdgeInsets) {
-    guard holdsCamera, keepsMiddle else {
-      frameUnlessHeld()
-      return
-    }
-    guard let bounds = middle.bounds(from: old, to: fitPadding, size: size) else { return }
-    cameraBounds = bounds.mapLibre
-    cameraVersion += 1
-  }
-}
-
-/// The ground in the middle of a map moved by hand, kept while the room round it changes
-/// (docs/MESHWX_UI.md §23).
-struct WeatherMapMiddle: Equatable {
-  /// The map at rest.
-  struct Rest: Equatable {
-    var room: WeatherRadarRoom
-    var padding: UIEdgeInsets
-    /// Of the whole map view.
-    var size: CGSize
-    var safeArea: UIEdgeInsets
-    /// Degrees the map is turned from north.
-    var direction: Double
-  }
-
-  /// What stays: the ground in the middle, and the scale it is seen at.
-  private struct Ground: Equatable {
-    var middle: MeshWXCoordinate
-    var pointsPerDegree: Double
-  }
-
-  /// Nil before the map has come to rest once, and from the start of a gesture until it has come to rest.
-  private var rest: Rest?
-  /// From the first change of the room until the person moves the map or the app frames it, so that several
-  /// changes, or one that comes before the last slide has ended, add no drift.
-  private var kept: Ground?
-
-  /// The map came to rest. One that has changed size has moved its ground out of the middle by itself, and
-  /// what was there before is kept.
-  ///
-  /// - Parameter isKept: the ground in the middle is to stay there.
-  mutating func rested(_ new: Rest, isKept: Bool) {
-    if isKept, kept == nil, let rest, rest.size != new.size { kept = ground(at: rest.padding) }
-    rest = new
-  }
-
-  /// The person moves the map. Until it stops, its drift included, there is no ground to keep: a slide would
-  /// take the map back to where the gesture began.
-  mutating func began() {
-    kept = nil
-    rest = nil
-  }
-
-  /// The app frames the map: whatever is in the middle next is what counts.
-  mutating func released() {
-    kept = nil
-  }
-
-  /// The box to frame so that the ground in the middle between the old edges is in the middle between the new
-  /// ones, at the same scale. Nil until the map has come to rest, and when no room is left.
-  mutating func bounds(from old: UIEdgeInsets, to new: UIEdgeInsets, size: CGSize) -> WeatherMapBounds? {
-    guard let rest, let ground = kept ?? ground(at: old), ground.pointsPerDegree > 0 else { return nil }
-    kept = ground
-    let room = WeatherAlertMapView.roomRect(
-      bounds: CGRect(origin: .zero, size: size), padding: new, safeArea: rest.safeArea)
-    guard room.width > 0, room.height > 0 else { return nil }
-    // On a turned map a box that just fits is smaller, by how far its corners reach.
-    let turn = rest.direction * .pi / 180
-    let (across, along) = (abs(cos(turn)), abs(sin(turn)))
-    let fit = min(
-      room.width / (room.width * across + room.height * along),
-      room.height / (room.width * along + room.height * across)
-    )
-    let halfWidth = room.width * fit / 2 / ground.pointsPerDegree
-    let halfHeight = room.height * fit / 2 / ground.pointsPerDegree
-    let up = WeatherMapMercator.up(ground.middle.latitude)
-    let box = WeatherMapBounds(
-      minLatitude: WeatherMapMercator.latitude(up - halfHeight),
-      maxLatitude: WeatherMapMercator.latitude(up + halfHeight),
-      minLongitude: ground.middle.longitude - halfWidth, maxLongitude: ground.middle.longitude + halfWidth
-    )
-    guard box.minLatitude.isFinite, box.maxLatitude.isFinite, box.minLongitude.isFinite else { return nil }
-    return box
-  }
-
-  private func ground(at padding: UIEdgeInsets) -> Ground? {
-    rest.map {
-      Ground(
-        middle: $0.room.brought(from: $0.padding, to: padding).middle, pointsPerDegree: $0.room.pointsPerDegree)
-    }
+    if target != nil { onTargetFrame?() }
   }
 }

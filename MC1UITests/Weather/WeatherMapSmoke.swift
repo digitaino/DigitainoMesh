@@ -29,8 +29,8 @@ final class WeatherMapSmoke: XCTestCase {
     driver.snap("states")
     closePage(driver, "the state picker")
 
-    // The radar, and back. Closing its page leaves the layer on: one tap opens the page again, and a tap
-    // with the page open turns the layer off.
+    // The radar, and back. Closing its page leaves the layer on, and the button lit only if a picture is drawn: one
+    // tap opens the page again, and a tap with the page open turns the layer off.
     let radar = driver.element(WeatherID.mapRadar)
     if radar.exists, !radar.isSelected {
       radar.tap()
@@ -38,7 +38,6 @@ final class WeatherMapSmoke: XCTestCase {
       XCTAssertTrue(radar.isSelected, "the radar button did not turn on")
       driver.snap("radar")
       closePage(driver, "the radar")
-      XCTAssertTrue(radar.isSelected, "closing the radar page turned the radar off")
       radar.tap()
       driver.settle(1)
       XCTAssertTrue(radar.isSelected, "one tap turned the radar off instead of opening its page")
@@ -70,28 +69,27 @@ final class WeatherMapSmoke: XCTestCase {
     }
   }
 
-  /// Zooming and moving the map by hand, with the panel folded: at half its edge is at the middle of the
-  /// screen, where the gestures land. The way back to the place is there after a gesture. The size is not
-  /// checked, since the phone may already be on the widest. The Get button is only looked for: it sends.
+  /// Zooming and moving the map by hand. The map goes to a square by itself after each gesture, and the page and its
+  /// button stay. The frame is hidden from accessibility, so it cannot be looked for here. The Get button is only
+  /// looked for: it sends.
   private func pinchTheRadar(_ driver: WeatherDriver) {
-    let handle = driver.element(WeatherID.mapHandle)
-    guard handle.exists else { return }
-    handle.tap()
-    driver.settle(1)
-    driver.element(WeatherID.map).pinch(withScale: 0.4, velocity: -1)
-    driver.settle(1)
-    XCTAssertTrue(driver.element(WeatherID.mapRecenter).exists, "the map did not take the pinch")
+    let map = driver.element(WeatherID.map)
+    map.pinch(withScale: 6, velocity: 4)
+    driver.settle(2)
+    XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "zooming in took the Get button away")
+    map.pinch(withScale: 0.4, velocity: -1)
+    driver.settle(2)
     XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "zooming the map closed the radar page")
-    XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "the folded panel has no Get button")
+    XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "zooming out took the Get button away")
     driver.snap("radar-zoomed-out")
-    driver.element(WeatherID.map).swipeLeft()
-    driver.settle(1)
+    // Zoomed out it may be on the place's own square, which has no way back.
+    map.swipeLeft()
+    map.swipeLeft()
+    driver.settle(2)
     XCTAssertTrue(driver.element(WeatherID.mapRecenter).exists, "a moved map has no way back to the place")
     XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "moving the map took the Get button away")
     XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "moving the map closed the radar page")
     driver.snap("radar-moved")
-    handle.tap()
-    driver.settle(1)
   }
 
   private func section(_ driver: WeatherDriver, _ name: String) -> XCUIElement? {

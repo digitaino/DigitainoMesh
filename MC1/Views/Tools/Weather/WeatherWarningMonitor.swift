@@ -183,26 +183,18 @@ struct WeatherWarningStripModifier: ViewModifier {
     guard appState.isShowingWeatherTool, let model = WeatherModelStore.shared.model,
           model.selectedPageID == WeatherPages.pageID(forWatchedPlaceID: warning.placeID)
     else { return warning }
-    let isSaid = Self.isSaid(
-      warning.item.identity, section: model.section, focus: model.mapFocus, isMapOnScreen: model.isMapOnScreen,
-      isPanelFolded: model.isMapPanelFolded, radarWarning: model.screen?.radarWarning?.identity
-    )
-    return isSaid ? nil : warning
+    return Self.isSaid(warning.item.identity, section: model.section, focus: model.mapFocus) ? nil : warning
   }
 
   /// Whether the page on screen already names the warning. Now leads with it, and so does the map's
-  /// panel on its list and on the warning itself. The radar page names one warning, in its first row,
-  /// which a folded panel or a screen over the map hides.
-  static func isSaid(
-    _ warning: MeshWXWarningIdentity, section: WeatherToolSection, focus: WeatherMapFocus, isMapOnScreen: Bool,
-    isPanelFolded: Bool, radarWarning: MeshWXWarningIdentity?
-  ) -> Bool {
+  /// panel on its list and on the warning itself. The radar page names one only in its details, which are
+  /// folded when it opens, so the strip stays over it.
+  static func isSaid(_ warning: MeshWXWarningIdentity, section: WeatherToolSection, focus: WeatherMapFocus) -> Bool {
     switch focus {
     case _ where section == .now: true
     case .list: true
     case let .alert(identity): identity == warning
-    case .radar: isMapOnScreen && !isPanelFolded && radarWarning == warning
-    case .states, .mapOnly: false
+    case .radar, .states, .mapOnly: false
     }
   }
 

@@ -29,11 +29,11 @@ struct WeatherRadarPageTests {
   /// The page for a square, looked at from the place unless the ground is given.
   static func page(
     _ square: MeshWXRadarTile, _ tiles: [WeatherStoredRadarTile], spot: WeatherRadarSpot? = austin,
-    isFarOut: Bool = false, now: Date = now
+    isHome: Bool = false, isFarOut: Bool = false, now: Date = now
   ) -> WeatherRadarPage {
     let point = spot?.coordinate ?? WeatherRadarSquare.middle(square)
     let look = WeatherRadarLook(
-      square: square, point: point, seenFrom: point, isHome: false, spot: spot, isFarOut: isFarOut)
+      square: square, point: point, isHome: isHome, spot: spot, isFarOut: isFarOut)
     return .make(look: look, tiles: tiles, now: now)
   }
 
@@ -111,9 +111,10 @@ struct WeatherRadarPageTests {
   }
 
   @Test
-  func `a square held by the slack is asked for by its own middle, not by the point`() {
+  func `a square kept after a nudge is asked for by its own middle, not by the point`() {
     typealias L = WeatherRadarLookTests
-    let look = L.pan(L.look(on: Self.closest), 30.6, -97.35)
+    let look = L.rest(
+      L.look(on: Self.closest), 30.6, -97.35, from: MeshWXCoordinate(latitude: 30.5, longitude: -97.4))
     #expect(look.square == Self.closest)
     #expect(MeshWXRadarTile.containing(latitude: 30.6, longitude: -97.35, zoom: 0) != Self.closest)
     let page = WeatherRadarPage.make(look: look, tiles: [], now: Self.now)
@@ -191,7 +192,7 @@ struct WeatherRadarPageTests {
   }
 
   @Test
-  func `with rain in the square it is part, with no sentence`() {
+  func `with rain in the square it is part, with no reading`() {
     // The closest squares, 99 to 97 and 96 to 94 west, share no ground.
     for (austins, houstons) in zip([Self.middle, Self.widest], Self.houstons.dropFirst()) {
       let page = Self.page(houstons, [Self.held(austins, wet: Self.everyCell)], spot: Self.houston)
@@ -200,6 +201,7 @@ struct WeatherRadarPageTests {
       #expect(page.button == .here)
       #expect(!page.isFarOut)
       #expect(page.loop == .empty)
+      #expect(page.reading == nil && page.isWetInside)
       // Rain only outside the square is not a picture of it.
       let west = Self.held(austins, wet: [(16, 0, 3)])
       #expect(west.isWet(inside: houstons) == (houstons.zoom == 2))
@@ -339,7 +341,7 @@ struct WeatherRadarPageTests {
   // MARK: - The label
 
   @Test
-  func `the label: none held, dry at 29 and at 30 minutes, far out, part on the uncovered ground, nothing for gray cells or rain`() {
+  func `the label: none held, dry at 29, 30 and 110 minutes, far out, part on the uncovered ground, nothing for gray cells or rain`() {
     let square = [WeatherRadarRectangle(Self.closest)]
     let none = Self.page(Self.closest, [])
     #expect(none.emptyLabel == .noPicture && none.emptyLabelGround == square)
@@ -349,7 +351,9 @@ struct WeatherRadarPageTests {
     }
     #expect(dry(29).emptyLabel == .clear(F.taken.addingTimeInterval(-27 * 60)))
     #expect(dry(29).emptyLabelGround == square)
-    #expect(dry(30).emptyLabel == nil && dry(30).emptyLabelGround.isEmpty)
+    #expect(dry(30).emptyLabel == .clear(F.taken.addingTimeInterval(-28 * 60)))
+    #expect(dry(110).emptyLabel == .clear(F.taken.addingTimeInterval(-108 * 60)))
+    #expect(dry(110).emptyLabelGround == square)
     #expect(dry(29, isFarOut: true).emptyLabel == .farOut && dry(29, isFarOut: true).isFarOut)
     #expect(dry(90, isFarOut: true).emptyLabel == .farOut)
     #expect(!dry(29).isFarOut)
@@ -359,12 +363,12 @@ struct WeatherRadarPageTests {
     #expect(Self.page(Self.closest, [whole]).emptyLabel == .clear(F.taken))
 
     let part = Self.page(Self.houstons[1], [Self.held(Self.middle, wet: Self.everyCell)], spot: Self.houston)
-    #expect(part.emptyLabel == .noPicture)
+    #expect(part.emptyLabel == .partMissing)
     #expect(part.emptyLabelGround
       == [WeatherRadarRectangle(level: .none, south: 28, west: -96, north: 32, east: -94)])
 
     let gray = Self.held(Self.closest, bounds: MeshWXRadarBounds(row0: 0, row1: 20, col0: 0, col1: 31))
-    #expect(Self.page(Self.closest, [gray]).emptyLabel == nil)
+    #expect(Self.page(Self.closest, [gray]).emptyLabel == nil && Self.page(Self.closest, [gray]).emptyLabelGround.isEmpty)
     let rain = Self.held(Self.closest, wet: [(3, 3, 1)])
     for isFarOut in [false, true] {
       #expect(Self.page(Self.closest, [rain], isFarOut: isFarOut).emptyLabel == nil)
@@ -378,6 +382,99 @@ struct WeatherRadarPageTests {
     let page = Self.page(
       MeshWXRadarTile(south: 28, west: -98, zoom: 1), [Self.held(MeshWXRadarTile(south: 28, west: -98, zoom: 0), wet: Self.everyCell)])
     #expect(page.emptyLabelGround.map { Self.area([$0]) } == [8, 4])
+  }
+
+  // MARK: - The reading
+
+  /// The first cells of a picture, row by row, at one level: 51 of the 1,024 are under a twentieth, 52 over.
+  static func cells(_ count: Int, _ level: UInt8, from first: Int = 0) -> [(Int, Int, UInt8)] {
+    (first..<first + count).map { ($0 / 32, $0 % 32, level) }
+  }
+
+  static func reading(_ wet: [(Int, Int, UInt8)], isHome: Bool = false) -> WeatherRadarPage.Reading? {
+    page(closest, [held(closest, wet: wet)], isHome: isHome).reading
+  }
+
+  @Test
+  func `what the label says is not said again`() {
+    #expect(Self.reading([]) == nil && Self.reading([], isHome: true) == nil)
+    #expect(Self.page(Self.closest, [Self.held(Self.closest)], isFarOut: true).reading == nil)
+    #expect(Self.page(Self.closest, []).reading == nil)
+    // Rain on the picture, outside the square.
+    #expect(Self.page(Self.closest, [Self.held(Self.widest, wet: [(0, 31, 3)])]).reading == nil)
+  }
+
+  @Test
+  func `gray cells and no wet one say only that part is outside the picture`() {
+    let gray = MeshWXRadarBounds(row0: 0, row1: 20, col0: 0, col1: 31)
+    for isHome in [false, true] {
+      for isFarOut in [false, true] {
+        let page = Self.page(
+          Self.closest, [Self.held(Self.closest, bounds: gray)], isHome: isHome, isFarOut: isFarOut)
+        #expect(page.reading == .partlyCovered && !page.isWetInside)
+      }
+    }
+    // With rain in it, the rain.
+    let wet = Self.held(Self.closest, bounds: gray, wet: Self.cells(100, 1))
+    #expect(Self.page(Self.closest, [wet]).reading == .area(.light))
+  }
+
+  @Test
+  func `at home it is measured from the place, and only from what is in the square`() throws {
+    let place = WeatherRadarSpot(name: "Austin", coordinate: F.austin, isPlace: true)
+    func read(_ tile: WeatherStoredRadarTile, spot: WeatherRadarSpot = place, isHome: Bool = true)
+      -> WeatherRadarPage.Reading? {
+      Self.page(Self.closest, [tile], spot: spot, isHome: isHome).reading
+    }
+    let cell = Self.held(Self.closest, wet: [(0, 16, 1)])
+    guard case let .place(summary, name)? = read(cell) else { throw Missing() }
+    #expect(name == "Austin" && summary.here == MeshWXRadarLevel.none && summary.nearest?.level == .light)
+    // A wider picture with a nearer cell, just north of the square, than the one inside it.
+    let wide = Self.held(Self.widest, wet: [(19, 9, 3), (27, 5, 1)])
+    guard case let .place(inside, _)? = read(wide) else { throw Missing() }
+    #expect(inside.nearest?.level == .light && inside.nearestHeavy == nil)
+    #expect(WeatherRadarSummary.make(tile: wide, coordinate: F.austin).nearest?.level == .heavy)
+    // A home without a name is called by a town, and nothing is measured from that.
+    #expect(read(cell, spot: Self.austin) == .area(.little))
+    #expect(read(cell, isHome: false) == .area(.little))
+    // The place itself is on ground the radar did not cover.
+    let bounds = MeshWXRadarBounds(row0: 0, row1: 5, col0: 0, col1: 31)
+    #expect(read(Self.held(Self.closest, bounds: bounds, wet: Self.cells(64, 1))) == .area(.light))
+  }
+
+  private struct Missing: Error {}
+
+  @Test
+  func `one light cell is a little precipitation`() {
+    #expect(Self.reading([(3, 3, 1)]) == .area(.little))
+    #expect(Self.reading(Self.cells(51, 2)) == .area(.little))
+    #expect(Self.reading(Self.cells(52, 1)) == .area(.light))
+  }
+
+  @Test
+  func `heavy precipitation is always named, on under a twentieth as a small part`() {
+    #expect(Self.reading([(3, 3, 3)]) == .area(.heavySpot))
+    #expect(Self.reading(Self.cells(51, 3)) == .area(.heavySpot))
+    #expect(Self.reading(Self.cells(52, 3)) == .area(.heavy))
+    // On under a tenth of a square that is wet all over.
+    #expect(Self.reading(Self.cells(40, 3) + Self.cells(984, 2, from: 40)) == .area(.heavySpot))
+  }
+
+  @Test
+  func `moderate on at least a tenth of the wet cells is moderate, else light`() {
+    #expect(Self.reading(Self.cells(10, 2) + Self.cells(90, 1, from: 10)) == .area(.moderate))
+    #expect(Self.reading(Self.cells(9, 2) + Self.cells(91, 1, from: 9)) == .area(.light))
+    #expect(Self.reading(Self.everyCell) == .area(.light))
+  }
+
+  @Test
+  func `the last hour can be asked for with the square's own picture up, until it is all here`() {
+    let hour = [0, 15, 30, 45, 60].map { Self.held(Self.closest, minutesOld: $0) }
+    #expect(Self.page(Self.closest, [hour[0]]).offersLastHour)
+    #expect(Self.page(Self.closest, Array(hour.dropLast())).offersLastHour)
+    #expect(!Self.page(Self.closest, hour).offersLastHour)
+    #expect(!Self.page(Self.closest, []).offersLastHour)
+    #expect(!Self.page(Self.closest, [Self.held(Self.middle)]).offersLastHour)
   }
 
   // MARK: - VoiceOver

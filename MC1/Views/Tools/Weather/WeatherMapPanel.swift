@@ -16,10 +16,18 @@ struct WeatherMapPanel: View {
   let onOpenNotifications: () -> Void
   /// How high the header is, with the handle.
   let onHeaderHeight: (CGFloat) -> Void
+  /// How high the radar page's details are, 0 without any.
+  let onDetailsHeight: (CGFloat) -> Void
+  /// The room to leave under the radar page's details.
+  let detailsBottom: CGFloat
   let onDrag: (CGFloat) -> Void
   let onRelease: (CGFloat) -> Void
+  /// A drag is over, released or taken away by the system.
+  let onDragEnd: () -> Void
   /// Show, under the radar page's Get button.
   let onShowRadar: () -> Void
+  /// X on the radar page.
+  let onCloseRadar: () -> Void
 
   @State private var touch = WeatherPanelTouch()
   /// A drag is under way. SwiftUI takes it back also when the system ends the drag, which `onEnded` never hears
@@ -28,31 +36,73 @@ struct WeatherMapPanel: View {
 
   private var model: WeatherToolModel { screen.model }
   private var isRadarPage: Bool { model.mapFocus == .radar }
+  /// At the accessibility sizes the radar page's header can be higher than the panel may be, so it scrolls.
+  private var isScrolledWhole: Bool { isRadarPage && dynamicTypeSize.isAccessibilitySize }
 
   var body: some View {
     VStack(spacing: 0) {
-      header
-        .contentShape(.rect)
-        // Only the header drags the panel: the list under it scrolls. On the radar page the header holds a
-        // button as wide as itself, and a button goes before a plain gesture: a short swipe on it would ask.
-        .highPriorityGesture(dragging, isEnabled: !isWide && isRadarPage)
-        .gesture(dragging, isEnabled: !isWide && !isRadarPage)
-        .onChange(of: isDragging) { _, isDragging in
-          if !isDragging { endTouch() }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0) }
-      content
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 0)
-        .contentMargins(.bottom, WeatherMapView.switchHeight + 12, for: .scrollContent)
-        .scrollDisabled(isFolded)
-        .opacity(isFolded ? 0 : 1)
-        .accessibilityHidden(isFolded)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFolded)
+      if isScrolledWhole { scrolledRadar } else { fixedHeader }
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("weather.map.panel")
+  }
+
+  /// The header stays, and what is under it scrolls.
+  @ViewBuilder
+  private var fixedHeader: some View {
+    header
+      .contentShape(.rect)
+      // Only the header drags the panel: the list under it scrolls. On the radar page the header holds a
+      // button as wide as itself, and a button goes before a plain gesture: a short swipe on it would ask.
+      .highPriorityGesture(dragging, isEnabled: !isWide && isRadarPage)
+      .gesture(dragging, isEnabled: !isWide && !isRadarPage)
+      .onChange(of: isDragging) { _, isDragging in
+        if !isDragging { endTouch() }
+      }
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0) }
+    content
+      .listStyle(.plain)
+      .scrollContentBackground(.hidden)
+      .environment(\.defaultMinListRowHeight, 0)
+      .contentMargins(.bottom, WeatherMapView.switchHeight + 12, for: .scrollContent)
+      .scrollDisabled(isFolded)
+      .opacity(isFolded ? 0 : 1)
+      .accessibilityHidden(isFolded)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFolded)
+  }
+
+  /// The radar page under its handle, in one piece. The panel is dragged by the handle alone, and a swipe over the
+  /// rest scrolls when there is more than fits.
+  @ViewBuilder
+  private var scrolledRadar: some View {
+    let top: CGFloat = isWide ? 18 : WeatherRadarPanelHeights.handle
+    if !isWide {
+      handle
+        .padding(.top, 8)
+        .frame(height: top, alignment: .top)
+        .contentShape(.rect)
+        .highPriorityGesture(dragging)
+        .onChange(of: isDragging) { _, isDragging in
+          if !isDragging { endTouch() }
+        }
+    }
+    ScrollView {
+      VStack(spacing: 0) {
+        VStack(spacing: 8) { headerRows }
+          .padding(.horizontal, 20)
+          .padding(.top, isWide ? top : 0)
+          .padding(.bottom, 10)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0 + (isWide ? 0 : top)) }
+        WeatherRadarDetails(screen: screen, onHeight: onDetailsHeight)
+          // Folded they take no room, or the header would scroll on into nothing.
+          .frame(height: isFolded ? 0 : nil, alignment: .top)
+          .clipped()
+          .opacity(isFolded ? 0 : 1)
+          .accessibilityHidden(isFolded)
+      }
+    }
+    .contentMargins(.bottom, detailsBottom, for: .scrollContent)
+    .scrollBounceBehavior(.basedOnSize)
   }
 
   private var dragging: some Gesture {
@@ -68,9 +118,12 @@ struct WeatherMapPanel: View {
       }
   }
 
-  /// After a button under the finger has had its say.
+  /// After a button under the finger has had its say, and after `onEnded` when there is one.
   private func endTouch() {
-    DispatchQueue.main.async { touch.ended() }
+    DispatchQueue.main.async {
+      touch.ended()
+      onDragEnd()
+    }
   }
 
   // MARK: - Header
@@ -78,54 +131,75 @@ struct WeatherMapPanel: View {
   private var header: some View {
     VStack(spacing: 8) {
       if !isWide { handle }
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title)
-            .font(.title3.bold())
-            // The name of a town keeps to one line: the header has the height it was given.
-            .lineLimit(isRadarPage && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
-            .minimumScaleFactor(isRadarPage ? 0.8 : 1)
-            .accessibilityAddTraits(.isHeader)
-          switch model.mapFocus {
-          case .list:
-            Text(listSubtitle)
-              .font(.subheadline)
-              .monospacedDigit()
-              .foregroundStyle(isListOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-          case .radar:
-            WeatherRadarHeaderLine(screen: screen)
-          case .states, .alert, .mapOnly:
-            EmptyView()
-          }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .modifier(WeatherRadarMoveActions(screen: screen))
-        .modifier(WeatherRadarDimmed(motion: model.radarMotion))
-        Spacer(minLength: 0)
-        if model.mapFocus == .radar { WeatherRadarPlayButton(screen: screen) }
-        if model.mapFocus != .list {
-          Button {
-            show(.list)
-          } label: {
-            WeatherPanelButtonLabel(symbol: "xmark")
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(L10n.Weather.Weather.Map.back)
-          .accessibilityIdentifier("weather.map.back")
-        }
-      }
-      if isRadarPage { WeatherRadarGetControl(screen: screen, touch: $touch, onShow: onShowRadar) }
+      headerRows
     }
     .padding(.horizontal, 20)
     .padding(.top, isWide ? 18 : 8)
     .padding(.bottom, 10)
   }
 
-  /// Dragged, tapped, or turned up and down by VoiceOver.
+  /// The title with its buttons, and on the radar page the Get button with its line.
+  @ViewBuilder
+  private var headerRows: some View {
+    HStack(alignment: .top, spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.title3.bold())
+          // The name of a town keeps to one line: the header has the height it was given.
+          .lineLimit(isRadarPage && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+          .minimumScaleFactor(isRadarPage ? 0.8 : 1)
+          .frame(minHeight: isRadarPage ? WeatherRadarPanelHeights.line(.title3, at: dynamicTypeSize) : nil)
+          .accessibilityAddTraits(.isHeader)
+        switch model.mapFocus {
+        case .list:
+          Text(listSubtitle)
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(isListOld ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
+        case .radar:
+          // At the accessibility sizes it is under the Get button.
+          if !dynamicTypeSize.isAccessibilitySize { WeatherRadarHeaderLine(screen: screen) }
+        case .states, .alert, .mapOnly:
+          EmptyView()
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityElement(children: .combine)
+      .modifier(WeatherRadarMoveActions(screen: screen))
+      .modifier(WeatherRadarDimmed(motion: model.radarMotion))
+      Spacer(minLength: 0)
+      if isRadarPage {
+        WeatherRadarPlayButton(screen: screen)
+        // At the side the details are always open.
+        if !isWide { WeatherRadarLastHourButton(screen: screen) }
+      }
+      if model.mapFocus != .list {
+        Button {
+          if isRadarPage { onCloseRadar() } else { show(.list) }
+        } label: {
+          WeatherPanelButtonLabel(symbol: "xmark")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.Weather.Weather.Map.back)
+        .accessibilityIdentifier("weather.map.back")
+        // The symbols stay inside their circles.
+        .dynamicTypeSize(...(isRadarPage ? DynamicTypeSize.xxxLarge : .accessibility5))
+      }
+    }
+    if isRadarPage {
+      WeatherRadarGetControl(screen: screen, touch: $touch, onShow: onShowRadar)
+    }
+  }
+
+  /// Dragged, tapped, or turned up and down by VoiceOver. The radar page has two heights, and without details only
+  /// one: the handle's room stays, so the header is as high as with it.
   private var handle: some View {
     Button {
-      move(model.mapDetent == .peek ? .half : .peek)
+      if isRadarPage {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.toggleRadarDetails() }
+      } else {
+        move(model.mapDetent == .peek ? .half : .peek)
+      }
     } label: {
       Capsule()
         .fill(.tertiary)
@@ -138,6 +212,7 @@ struct WeatherMapPanel: View {
     .buttonStyle(.plain)
     .accessibilityLabel(L10n.Weather.Weather.Map.panel)
     .accessibilityAdjustableAction { direction in
+      guard !isRadarPage else { return openRadar(direction == .increment) }
       let all = WeatherMapDetent.allCases
       guard let index = all.firstIndex(of: model.mapDetent) else { return }
       switch direction {
@@ -147,7 +222,12 @@ struct WeatherMapPanel: View {
       }
     }
     .accessibilityIdentifier("weather.map.handle")
+    .opacity(hasHandle ? 1 : 0)
+    .disabled(!hasHandle)
+    .accessibilityHidden(!hasHandle)
   }
+
+  private var hasHandle: Bool { !isRadarPage || screen.hasRadarDetails }
 
   private var isListOld: Bool { list.isMapOld(now: screen.now) }
 
@@ -193,7 +273,7 @@ struct WeatherMapPanel: View {
     case .states:
       WeatherMapStateList(screen: screen)
     case .radar:
-      WeatherRadarPanel(screen: screen)
+      WeatherRadarPanel(screen: screen, onHeight: onDetailsHeight, bottom: detailsBottom)
     case let .alert(identity):
       List {
         if let item = screen.snapshot.alerts.first(where: { $0.identity == identity }) {
@@ -214,6 +294,10 @@ struct WeatherMapPanel: View {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.showInPanel(focus) }
   }
 
+  private func openRadar(_ isOpen: Bool) {
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.isRadarOpen = isOpen && screen.hasRadarDetails }
+  }
+
   private func move(_ detent: WeatherMapDetent) {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.mapDetent = detent }
   }
@@ -222,13 +306,15 @@ struct WeatherMapPanel: View {
 /// A round button in the panel's header, a little easier to hit than it looks.
 struct WeatherPanelButtonLabel: View {
   let symbol: String
+  /// Drawn as selected.
+  var isOn = false
 
   var body: some View {
     Image(systemName: symbol)
       .font(.footnote.weight(.bold))
-      .foregroundStyle(.secondary)
+      .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
       .frame(width: 32, height: 32)
-      .background(.quaternary, in: .circle)
+      .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: .circle)
       .padding(6)
       .contentShape(.circle)
       .padding(-6)

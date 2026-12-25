@@ -1,51 +1,80 @@
 import Foundation
 import MeshWX
 
-/// Which way the person zoomed the map.
-public enum WeatherRadarZoom: Sendable, Hashable { case zoomIn, zoomOut }
-
-/// What the Map's radar page is about: the square, and the point it was chosen for
+/// What the Map's radar page is about: the square in the frame, and what it is called
 /// (docs/MESHWX_UI.md §18.2).
 ///
-/// The square follows the middle of the map once the person has moved it. Until then it is one of the
-/// place's own.
+/// Once the person's gesture has come to rest it is judged here which square that is, and the map then goes
+/// there. It is home while the square is the place's own.
 public struct WeatherRadarLook: Sendable, Hashable {
   public enum Direction: Sendable, CaseIterable { case north, south, east, west }
 
   public var square: MeshWXRadarTile
-  /// The ground looked at: the place at home, else the middle of the map.
+  /// The ground looked at: the place at home, else where the person left the middle of the map.
   public var point: MeshWXCoordinate
-  /// Where the middle of the map was when `spot` was worked out: the square's own middle after the app
-  /// framed it.
-  public var seenFrom: MeshWXCoordinate
   /// The square is the place's own and follows it.
   public var isHome: Bool
-  /// The town the ground is called by; nil when none names it.
+  /// What the square is called by; nil when nothing names it.
   public var spot: WeatherRadarSpot?
   /// No US place of any size is in the square.
   public var isFarOut: Bool
-  /// The widest square, small in the room.
-  public var isSmall: Bool
+  /// The scale the map keeps when it is zoomed far out, in points to one degree of longitude. Nil when the
+  /// square fills the frame.
+  public var farScale: Double?
 
   public init(
-    square: MeshWXRadarTile, point: MeshWXCoordinate, seenFrom: MeshWXCoordinate, isHome: Bool,
-    spot: WeatherRadarSpot? = nil, isFarOut: Bool = false, isSmall: Bool = false
+    square: MeshWXRadarTile, point: MeshWXCoordinate, isHome: Bool, spot: WeatherRadarSpot? = nil,
+    isFarOut: Bool = false, farScale: Double? = nil
   ) {
     self.square = square
     self.point = point
-    self.seenFrom = seenFrom
     self.isHome = isHome
     self.spot = spot
     self.isFarOut = isFarOut
-    self.isSmall = isSmall
+    self.farScale = farScale
   }
 
-  /// How far the middle of the map may be from the square's, in spans on either axis, before another
-  /// square is chosen. Over half a step, so that a pan back and forth over a line of the lattice changes
+  /// The map is zoomed far out, and the frame is smaller than the room.
+  public var isFar: Bool { farScale != nil }
+
+  /// How far the place may be from the middle of its own square, in spans on either axis, before the square
+  /// follows it. Over half a step, so that a place moving back and forth over a line of the lattice changes
   /// nothing.
-  public static let slack = 0.35
-  /// How far the middle may move, in spans on either axis, before the ground is named again.
-  public static let nameSlack = 0.1
+  public static let homeSlack = 0.35
+  /// How far from the middle of the map, in spans on either axis, the middle of a square with a recent
+  /// picture may be to be taken in place of one without.
+  public static let heldReach = 0.35
+  /// How far a gesture has to move the map on an axis, in spans, to leave the square on that axis.
+  public static let leastPan = 0.12
+  /// A square's middle this close to where a gesture began, in spans, is where it began: a framed square is
+  /// placed to within a point or two.
+  private static let samePlace = 0.04
+  /// With the widest square under this much of the room, a map with the place on it is one of the country
+  /// and not of any part of it.
+  private static let countryFill = 1.0 / 3
+
+  // MARK: - Making a look
+
+  /// Whether a square is the place's own.
+  ///
+  /// - Parameter stayed: the look was home and its square is the same: the place may have moved away from
+  ///   the middle since.
+  private static func isHome(_ square: MeshWXRadarTile, place: WeatherPlace, stayed: Bool) -> Bool {
+    stayed || square == WeatherRadarSquare.own(place, zoom: square.zoom)
+  }
+
+  /// A look with its names, which reads the whole list of places.
+  private static func make(
+    _ square: MeshWXRadarTile, point: MeshWXCoordinate, stayed: Bool = false, farScale: Double? = nil,
+    place: WeatherPlace, places: [MeshWXPlace]
+  ) -> WeatherRadarLook {
+    let isHome = isHome(square, place: place, stayed: stayed)
+    return WeatherRadarLook(
+      square: square, point: isHome ? place.coordinate : point, isHome: isHome,
+      spot: .naming(square, place: isHome ? place : nil, places: places),
+      isFarOut: WeatherRadarSpot.isFarOut(square, places: places), farScale: farScale
+    )
+  }
 
   // MARK: - Home
 
@@ -54,17 +83,7 @@ public struct WeatherRadarLook: Sendable, Hashable {
     place: WeatherPlace, tiles: [WeatherStoredRadarTile], now: Date, places: [MeshWXPlace]
   ) -> WeatherRadarLook {
     let square = WeatherRadarSquare.opening(place: place, tiles: tiles, now: now)
-    return home(square, place: place, places: places)
-  }
-
-  private static func home(
-    _ square: MeshWXRadarTile, place: WeatherPlace, places: [MeshWXPlace]
-  ) -> WeatherRadarLook {
-    WeatherRadarLook(
-      square: square, point: place.coordinate, seenFrom: WeatherRadarSquare.middle(square), isHome: true,
-      spot: .at(place.coordinate, zoom: square.zoom, place: place, places: places),
-      isFarOut: WeatherRadarSpot.isFarOut(square, places: places)
-    )
+    return make(square, point: place.coordinate, place: place, places: places)
   }
 
   /// The look after the place moved: unchanged away from home. At home the square stays while the place
@@ -73,9 +92,11 @@ public struct WeatherRadarLook: Sendable, Hashable {
   /// Reads the places only when the square changes.
   public func kept(place: WeatherPlace, places: [MeshWXPlace]) -> WeatherRadarLook {
     guard isHome else { return self }
-    if !Self.isWithin(Self.slack, of: square, from: WeatherRadarSquare.middle(square), to: place.coordinate) {
+    if !holds(place) {
       let own = WeatherRadarSquare.own(place, zoom: square.zoom)
-      if own != square { return Self.home(own, place: place, places: places) }
+      if own != square {
+        return Self.make(own, point: place.coordinate, farScale: farScale, place: place, places: places)
+      }
     }
     var look = self
     look.point = place.coordinate
@@ -83,57 +104,108 @@ public struct WeatherRadarLook: Sendable, Hashable {
     return look
   }
 
-  // MARK: - The person's map
-
-  /// The look once the person's gesture has come to rest.
-  ///
-  /// - Parameter zoom: nil for a pan, which never changes the size.
-  public func following(
-    _ room: WeatherRadarRoom, zoom: WeatherRadarZoom?, place: WeatherPlace, tiles: [WeatherStoredRadarTile],
-    now: Date, places: [MeshWXPlace]
-  ) -> WeatherRadarLook {
-    var look = self
-    look.isHome = false
-    guard let middle = Self.ground(room.middle) else { return look }
-    let size = zoom.map {
-      WeatherRadarFit.size(current: square.zoom, room: room, isZoomIn: $0 == .zoomIn)
-    } ?? square.zoom
-    let stays = size == square.zoom
-      && Self.isWithin(Self.slack, of: square, from: WeatherRadarSquare.middle(square), to: middle)
-    if !stays { look.square = Self.chosen(round: middle, zoom: size, tiles: tiles, now: now) ?? square }
-    look.isSmall = Self.isSmall(look.square, in: room)
-    if look.square == square, Self.isWithin(Self.nameSlack, of: square, from: seenFrom, to: middle) { return look }
-    look.point = middle
-    look.seenFrom = middle
-    look.spot = .at(middle, zoom: look.square.zoom, place: place, places: places)
-    if look.square != square { look.isFarOut = WeatherRadarSpot.isFarOut(look.square, places: places) }
-    return look
-  }
-
-  /// The look for a map that is already on some ground: the closest square, stepped out until it is not
-  /// too small in the room. Nil when the map is on ground no square can be asked for.
-  public static func looking(
-    at room: WeatherRadarRoom, place: WeatherPlace, tiles: [WeatherStoredRadarTile], now: Date,
-    places: [MeshWXPlace]
-  ) -> WeatherRadarLook? {
-    guard let middle = ground(room.middle),
-          WeatherRadarFit.fill(zoom: WeatherRadarSquare.closest, room: room) != nil else { return nil }
-    let size = WeatherRadarFit.size(current: WeatherRadarSquare.closest, room: room, isZoomIn: false)
-    guard let square = chosen(round: middle, zoom: size, tiles: tiles, now: now) else { return nil }
-    return WeatherRadarLook(
-      square: square, point: middle, seenFrom: middle, isHome: false,
-      spot: .at(middle, zoom: size, place: place, places: places),
-      isFarOut: WeatherRadarSpot.isFarOut(square, places: places), isSmall: isSmall(square, in: room)
+  /// The look for the place of the page in front, which may not be the one it was made on: whether it is
+  /// home there, and what it is called.
+  public func named(for place: WeatherPlace, places: [MeshWXPlace]) -> WeatherRadarLook {
+    Self.make(
+      square, point: point, stayed: isHome && holds(place), farScale: farScale, place: place, places: places
     )
   }
 
-  /// The same look once the app has framed its square: the names it has stay until the map moves away
-  /// from the square's middle, and the square is not small in the room.
+  /// The place is near enough to the middle for its own square to stay.
+  private func holds(_ place: WeatherPlace) -> Bool {
+    Self.isWithin(Self.homeSlack, of: square, from: WeatherRadarSquare.middle(square), to: place.coordinate)
+  }
+
+  // MARK: - The person's map
+
+  /// The look once the person's gesture has come to rest. The map then goes to its square.
+  ///
+  /// The names are worked out only when the square changes, or whether it is home.
+  ///
+  /// - Parameters:
+  ///   - start: the middle of the map where the gesture began, its drift included. Nil is a gesture from the
+  ///     square framed.
+  ///   - isZoom: false for a pan, which never changes the size, and neither enters nor leaves a map that is
+  ///     far out.
+  public func following(
+    _ room: WeatherRadarRoom, from start: MeshWXCoordinate?, isZoom: Bool, place: WeatherPlace,
+    tiles: [WeatherStoredRadarTile], now: Date, places: [MeshWXPlace]
+  ) -> WeatherRadarLook {
+    guard let middle = Self.ground(room.middle) else { return self }
+    let size = isZoom ? WeatherRadarFit.size(in: room) ?? square.zoom : square.zoom
+    let pan = size == square.zoom
+      ? Pan(square: square, from: start.flatMap(Self.ground) ?? WeatherRadarFit.middle(of: square), to: middle)
+      : nil
+    let next = Self.chosen(round: middle, zoom: size, tiles: tiles, now: now, after: pan) ?? square
+    let farScale = isZoom ? Self.farScale(of: next, in: room) : farScale
+    let stayed = isHome && next == square
+    guard next == square, Self.isHome(next, place: place, stayed: stayed) == isHome else {
+      return Self.make(next, point: middle, stayed: stayed, farScale: farScale, place: place, places: places)
+    }
+    var look = self
+    look.point = isHome ? place.coordinate : middle
+    look.farScale = farScale
+    return look
+  }
+
+  /// The look for a map that was moved by hand while the page was closed. Nil means home: for a map of the
+  /// whole country with the place on it, and for ground no square can be asked for.
+  ///
+  /// - Parameters:
+  ///   - room: the radar page's own resting room on that map, whatever the panel shows.
+  ///   - seen: the middle of the part of the map the person sees.
+  ///   - last: the look the page was left with on this visit. It stays when the map was only nudged.
+  public static func looking(
+    at room: WeatherRadarRoom, seen: MeshWXCoordinate, last: WeatherRadarLook?, place: WeatherPlace,
+    tiles: [WeatherStoredRadarTile], now: Date, places: [MeshWXPlace]
+  ) -> WeatherRadarLook? {
+    if let last, let left = last.left(in: room) { return left }
+    guard let seen = ground(seen) else { return nil }
+    if let widest = WeatherRadarFit.fill(zoom: WeatherRadarSquare.widest, room: room), widest < countryFill,
+       isOnMap(place.coordinate, in: room) {
+      return nil
+    }
+    var ground = room
+    ground.middle = seen
+    guard let size = WeatherRadarFit.size(in: ground),
+          let square = chosen(round: seen, zoom: size, tiles: tiles, now: now) else { return nil }
+    return make(
+      square, point: seen, stayed: last?.isHome == true && last?.square == square,
+      farScale: farScale(of: square, in: ground), place: place, places: places
+    )
+  }
+
+  /// The look as it was left, when the map in `room` still shows it: the same size, the middle hardly moved,
+  /// and not zoomed out from the framed square to a map that is far out.
+  private func left(in room: WeatherRadarRoom) -> WeatherRadarLook? {
+    guard let middle = Self.ground(room.middle), WeatherRadarFit.size(in: room) == square.zoom else { return nil }
+    let pan = Pan(square: square, from: WeatherRadarFit.middle(of: square), to: middle)
+    let far = Self.farScale(of: square, in: room)
+    guard pan.keepsRow, pan.keepsColumn, isFar || far == nil else { return nil }
+    var look = self
+    look.farScale = far
+    return look
+  }
+
+  /// The same look framed: the square fills the room, however far out the map was.
   public var framed: WeatherRadarLook {
     var look = self
-    look.seenFrom = WeatherRadarSquare.middle(square)
-    look.isSmall = false
+    look.farScale = nil
     return look
+  }
+
+  /// The room's own scale when the square is the widest and small in it, else nil.
+  private static func farScale(of square: MeshWXRadarTile, in room: WeatherRadarRoom) -> Double? {
+    guard square.zoom >= WeatherRadarSquare.widest, let fill = WeatherRadarFit.fill(of: square, in: room),
+          fill < WeatherRadarFit.farOut else { return nil }
+    return room.pointsPerDegree
+  }
+
+  private static func isOnMap(_ point: MeshWXCoordinate, in room: WeatherRadarRoom) -> Bool {
+    let up = WeatherRadarFit.mercator(point.latitude) - WeatherRadarFit.mercator(room.middle.latitude)
+    return abs(turn(from: room.middle.longitude, to: point.longitude)) * room.pointsPerDegree <= room.width / 2
+      && abs(up) * room.pointsPerDegree <= room.height / 2
   }
 
   // MARK: - VoiceOver
@@ -142,13 +214,13 @@ public struct WeatherRadarLook: Sendable, Hashable {
   public func moved(
     _ direction: Direction, place: WeatherPlace, places: [MeshWXPlace]
   ) -> WeatherRadarLook? {
-    moved(direction).map { framed(on: $0.square, point: $0.point, place: place, places: places) }
+    moved(direction).map { Self.make($0.square, point: $0.point, place: place, places: places) }
   }
 
   /// The look at the next size, `step` 1 out or -1 in, on the same ground. Nil past the widest and the
   /// closest.
   public func resized(by step: Int, place: WeatherPlace, places: [MeshWXPlace]) -> WeatherRadarLook? {
-    resized(by: step).map { framed(on: $0, point: point, place: place, places: places) }
+    resized(by: step).map { Self.make($0, point: point, place: place, places: places) }
   }
 
   /// Whether ``moved(_:place:places:)`` has a square. Reads no places.
@@ -177,16 +249,6 @@ public struct WeatherRadarLook: Sendable, Hashable {
     return Self.square(round: point, zoom: size)
   }
 
-  private func framed(
-    on square: MeshWXRadarTile, point: MeshWXCoordinate, place: WeatherPlace, places: [MeshWXPlace]
-  ) -> WeatherRadarLook {
-    WeatherRadarLook(
-      square: square, point: point, seenFrom: WeatherRadarSquare.middle(square), isHome: false,
-      spot: .at(point, zoom: square.zoom, place: place, places: places),
-      isFarOut: WeatherRadarSpot.isFarOut(square, places: places)
-    )
-  }
-
   // MARK: - The lattice and the range
 
   /// The lattice's own square round a point, brought inside the range that can be asked for: longitudes
@@ -212,45 +274,95 @@ public struct WeatherRadarLook: Sendable, Hashable {
     square.west >= -180 && square.east <= 180 && square.south >= -90 && square.north <= 90
   }
 
+  /// How far east one longitude is from another, the short way round.
+  private static func turn(from: Double, to: Double) -> Double {
+    let across = to - from
+    return across - (across / 360).rounded() * 360
+  }
+
   /// Whether two points are within a part of the square's span of each other on both axes, longitudes
   /// the short way round.
   private static func isWithin(
     _ part: Double, of square: MeshWXRadarTile, from: MeshWXCoordinate, to: MeshWXCoordinate
   ) -> Bool {
     let limit = part * square.spanDegrees + 1e-9
-    let across = to.longitude - from.longitude
     return abs(to.latitude - from.latitude) <= limit
-      && abs(across - (across / 360).rounded() * 360) <= limit
+      && abs(turn(from: from.longitude, to: to.longitude)) <= limit
   }
 
-  /// The square for ground the look has none for yet: of those the point is near enough to the middle of,
-  /// the one with the newest recent picture, so that coming back to ground with radar shows that radar
-  /// from whichever side; else the lattice's own.
+  /// What a gesture that kept the size did to the square, judged on each axis by itself.
+  private struct Pan {
+    /// The square before it.
+    let square: MeshWXRadarTile
+    /// Where it left the middle of the map.
+    let end: MeshWXCoordinate
+    /// Degrees the middle moved.
+    let north: Double
+    let east: Double
+
+    init(square: MeshWXRadarTile, from start: MeshWXCoordinate, to end: MeshWXCoordinate) {
+      self.square = square
+      self.end = end
+      north = end.latitude - start.latitude
+      east = turn(from: start.longitude, to: end.longitude)
+    }
+
+    /// Hardly moved north or south: the square keeps its row of the lattice.
+    var keepsRow: Bool { isNudge(north) }
+    /// Hardly moved east or west.
+    var keepsColumn: Bool { isNudge(east) }
+
+    private func isNudge(_ moved: Double) -> Bool { abs(moved) < leastPan * square.spanDegrees - 1e-9 }
+
+    /// Whether a square may be taken after it: on an axis that hardly moved the same one, else one whose
+    /// middle lies ahead of where the gesture began.
+    func allows(_ next: MeshWXRadarTile) -> Bool {
+      let middle = WeatherRadarFit.middle(of: next)
+      return (keepsRow ? next.south == square.south : isAhead(middle.latitude - end.latitude, moved: north))
+        && (keepsColumn
+          ? next.west == square.west : isAhead(turn(from: end.longitude, to: middle.longitude), moved: east))
+    }
+
+    /// - Parameter beyond: how far the next middle is past the end of the gesture; negative short of it.
+    private func isAhead(_ beyond: Double, moved: Double) -> Bool {
+      (moved + beyond) * (moved < 0 ? -1 : 1) > samePlace * square.spanDegrees
+    }
+  }
+
+  /// The square for the ground a gesture ended on: the nearest, unless it has no recent picture of its own
+  /// and a neighbor near enough has.
+  ///
+  /// - Parameter pan: for a gesture that kept the size: only the squares it allows count. Nil after a change
+  ///   of size and on opening.
   private static func chosen(
-    round middle: MeshWXCoordinate, zoom: Int, tiles: [WeatherStoredRadarTile], now: Date
+    round middle: MeshWXCoordinate, zoom: Int, tiles: [WeatherStoredRadarTile], now: Date, after pan: Pan? = nil
   ) -> MeshWXRadarTile? {
     guard let own = square(round: middle, zoom: zoom) else { return nil }
-    let step = own.spanDegrees / 2
-    var best: (square: MeshWXRadarTile, taken: UInt32, distance: Double)?
-    for north in [0, -step, step] {
-      for east in [0, -step, step] {
-        let square = MeshWXRadarTile(south: own.south + north, west: own.west + east, zoom: own.zoom)
-        let center = WeatherRadarSquare.middle(square)
-        guard square == own || isInRange(square) && isWithin(slack, of: square, from: center, to: middle),
-              let held = WeatherRadarPick.held(square, tiles: tiles, now: now),
-              !WeatherRadarAge.make(takenMinutes: held.takenMinutes, now: now).isOld else { continue }
-        let taken = held.takenMinutes / WeatherRadarPick.takenBucketMinutes
-        let distance = WeatherGeo.kilometres(middle, center)
-        if let best, best.taken > taken || best.taken == taken && best.distance <= distance { continue }
-        best = (square, taken, distance)
-      }
-    }
-    return best?.square ?? own
-  }
+    let near = [0.0, -1, 1, -2, 2].map { $0 * own.spanDegrees / 2 }
+    // A square kept on an axis can be farther from the middle than any of the near ones.
+    let souths = pan.flatMap { $0.keepsRow ? [$0.square.south] : nil } ?? near.map { own.south + $0 }
+    let wests = pan.flatMap { $0.keepsColumn ? [$0.square.west] : nil } ?? near.map { turn(from: 0, to: own.west + $0) }
+    let candidates = souths.flatMap { south in
+      wests.map { MeshWXRadarTile(south: south, west: $0 < 180 ? $0 : -180, zoom: zoom) }
+    }.filter { isInRange($0) && pan?.allows($0) != false }
 
-  private static func isSmall(_ square: MeshWXRadarTile, in room: WeatherRadarRoom) -> Bool {
-    guard square.zoom >= WeatherRadarSquare.widest,
-          let fill = WeatherRadarFit.fill(zoom: square.zoom, room: room) else { return false }
-    return fill < WeatherRadarFit.stepOut
+    func distance(_ square: MeshWXRadarTile) -> Double {
+      let center = WeatherRadarFit.middle(of: square)
+      let (north, east) = (center.latitude - middle.latitude, turn(from: middle.longitude, to: center.longitude))
+      return north * north + east * east
+    }
+    func taken(_ square: MeshWXRadarTile) -> UInt32? {
+      guard let held = WeatherRadarPick.held(square, tiles: tiles, now: now),
+            !WeatherRadarAge.make(takenMinutes: held.takenMinutes, now: now).isOld else { return nil }
+      return held.takenMinutes / WeatherRadarPick.takenBucketMinutes
+    }
+    let nearest = pan == nil ? own : candidates.min { distance($0) < distance($1) }
+    guard let nearest, taken(nearest) == nil else { return nearest }
+    let held = candidates.compactMap { square in
+      isWithin(heldReach, of: square, from: WeatherRadarFit.middle(of: square), to: middle)
+        ? taken(square).map { (square: square, taken: $0) } : nil
+    }
+    return held.min { $0.taken != $1.taken ? $0.taken > $1.taken : distance($0.square) < distance($1.square) }?
+      .square ?? nearest
   }
 }

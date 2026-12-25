@@ -117,8 +117,8 @@ enum WeatherRadarDrawing {
   ///
   /// The map stacks overlays in the order they are first created, and makes one again, on top, when its paint
   /// changes. A level that only came with a later picture would lie over the alert outlines, and so would a
-  /// line that changed its color: each id has one paint. The page's square is `radar-outline`, and the edge of
-  /// a picture `radar-edge`.
+  /// line that changed its color: each id has one paint. The edge of a picture is `radar-edge`. `radar-outline`
+  /// is always empty: the radar page's square is the frame on the screen (`WeatherRadarFrameView`).
   static func mapOverlays(_ layer: WeatherMapRadarLayer?) -> [MapOverlay] {
     let cells = layer?.picture.map(cellOverlays(radar:)) ?? []
     let unknown = layer?.showsUnknown == true ? cells.first { $0.id == "radar-unknown" } : nil
@@ -134,17 +134,13 @@ enum WeatherRadarDrawing {
         opacity: WeatherRadarPalette.unknownOpacity),
       level(.light), level(.moderate), level(.heavy),
       lineOverlay(id: "radar-edge", around: edge, thinLine),
-      lineOverlay(id: "radar-outline", around: layer.flatMap { $0.isBox ? rectangle($0.outline) : nil }, boxLine)
+      lineOverlay(id: "radar-outline", around: nil, thinLine)
     ]
   }
 
   /// Where a picture stops: inside it clear ground is dry.
   private static let thinLine = MapOverlay.WeightedLine(
     color: WeatherRadarPalette.unknown, width: 1.5...1.5, opacity: 1...1)
-  /// The square the radar page is about. Black, which no alert uses, with a white edge that shows it on dark
-  /// maps and on imagery.
-  private static let boxLine = MapOverlay.WeightedLine(
-    color: .black, width: 2...2, opacity: 1...1, casing: MapOverlay.Casing(extraWidth: 2, opacity: 0.8))
 
   private static func rectangle(_ square: MeshWXRadarTile) -> WeatherRadarRectangle {
     WeatherRadarRectangle(

@@ -1,59 +1,84 @@
 import Foundation
 import MeshWX
 
-/// The ground the Map's radar page is about, by the name of a town near it (docs/MESHWX_UI.md §18.2).
+/// The square the Map's radar page is about, by the name of a town in it (docs/MESHWX_UI.md §18.2).
 ///
 /// From the phone's own list of US places: a coordinate the person only looked at is never sent to a
-/// geocoder.
+/// geocoder. The name belongs to the square and not to where in it the map is.
 public struct WeatherRadarSpot: Sendable, Hashable {
   /// "Houston", without its state.
   public var name: String
   public var coordinate: MeshWXCoordinate
+  /// Named after the selected place, and not after a town of the list.
+  public var isPlace: Bool
 
-  public init(name: String, coordinate: MeshWXCoordinate) {
+  public init(name: String, coordinate: MeshWXCoordinate, isPlace: Bool = false) {
     self.name = name
     self.coordinate = coordinate
+    self.isPlace = isPlace
   }
 
-  /// The least population a town needs to name the ground.
+  /// The least population a town needs to name a square.
   static let leastPopulation = 1000
+  /// The part of the span along each edge whose towns name the square only when nothing else does.
+  static let edge = 0.05
+  /// Kilometres within which a town can stand in for a larger one that has its name in its own.
+  static let standInReach = 20.0
+  /// Towns of the list that carry another place's population.
+  private static let leftOut: [(name: String, state: String)] = [
+    ("MEADS", "KY"), ("TRI-CITIES", "WA"), ("ENCHANTED HILLS", "NM")
+  ]
 
-  /// The town a point is called by, or nil when nothing names it.
-  ///
-  /// The selected place, when it is close by. Else the town that stands out most from there: the more
-  /// people and the nearer, the higher, so that a suburb between the point and a city does not take its
-  /// name.
+  /// What a square is called, or nil when nothing names it: the place, else the town with the most people in
+  /// it, away from its edges if there is one.
   ///
   /// Reads the whole list, so it is for making a ``WeatherRadarLook`` and never for reading one.
-  public static func at(
-    _ point: MeshWXCoordinate, zoom: Int, place: WeatherPlace?, places: [MeshWXPlace]
+  ///
+  /// - Parameter place: the selected place when the square is its own, else nil.
+  public static func naming(
+    _ square: MeshWXRadarTile, place: WeatherPlace?, places: [MeshWXPlace]
   ) -> WeatherRadarSpot? {
-    let size = min(max(zoom, WeatherRadarSquare.closest), WeatherRadarSquare.widest)
-    /// Kilometres within which the place names the ground, and what keeps a town the point is in from
-    /// outweighing everything.
-    let near = [10.0, 15, 20][size]
-    let reach = [40.0, 80, 160][size]
-    if let place, let own = WeatherRadarSpot(place), WeatherGeo.kilometres(point, own.coordinate) <= near {
-      return own
+    if let own = place.flatMap(WeatherRadarSpot.init) { return own }
+    let towns = places.filter { town in
+      square.contains(latitude: town.lat, longitude: town.lon) && town.population >= leastPopulation
+        && !leftOut.contains { $0.name == town.name && $0.state == town.state }
     }
-    /// A degree of latitude is over 110 km everywhere, so this leaves out no town in reach.
-    let band = reach / 110
-    var best: MeshWXPlace?
-    var bestScore = 0.0
-    for town in places {
-      guard town.population >= leastPopulation, abs(town.lat - point.latitude) <= band else { continue }
-      let distance = WeatherGeo.kilometres(point, MeshWXCoordinate(latitude: town.lat, longitude: town.lon))
-      guard distance <= reach else { continue }
-      let weight = near + distance
-      let score = Double(town.population) / (weight * weight)
-      if score > bestScore { (best, bestScore) = (town, score) }
+    let strip = edge * square.spanDegrees
+    let inside = towns.filter {
+      $0.lat >= square.south + strip && $0.lat <= square.north - strip
+        && $0.lon >= square.west + strip && $0.lon <= square.east - strip
     }
-    return best.map { town in
-      WeatherRadarSpot(
-        name: MeshWXPlaceNames.placeName(town.name),
-        coordinate: MeshWXCoordinate(latitude: town.lat, longitude: town.lon)
-      )
+    guard let largest = largest(inside, in: square) ?? largest(towns, in: square) else { return nil }
+    let town = Self.largest(standIns(for: largest, among: towns), in: square) ?? largest
+    return WeatherRadarSpot(name: MeshWXPlaceNames.placeName(town.name), coordinate: coordinate(town))
+  }
+
+  /// The most people, then the nearest to the middle, then the first.
+  private static func largest(_ towns: [MeshWXPlace], in square: MeshWXRadarTile) -> MeshWXPlace? {
+    guard let most = towns.map(\.population).max() else { return nil }
+    let middle = WeatherRadarSquare.middle(square)
+    return towns.filter { $0.population == most }
+      .min { WeatherGeo.kilometres(middle, coordinate($0)) < WeatherGeo.kilometres(middle, coordinate($1)) }
+  }
+
+  /// The towns a part of a city is better known by: "Memphis" for New South Memphis.
+  private static func standIns(for largest: MeshWXPlace, among towns: [MeshWXPlace]) -> [MeshWXPlace] {
+    let whole = words(largest)
+    return towns.filter { town in
+      guard town.population * 2 >= largest.population,
+            WeatherGeo.kilometres(coordinate(town), coordinate(largest)) <= standInReach else { return false }
+      let part = words(town)
+      guard !part.isEmpty, part.count < whole.count else { return false }
+      return (0...whole.count - part.count).contains { whole[$0...].starts(with: part) }
     }
+  }
+
+  private static func words(_ town: MeshWXPlace) -> [Substring] {
+    MeshWXPlaceNames.placeName(town.name).split(separator: " ")
+  }
+
+  private static func coordinate(_ town: MeshWXPlace) -> MeshWXCoordinate {
+    MeshWXCoordinate(latitude: town.lat, longitude: town.lon)
   }
 
   /// No US place of any size in the square, so the radar may not reach it. Reads the whole list.
@@ -67,6 +92,6 @@ extension WeatherRadarSpot {
   init?(_ place: WeatherPlace) {
     let name = place.label.prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)
     guard !name.isEmpty else { return nil }
-    self.init(name: name, coordinate: place.coordinate)
+    self.init(name: name, coordinate: place.coordinate, isPlace: true)
   }
 }

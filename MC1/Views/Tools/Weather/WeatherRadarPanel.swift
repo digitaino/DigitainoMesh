@@ -1,61 +1,91 @@
 import MC1Services
 import MeshWX
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
-extension WeatherRadarPage {
-  /// The rest of the last hour can be asked for: only with the square's own picture up, and not all of it held.
-  var offersLastHour: Bool { reach == .own && !loop.isFull }
-  /// The notes say that the map can be moved. With the square's own picture up the line under the Get button
-  /// says it.
-  var showsMoveNote: Bool { reach != .own }
+/// The radar page's details under the header, in a scroll view of their own.
+struct WeatherRadarPanel: View {
+  let screen: WeatherPageScreen
+  /// How high all of it is, 0 with nothing in it.
+  let onHeight: (CGFloat) -> Void
+  /// Room under the last row.
+  let bottom: CGFloat
+
+  var body: some View {
+    ScrollView { WeatherRadarDetails(screen: screen, onHeight: onHeight) }
+      .contentMargins(.bottom, bottom, for: .scrollContent)
+      .scrollBounceBehavior(.basedOnSize)
+  }
 }
 
-/// The radar page of the map's panel under its header (docs/MESHWX_UI.md §18.2): the last hour, what the
-/// picture says about the town in the title, the key to its colors, and the ask for the last hour. All of it is
-/// about the square outlined on the map, which follows where the map looks. Which ground that is, when the
-/// picture was taken, Play and the Get button are in the header, which stays in view at every height.
-struct WeatherRadarPanel: View {
+/// What the radar page has to pull up (docs/MESHWX_UI.md §18.3): a warning over the place, the last hour, what the
+/// picture says about the square with the key to its colors, the ask for the last hour, and where pictures come
+/// from. All of it is about the square in the frame over the map. Which ground that is, when the picture was taken,
+/// Play and the Get button are in the header, which stays in view.
+struct WeatherRadarDetails: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   let screen: WeatherPageScreen
+  /// How high all of it is, 0 with nothing in it. The panel opens as far as this, so nothing blank is under it.
+  let onHeight: (CGFloat) -> Void
+
+  enum Row: Hashable {
+    case warning, strip, reading, lastHour, notes
+  }
+
+  /// What there is to show, in its order. Nothing without a picture or a warning.
+  static func rows(_ page: WeatherRadarPage, hasWarning: Bool) -> [Row] {
+    var rows: [Row] = hasWarning ? [.warning] : []
+    guard page.picture != nil else { return rows }
+    if WeatherRadarStrip(loop: page.loop) != nil { rows.append(.strip) }
+    // Of a dry square the words in the frame say all there is.
+    if page.reading != nil || page.isWetInside || hasGray(page) { rows.append(.reading) }
+    if page.offersLastHour { rows.append(.lastHour) }
+    return rows + [.notes]
+  }
 
   var body: some View {
-    // Without a page there is nothing to say yet: the place is still being built.
-    let page = screen.radarPage
-    List {
-      if let page {
-        Group {
-          if let warning = screen.radarWarning { warningRow(warning) }
-          if let strip = WeatherRadarStrip(loop: page.loop) {
-            WeatherRadarStripView(screen: screen, page: page, strip: strip)
-          }
-          if let picture = page.picture { reading(picture, on: page) }
-          if page.offersLastHour {
+    VStack(alignment: .leading, spacing: 0) {
+      if let page = screen.radarPage {
+        let warning = screen.radarWarning
+        ForEach(Self.rows(page, hasWarning: warning != nil), id: \.self) { row in
+          switch row {
+          case .warning:
+            if let warning { warningRow(warning) }
+          case .strip:
+            if let strip = WeatherRadarStrip(loop: page.loop) {
+              WeatherRadarStripView(screen: screen, page: page, strip: strip)
+            }
+          case .reading:
+            reading(page)
+          case .lastHour:
             WeatherRadarAskRow(
               screen: screen, title: L10n.Weather.Weather.Radar.Loop.ask, request: page.loop.ask(square: page.square),
               loopSquare: page.square, cost: WeatherCopy.radarLoopCost(screen.radarLoopCost(page))
             )
+          case .notes:
+            notes(page.picture)
           }
-          notes(page)
         }
-        .weatherPanelRow()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
       }
     }
+    .frame(maxWidth: .infinity)
+    // As high as it is also while the panel shows none of it.
+    .fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
   }
 
-  private func notes(_ page: WeatherRadarPage) -> some View {
+  private func notes(_ picture: WeatherRadarPicture?) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      if page.showsMoveNote {
-        Text(L10n.Weather.Weather.Radar.moveHint)
-          .accessibilityIdentifier("weather.radar.moveHint")
-      }
       Text(L10n.Weather.Weather.Radar.Ask.footnote)
-      if let origin = page.picture.flatMap(WeatherCopy.radarOrigin) { Text(origin) }
+      if let origin = picture.flatMap(WeatherCopy.radarOrigin) { Text(origin) }
     }
     .font(.footnote)
     .foregroundStyle(.secondary)
     .fixedSize(horizontal: false, vertical: true)
-    .listRowSeparator(.hidden)
   }
 
   /// "Tornado Warning covers Austin". It opens the warning in the same panel, with the alerts on.
@@ -85,29 +115,30 @@ struct WeatherRadarPanel: View {
     .accessibilityIdentifier("weather.radar.warning")
   }
 
-  private func reading(_ picture: WeatherRadarPicture, on page: WeatherRadarPage) -> some View {
+  /// A borrowed picture brings no gray cells.
+  private static func hasGray(_ page: WeatherRadarPage) -> Bool {
+    page.reach == .own && page.picture?.isPartial == true
+  }
+
+  private func reading(_ page: WeatherRadarPage) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      if picture.age.isOld { caution(L10n.Weather.Weather.Radar.moved) }
-      if let sentence = WeatherCopy.radarSentence(page) {
-        Text(sentence.text)
-          .foregroundStyle(sentence.isCaution ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.primary))
+      // That only part was covered has its own line below.
+      if page.reading != .partlyCovered, let reading = WeatherCopy.radarReading(page, isFull: true) {
+        Text(reading.text)
       }
-      if picture.summary.hasPrecipitation { WeatherRadarColorKey() }
-      // A borrowed picture brings no gray cells for this to be about.
-      if page.reach == .own, picture.isPartial { caution(L10n.Weather.Weather.Radar.partial) }
+      if page.isWetInside { WeatherRadarColorKey() }
+      if Self.hasGray(page) {
+        Text(L10n.Weather.Weather.Radar.partial)
+          .font(.footnote)
+          .foregroundStyle(Color.weatherCaution)
+      }
     }
     .fixedSize(horizontal: false, vertical: true)
   }
-
-  private func caution(_ text: String) -> some View {
-    Text(text)
-      .font(.footnote)
-      .foregroundStyle(Color.weatherCaution)
-  }
 }
 
-/// The line under the title in the panel's header: which picture is on the map. A view of its own, so that a
-/// step of the loop redraws it and not the panel. Nothing while the place's page is being built.
+/// The line under the title in the panel's header: which picture is on the map, or what to do without one. A view of
+/// its own, so that a step of the loop redraws it and not the panel. Nothing while the place's page is being built.
 struct WeatherRadarHeaderLine: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -125,9 +156,11 @@ struct WeatherRadarHeaderLine: View {
         .font(.subheadline)
         .monospacedDigit()
         .foregroundStyle(line.isCaution ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-        // On one line, so the folded panel shows all of it.
+        // On one line, so the header has the height it was given.
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
         .minimumScaleFactor(0.8)
+        // Also for words that had to shrink, or the button under them would move.
+        .frame(minHeight: WeatherRadarPanelHeights.line(.subheadline, at: dynamicTypeSize))
     }
   }
 }
@@ -180,21 +213,86 @@ struct WeatherRadarMoveActions: ViewModifier {
 /// modifier of its own, so that a drag redraws only what it is on.
 struct WeatherRadarDimmed: ViewModifier {
   let motion: WeatherRadarMotion
+  /// The Get button stays faded until the map is still, as long as a tap on it does nothing.
+  var untilStill = false
 
   func body(content: Content) -> some View {
-    content.opacity(motion.isMoving ? 0.4 : 1)
+    content.opacity((untilStill ? motion.isMoving : motion.phase == .moving) ? 0.4 : 1)
   }
 }
 
-/// The finger on the panel's header. A drag that begins on the Get button moves the panel, and must not ask for
-/// radar when it ends on the button.
+/// The finger on a button that asks for radar. A drag that begins there moves the panel, scrolls or does nothing,
+/// and must not ask when it ends on the button.
 struct WeatherPanelTouch: Equatable {
-  /// The panel has been dragged since the finger came down.
+  /// The finger has moved on since it came down.
   private(set) var isDrag = false
 
   mutating func began() { isDrag = false }
   mutating func moved() { if !isDrag { isDrag = true } }
   mutating func ended() { isDrag = false }
+}
+
+/// Watches the finger on a button that asks for radar, and tells `WeatherPanelTouch` when it is a drag. In a scroll
+/// view with nothing to scroll, and in the panel at the side, nothing else takes the touch from the button.
+///
+/// A UIKit recognizer that never recognizes anything: a SwiftUI drag here would keep the touch, and the panel would
+/// stop scrolling.
+struct WeatherRadarTouchWatch: UIGestureRecognizerRepresentable {
+  /// Points the finger may stray in a tap, as in a scroll view.
+  static let slop: CGFloat = 10
+
+  @Binding var touch: WeatherPanelTouch
+
+  func makeUIGestureRecognizer(context _: Context) -> Recognizer {
+    let recognizer = Recognizer(target: nil, action: nil)
+    recognizer.cancelsTouchesInView = false
+    recognizer.delaysTouchesEnded = false
+    recognizer.delegate = recognizer
+    update(recognizer)
+    return recognizer
+  }
+
+  func updateUIGestureRecognizer(_ recognizer: Recognizer, context _: Context) { update(recognizer) }
+
+  private func update(_ recognizer: Recognizer) {
+    recognizer.onBegan = { touch.began() }
+    recognizer.onMoved = { touch.moved() }
+    // After the button has had its say.
+    recognizer.onEnded = { DispatchQueue.main.async { touch.ended() } }
+  }
+
+  final class Recognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onBegan: () -> Void = {}
+    var onMoved: () -> Void = {}
+    var onEnded: () -> Void = {}
+    /// Where the finger came down, in the window. Nil with none on the button.
+    private var start: CGPoint?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with _: UIEvent) {
+      guard start == nil else { return }
+      start = touches.first?.location(in: nil)
+      onBegan()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with _: UIEvent) {
+      guard let start, let now = touches.first?.location(in: nil),
+            hypot(now.x - start.x, now.y - start.y) > WeatherRadarTouchWatch.slop else { return }
+      onMoved()
+    }
+
+    override func touchesEnded(_: Set<UITouch>, with _: UIEvent) { state = .failed }
+    override func touchesCancelled(_: Set<UITouch>, with _: UIEvent) { state = .failed }
+
+    /// Also when another recognizer has taken the touch.
+    override func reset() {
+      super.reset()
+      guard start != nil else { return }
+      start = nil
+      onEnded()
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+  }
 }
 
 /// The radar page's large button in the panel's header, and under it the only line that says what became of an
@@ -209,6 +307,7 @@ struct WeatherRadarGetControl: View {
   let onShow: () -> Void
 
   var body: some View {
+    let isLarge = dynamicTypeSize.isAccessibilitySize
     if let page = screen.radarPage, let line = screen.radarAskLine, let words = screen.radarAskLineText {
       let title = WeatherCopy.radarGetTitle(page.button)
       let cost = WeatherAreaMapCopy.packets(1)
@@ -222,7 +321,7 @@ struct WeatherRadarGetControl: View {
               if line.isBusy { ProgressView() }
               Text(title)
                 .font(.body.weight(.semibold))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .lineLimit(isLarge ? nil : 1)
                 .minimumScaleFactor(0.8)
             }
           } trailing: {
@@ -234,31 +333,49 @@ struct WeatherRadarGetControl: View {
         }
         // While the map moves it keeps its look and fades with the rest of the header.
         .buttonStyle(WeatherRadarGetStyle(
-          isFilled: screen.isRadarGetProminent && line.canAsk, canAsk: line.canAsk, onPress: { touch.began() }
+          isFilled: screen.isRadarGetProminent && line.canAsk, canAsk: line.canAsk
         ))
+        .gesture(WeatherRadarTouchWatch(touch: $touch))
         .disabled(!screen.canAskRadar)
+        .modifier(WeatherRadarDimmed(motion: screen.model.radarMotion, untilStill: true))
         .accessibilityLabel("\(title), \(cost)")
         .accessibilityInputLabels([title])
         .accessibilityValue(words.text)
         .accessibilityIdentifier("weather.radar.ask")
 
-        HStack(alignment: .top, spacing: 8) {
-          Text(words.text)
-            .font(.footnote)
-            .foregroundStyle(words.isCaution ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
-            // The room is kept, so the header stays as high as it is whatever the line says. Only that the
-            // request was received and the answer was not needs a third row, in every language but Chinese.
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3...3 : 2...3)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: line.offersShow ? nil : .infinity, alignment: .leading)
+        // At the accessibility sizes the button comes first, and the line about the picture after it.
+        if isLarge {
+          WeatherRadarHeaderLine(screen: screen)
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(WeatherRadarDimmed(motion: screen.model.radarMotion))
+            // The title is read with it.
             .accessibilityHidden(true)
-            .accessibilityIdentifier("weather.radar.ask.line")
-          if line.offersShow { show(line) }
         }
+
+        ZStack(alignment: .topLeading) {
+          // The rows that "Tap to ask" takes are kept, so the button stays where it is when it is tapped. Only a
+          // longer refusal takes another.
+          if !isLarge { WeatherRadarTapLine(source: screen.sourceName).hidden() }
+          said(words, on: line)
+        }
+        .modifier(WeatherRadarDimmed(motion: screen.model.radarMotion))
       }
       // The panel would otherwise press it into half of its height when folded.
       .fixedSize(horizontal: false, vertical: true)
-      .modifier(WeatherRadarDimmed(motion: screen.model.radarMotion))
+    }
+  }
+
+  private func said(_ words: (text: String, isCaution: Bool), on line: WeatherRadarAskLine) -> some View {
+    HStack(alignment: .top, spacing: 8) {
+      Text(words.text)
+        .font(.footnote)
+        .foregroundStyle(words.isCaution ? AnyShapeStyle(Color.weatherCaution) : AnyShapeStyle(.secondary))
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: line.offersShow ? nil : .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("weather.radar.ask.line")
+      if line.offersShow { show(line) }
     }
   }
 
@@ -282,13 +399,47 @@ struct WeatherRadarGetControl: View {
   }
 }
 
+/// "Tap to ask WX-AUS…", the line whose room is kept under the Get button. Nobody sees this copy.
+private struct WeatherRadarTapLine: View {
+  let source: String
+
+  var body: some View {
+    Text(L10n.Weather.Weather.Radar.Get.tap(source))
+      .font(.footnote)
+      // Both as the line itself has them, or the two are not laid out equally high.
+      .lineLimit(3)
+      .minimumScaleFactor(0.8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityHidden(true)
+  }
+}
+
+/// How many rows "Tap to ask WX-AUS…" takes at this width and text size, measured with a copy nobody
+/// sees. The Get button keeps their room, and the camera counts on it, also before the radar page is open.
+struct WeatherRadarRowMeter: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  let source: String
+  /// Of the line, inside the panel's margins.
+  let width: CGFloat
+  let onRows: (Int) -> Void
+
+  var body: some View {
+    let row = WeatherRadarPanelHeights.line(.footnote, at: dynamicTypeSize)
+    WeatherRadarTapLine(source: source)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(width: max(width, 0))
+      .onGeometryChange(for: Int.self) { max(Int(($0.size.height / row).rounded()), 1) } action: { onRows($0) }
+      .hidden()
+      .allowsHitTesting(false)
+  }
+}
+
 /// The Get button's look: filled while a tap is likely to bring something. One style for both looks, so that
 /// VoiceOver keeps its place on the button when they change.
 private struct WeatherRadarGetStyle: ButtonStyle {
   let isFilled: Bool
   let canAsk: Bool
-  /// The finger came down on it.
-  let onPress: () -> Void
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
@@ -304,29 +455,54 @@ private struct WeatherRadarGetStyle: ButtonStyle {
       )
       .contentShape(.rect(cornerRadius: 14))
       .opacity(configuration.isPressed ? 0.7 : 1)
-      .onChange(of: configuration.isPressed) { _, isPressed in
-        if isPressed { onPress() }
-      }
   }
 }
 
 /// Play or Pause in the panel's header, at every height, while there are two pictures to play.
 struct WeatherRadarPlayButton: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
   let screen: WeatherPageScreen
 
   var body: some View {
     let isPlaying = screen.model.radarPlayer.isPlaying
     if screen.radarPage?.loop.canPlay == true {
       Button {
-        screen.model.tapRadarPlay(on: screen, reduceMotion: reduceMotion)
+        screen.model.tapRadarPlay(on: screen)
       } label: {
         WeatherPanelButtonLabel(symbol: isPlaying ? "pause.fill" : "play.fill")
       }
       .buttonStyle(.plain)
       .accessibilityLabel(isPlaying ? L10n.Weather.Weather.Radar.Loop.pause : L10n.Weather.Weather.Radar.Loop.play)
       .accessibilityIdentifier("weather.radar.loop.play")
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+  }
+}
+
+/// The way to the details in Play's place, while the square's own picture is the only one of the hour that is held:
+/// the ask for the others is in there. It opens and folds them, and sends nothing.
+struct WeatherRadarLastHourButton: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  let screen: WeatherPageScreen
+
+  static func isOffered(on page: WeatherRadarPage?) -> Bool {
+    guard let page else { return false }
+    return page.offersLastHour && !page.loop.canPlay
+  }
+
+  var body: some View {
+    let model = screen.model
+    if Self.isOffered(on: screen.radarPage) {
+      Button {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.toggleRadarDetails() }
+      } label: {
+        WeatherPanelButtonLabel(symbol: "clock.arrow.circlepath", isOn: model.isRadarOpen)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(L10n.Weather.Weather.Radar.Loop.Request.title)
+      .accessibilityAddTraits(model.isRadarOpen ? .isSelected : [])
+      .accessibilityIdentifier("weather.radar.lastHour")
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
   }
 }
@@ -346,6 +522,8 @@ struct WeatherRadarAskRow: View {
   /// The first ask on a screen says it when the weather radio has not been heard for a while.
   var showsFootnotes = false
 
+  @State private var touch = WeatherPanelTouch()
+
   var body: some View {
     let ask = Self.ask(request, loopSquare: loopSquare, arriving: screen.arrivingRadarLoop)
     // The Map's last hour goes by what the Get button goes by, and says nothing of its own: the line under
@@ -360,6 +538,7 @@ struct WeatherRadarAskRow: View {
         showsBlockReason: !isLoop, showsStatus: !isLoop, hold: ask.hold ?? (isOn ? nil : .waiting),
         onSend: onSend
       )
+      .modifier(WeatherRadarTouchWatched(isOn: isLoop, touch: $touch))
     } trailing: {
       if ask.hold == nil, canAsk, screen.model.status(for: ask.request).isAskable {
         Text(cost)
@@ -374,7 +553,10 @@ struct WeatherRadarAskRow: View {
 
   private var onSend: (() async -> Void)? {
     guard let loopSquare else { return nil }
-    return { [model = screen.model, request] in await model.askRadarLoop(request, square: loopSquare) }
+    return { [model = screen.model, request, isDrag = touch.isDrag] in
+      guard !isDrag else { return }
+      await model.askRadarLoop(request, square: loopSquare)
+    }
   }
 
   /// What the row stands for while a last hour is arriving: the ask that brought it is the one remembered,
@@ -384,6 +566,17 @@ struct WeatherRadarAskRow: View {
   ) -> (request: WeatherRequest, hold: WeatherAskHold?) {
     guard let arriving else { return (request, nil) }
     return arriving.square == loopSquare ? (arriving.request, .busy) : (request, .waiting)
+  }
+}
+
+/// `WeatherRadarTouchWatch` on the Map's ask for the last hour. Now's ask is in a list and goes without.
+private struct WeatherRadarTouchWatched: ViewModifier {
+  /// The same for as long as the button is there.
+  let isOn: Bool
+  @Binding var touch: WeatherPanelTouch
+
+  func body(content: Content) -> some View {
+    if isOn { content.gesture(WeatherRadarTouchWatch(touch: $touch)) } else { content }
   }
 }
 
