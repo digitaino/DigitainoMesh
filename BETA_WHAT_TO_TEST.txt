@@ -1,0 +1,43 @@
+DigitainoMesh 1.9.0: what to test
+
+This build brings in MeshCore One 1.8 and 1.9 and reworks Weather. Try what you can and tell us what breaks or confuses you.
+
+RADIOS AND NODES
+- Switch between two radios that have pinned channels. Once you answer the copy question, pins, notification levels and regions should be as you left them. GPS settings are kept for each radio.
+- Watchlist (new): add nodes on the Nodes tab. Their battery and firmware should show at the top.
+
+MESSAGES
+- Search (new): search every conversation from Chats, and inside one chat (scroll up a little, tap the search pill). Open an old match.
+- Quick replies (new): send one that fills in signal, path or grid square.
+- Hold a message and try Path & Details, Reply with Route, and Repeat Details on a message you sent. The details now say which repeater the signal was heard from.
+- Network View: off until you turn it on, and it needs internet. Outside the Austin area, enter a CoreScope server in Settings > Chats. Do the areas reached and the route map make sense?
+- React to a message, a picture and a tune. Old meshcore-open reactions now show as plain text.
+
+MAPS AND TOOLS
+- Live Map (new): traffic is drawn as your radio hears it. Traffic Map is still there.
+- Line of Sight: pick a point and check the shaded coverage. Type antenna heights and find a repeater by name.
+- Open each map in the app at least once.
+
+WEATHER (needs a weather radio within mesh range, such as WX-AUS)
+- Weather opens from the card at the top of Tools and has two views, Now and Map.
+- Ask for the forecast discussion. It should carry about 2,000 characters in at most four packets.
+- Tap the last row on Now. Is what it says about the weather radio right?
+- Tap a weather alert notification while the app is closed.
+- Missed messages: walk out of range of the mesh for a while and come back. Read the alerts line on Now, then tap Ask for alerts on Map and see whether it clears. Try again without tapping and see whether it clears within the hour.
+
+RADAR ON THE MAP (new)
+- On Map, tap Radar. Gray means no radar picture yet, clear is dry, color is rain or snow. Move and zoom as you like; nothing is sent until you tap.
+- Tap Get radar here. It costs one packet. Zoom in for a sharper picture.
+- Pan a little to the side. The picture you had should stay, and one more tap should fill the gray edge.
+- Move away before a picture arrives. Tap Show when the line offers it, then Back to your place.
+- Zoom far out, in to street level and back. Tell us if the map ever moves by itself.
+- Is the gray easy to tell from dry ground, outdoors and on the satellite map too?
+- Get the last hour of pictures, press Play, move the map while it plays, and drag along the marks.
+- Swipe the panel up and down starting on the Get button. The panel should move and nothing should be asked.
+
+ALSO WATCH FOR
+- Battery use: iOS may now wake the app to refresh battery readings.
+- Anything from the 1.7.1 build that stopped working.
+- Wrong or odd wording in your language. New text is in all 12.
+
+Send feedback from TestFlight with a screenshot, and say which radio and firmware you use.
