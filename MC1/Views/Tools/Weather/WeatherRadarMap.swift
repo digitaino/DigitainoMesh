@@ -29,8 +29,48 @@ enum WeatherRadarPalette {
   /// How solid a cell reads. 0.55 leaves the state and county lines under it legible, which is
   /// what tells a reader where the picture is of.
   static let fillOpacity = 0.55
+  /// The same for a picture half an hour old or older, on the Map.
+  static let oldOpacity = 0.28
   /// The unknown grey sits under the caution line that names it, so it is quieter than the cells.
   static let unknownOpacity = 0.35
+
+  /// What the map under the radar page looks like, which decides the grays over it and where they lie.
+  enum Basemap: Hashable, CaseIterable {
+    case light, dark, satellite, topographic
+
+    /// - Parameter isDarkMode: the maps' own look (`resolvedMapIsDark(preference:colorScheme:)`), not the app's.
+    init(style: MapStyleSelection, isDarkMode: Bool, isOffline: Bool) {
+      self = switch style {
+      case .satellite: .satellite
+      case .topo: .topographic
+      case .standard: style.usesDarkBasemap(isDarkMode: isDarkMode, isOffline: isOffline) ? .dark : .light
+      }
+    }
+
+    /// An image lies over the whole of the drawn map.
+    var isImage: Bool { self == .satellite || self == .topographic }
+  }
+
+  /// The gray over ground without a picture, and how solid it is.
+  static func veil(_ basemap: Basemap) -> (white: Double, opacity: Double) {
+    switch basemap {
+    case .light, .topographic: (0.45, 0.30)
+    case .dark: (0.75, 0.22)
+    case .satellite: (0.85, 0.35)
+    }
+  }
+
+  /// One color of the Map's radar, with its opacity in it.
+  static func color(of kind: WeatherRadarMosaic.Kind, isFaint: Bool, on basemap: Basemap) -> UIColor {
+    let color = switch kind {
+    case .light: light
+    case .moderate: moderate
+    case .heavy: heavy
+    case .veil: UIColor(white: veil(basemap).white, alpha: 1)
+    }
+    if kind == .veil { return color.withAlphaComponent(veil(basemap).opacity) }
+    return color.withAlphaComponent(isFaint ? oldOpacity : fillOpacity)
+  }
 
   static func uiColor(for level: MeshWXRadarLevel) -> UIColor {
     switch level {
@@ -58,8 +98,8 @@ struct WeatherRadarMapKey: Hashable {
 
 /// A radar tile as a map draws it (docs/MESHWX_UI.md §18).
 ///
-/// Cells at the bottom, the outline of the square over them, the place on top. On the tool's one map the
-/// alerts go over all of it as outlines (``WeatherMapScene``).
+/// Cells at the bottom, the outline of the square over them, the place on top. The tool's one map draws
+/// its radar in layers of its own (``WeatherRadarMapLayer``).
 ///
 /// Built from ``WeatherRadarCells``, which has already turned 1,024 cells into a few hundred runs:
 /// MapLibre redraws every overlay on every pan, and a thousand of them is the difference between
@@ -112,30 +152,24 @@ enum WeatherRadarDrawing {
     return overlays
   }
 
-  /// The radar layer of the tool's one map: always the same six overlays in the same order, empty where
-  /// there is nothing to draw.
-  ///
-  /// The map stacks overlays in the order they are first created, and makes one again, on top, when its paint
-  /// changes. A level that only came with a later picture would lie over the alert outlines, and so would a
-  /// line that changed its color: each id has one paint. The edge of a picture is `radar-edge`. `radar-outline`
-  /// is always empty: the radar page's square is the frame on the screen (`WeatherRadarFrameView`).
-  static func mapOverlays(_ layer: WeatherMapRadarLayer?) -> [MapOverlay] {
-    let cells = layer?.picture.map(cellOverlays(radar:)) ?? []
-    let unknown = layer?.showsUnknown == true ? cells.first { $0.id == "radar-unknown" } : nil
-    let edge = layer.flatMap { $0.isBox ? $0.edge : rectangle($0.outline) }
-    func level(_ level: MeshWXRadarLevel) -> MapOverlay {
-      let id = "radar-\(level.rawValue)"
-      return cells.first { $0.id == id } ?? overlay(
-        id: id, rectangles: [], color: WeatherRadarPalette.uiColor(for: level), opacity: WeatherRadarPalette.fillOpacity)
+  /// The Map's radar through the shared overlays, for `WeatherRadarMapLayer.Way.overlays`: always the same seven in
+  /// one order, the veil and the three levels full and faint, empty where there is nothing to draw. The map stacks
+  /// overlays in the order they are first created, so a level that only came with a later picture would lie over the
+  /// alerts.
+  static func mapOverlays(
+    _ blocks: [WeatherRadarMosaic.Block], on basemap: WeatherRadarPalette.Basemap
+  ) -> [MapOverlay] {
+    let grouped = Dictionary(grouping: blocks, by: WeatherRadarPaint.init)
+    return WeatherRadarPaint.all.map { paint in
+      let opacity = switch paint.kind {
+      case .veil: WeatherRadarPalette.veil(basemap).opacity
+      case .light, .moderate, .heavy: paint.isFaint ? WeatherRadarPalette.oldOpacity : WeatherRadarPalette.fillOpacity
+      }
+      return overlay(
+        id: "weather-radar-\(paint.name)", rectangles: grouped[paint]?.map(\.box) ?? [],
+        color: WeatherRadarPalette.color(of: paint.kind, isFaint: paint.isFaint, on: basemap).withAlphaComponent(1),
+        opacity: opacity)
     }
-    return [
-      unknown ?? overlay(
-        id: "radar-unknown", rectangles: [], color: WeatherRadarPalette.unknown,
-        opacity: WeatherRadarPalette.unknownOpacity),
-      level(.light), level(.moderate), level(.heavy),
-      lineOverlay(id: "radar-edge", around: edge, thinLine),
-      lineOverlay(id: "radar-outline", around: nil, thinLine)
-    ]
   }
 
   /// Where a picture stops: inside it clear ground is dry.
@@ -148,13 +182,11 @@ enum WeatherRadarDrawing {
   }
 
   private static func lineOverlay(
-    id: String, around box: WeatherRadarRectangle?, _ line: MapOverlay.WeightedLine
+    id: String, around box: WeatherRadarRectangle, _ line: MapOverlay.WeightedLine
   ) -> MapOverlay {
     MapOverlay(
       id: id,
-      features: box.map {
-        [MapOverlay.Feature(id: "\(id)-0", geometry: .polyline(MapOverlay.closedRing(ring($0))), weight: 1)]
-      } ?? [],
+      features: [MapOverlay.Feature(id: "\(id)-0", geometry: .polyline(MapOverlay.closedRing(ring(box))), weight: 1)],
       paint: .weightedLine(line))
   }
 
@@ -172,7 +204,7 @@ enum WeatherRadarDrawing {
   }
 
   /// A box as a ring, anticlockwise from its south-west corner. The map closes it.
-  private static func ring(_ box: WeatherRadarRectangle) -> [CLLocationCoordinate2D] {
+  static func ring(_ box: WeatherRadarRectangle) -> [CLLocationCoordinate2D] {
     [
       CLLocationCoordinate2D(latitude: box.south, longitude: box.west),
       CLLocationCoordinate2D(latitude: box.south, longitude: box.east),

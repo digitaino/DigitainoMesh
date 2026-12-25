@@ -4,7 +4,7 @@ import XCTest
 /// back from each, without leaving the map.
 ///
 /// Nothing here asks the radio for anything, and nothing is chosen in the state picker: the map is
-/// left as the phone's owner had it, apart from the radar layer, which is put back.
+/// left as the phone's owner had it, with radar closed again.
 @MainActor
 final class WeatherMapSmoke: XCTestCase {
   func testThePanelOpensEachPageAndComesBack() throws {
@@ -29,8 +29,7 @@ final class WeatherMapSmoke: XCTestCase {
     driver.snap("states")
     closePage(driver, "the state picker")
 
-    // The radar, and back. Closing its page leaves the layer on, and the button lit only if a picture is drawn: one
-    // tap opens the page again, and a tap with the page open turns the layer off.
+    // The radar, and back. The button is lit only while its page is open: one tap opens the page, and another closes it.
     let radar = driver.element(WeatherID.mapRadar)
     if radar.exists, !radar.isSelected {
       radar.tap()
@@ -38,9 +37,10 @@ final class WeatherMapSmoke: XCTestCase {
       XCTAssertTrue(radar.isSelected, "the radar button did not turn on")
       driver.snap("radar")
       closePage(driver, "the radar")
+      XCTAssertFalse(radar.isSelected, "the radar button stayed lit with its page closed")
       radar.tap()
       driver.settle(1)
-      XCTAssertTrue(radar.isSelected, "one tap turned the radar off instead of opening its page")
+      XCTAssertTrue(radar.isSelected, "one tap did not light the radar button again")
       XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "one tap did not open the radar page again")
       pinchTheRadar(driver)
       radar.tap()
@@ -69,9 +69,8 @@ final class WeatherMapSmoke: XCTestCase {
     }
   }
 
-  /// Zooming and moving the map by hand. The map goes to a square by itself after each gesture, and the page and its
-  /// button stay. The frame is hidden from accessibility, so it cannot be looked for here. The Get button is only
-  /// looked for: it sends.
+  /// Zooming and moving the map by hand. The map stays where each gesture leaves it, and the page and its button stay.
+  /// The Get button is only looked for: it sends.
   private func pinchTheRadar(_ driver: WeatherDriver) {
     let map = driver.element(WeatherID.map)
     map.pinch(withScale: 6, velocity: 4)
@@ -82,7 +81,7 @@ final class WeatherMapSmoke: XCTestCase {
     XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "zooming the map closed the radar page")
     XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "zooming out took the Get button away")
     driver.snap("radar-zoomed-out")
-    // Zoomed out it may be on the place's own square, which has no way back.
+    // Zoomed out the place can still be on screen, and near enough to have no way back.
     map.swipeLeft()
     map.swipeLeft()
     driver.settle(2)

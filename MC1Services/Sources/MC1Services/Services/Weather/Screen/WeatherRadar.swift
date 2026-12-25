@@ -24,6 +24,16 @@ public enum WeatherRadarPick {
   /// 23:38 that is the better picture.
   public static let takenBucketMinutes: UInt32 = 15
 
+  /// How much of a square the picture drawn speaks for (``shown(in:tiles:now:)``).
+  public enum Reach: Sendable, Hashable {
+    /// It is of exactly this square.
+    case own
+    /// It is of other ground, and covers all of this square.
+    case whole
+    /// It is of other ground, covers part of this square and has precipitation there.
+    case part
+  }
+
   /// The best tile held for a coordinate at any width, or nil when nothing reaches it.
   public static func best(
     for coordinate: MeshWXCoordinate,
@@ -49,8 +59,8 @@ public enum WeatherRadarPick {
     return usable.max { lhs, rhs in isBetter(rhs, than: lhs) }
   }
 
-  /// The picture the radar page draws for a square, and how much of the square it speaks for
-  /// (docs/MESHWX_UI.md §18.2). At most one: pictures have different times, and the page gives one.
+  /// The picture the still on Now draws for a square, and how much of the square it speaks for
+  /// (docs/MESHWX_UI.md §18.1). At most one: pictures have different times, and the still gives one.
   ///
   /// The square's own newest first, unless it is old and a picture at least a quarter of an hour newer
   /// covers the whole square. Else one that covers the whole square: the newest quarter hour, then the
@@ -59,7 +69,7 @@ public enum WeatherRadarPick {
   /// not drawn, since all it could show is an empty square with a line through it.
   public static func shown(
     in square: MeshWXRadarTile, tiles: [WeatherStoredRadarTile], now: Date
-  ) -> (tile: WeatherStoredRadarTile, reach: WeatherRadarPage.Reach)? {
+  ) -> (tile: WeatherStoredRadarTile, reach: Reach)? {
     let own = held(square, tiles: tiles, now: now)
     if let own, !WeatherRadarAge.make(takenMinutes: own.takenMinutes, now: now).isOld { return (own, .own) }
 
@@ -93,8 +103,7 @@ public enum WeatherRadarPick {
   /// The picture held for one **exact** square, whether or not it reaches the place: the newest
   /// of its frames (spec revision 13).
   ///
-  /// The Map's radar page is about a square (docs/MESHWX_UI.md §18.2), and a partial tile whose bounds
-  /// stop short of the place is still a picture of it: the page draws the rest of the square gray.
+  /// A partial tile whose bounds stop short of the place is still a picture of the square.
   /// ``best(for:zoom:tiles:now:)`` is for the other question, "which picture answers for this
   /// place", and there a tile that does not reach it is no answer at all.
   public static func held(
@@ -218,10 +227,9 @@ public struct WeatherRadarSummary: Sendable, Hashable {
   /// A wet cell anywhere on the picture, whether or not it reaches the place.
   public var hasPrecipitation: Bool { nearest != nil || here?.isWet == true }
 
-  /// - Parameter inside: the square the nearest precipitation is looked for in: a cell counts when its middle
-  ///   is in it. Nil looks on the whole picture.
+  /// What one picture says, all of it.
   public static func make(
-    tile stored: WeatherStoredRadarTile, coordinate: MeshWXCoordinate, inside: MeshWXRadarTile? = nil
+    tile stored: WeatherStoredRadarTile, coordinate: MeshWXCoordinate
   ) -> WeatherRadarSummary {
     let radar = stored.radar
     let square = stored.tile
@@ -232,10 +240,7 @@ public struct WeatherRadarSummary: Sendable, Hashable {
       radar.isUnknown(row: cell.row, col: cell.col) ? nil : radar.level(row: cell.row, col: cell.col)
     }
 
-    var nearest: Reach?
-    var heavy: Reach?
-    var heavyCell: (row: Int, col: Int)?
-    var nearestCell: (row: Int, col: Int)?
+    var wet: [(level: MeshWXRadarLevel, middle: MeshWXCoordinate)] = []
     for row in 0..<size {
       for col in 0..<size {
         // Outside the bounds a level 0 is unknown, not dry, and every cell out there is 0 — so
@@ -247,28 +252,45 @@ public struct WeatherRadarSummary: Sendable, Hashable {
         // "nearest precipitation 2 km" under "light precipitation at Austin".
         if let own, own.row == row, own.col == col { continue }
         let box = square.cellBox(row: row, col: col, size: size)
-        let centre = MeshWXCoordinate(
-          latitude: (box.south + box.north) / 2, longitude: (box.west + box.east) / 2)
-        if let inside, !inside.contains(latitude: centre.latitude, longitude: centre.longitude) { continue }
-        let distance = WeatherGeo.kilometres(coordinate, centre)
-        if nearest == nil || distance < nearest!.kilometres {
-          nearest = Reach(
-            level: level, kilometres: distance,
-            bearing: eightPointBearing(from: coordinate, to: centre))
-          nearestCell = (row, col)
-        }
-        if level == .heavy, heavy == nil || distance < heavy!.kilometres {
-          heavy = Reach(
-            level: .heavy, kilometres: distance,
-            bearing: eightPointBearing(from: coordinate, to: centre))
-          heavyCell = (row, col)
-        }
+        wet.append((level, MeshWXCoordinate(
+          latitude: (box.south + box.north) / 2, longitude: (box.west + box.east) / 2)))
       }
     }
+    return make(here: here, wet: wet, from: coordinate)
+  }
 
-    if here == .heavy { heavy = nil }
-    if let heavyCell, let nearestCell, heavyCell == nearestCell { heavy = nil }
-    return WeatherRadarSummary(here: here, nearest: nearest, nearestHeavy: heavy)
+  /// What the merged pictures say about a place, from the cells drawn in a box and no others.
+  public static func make(
+    mosaic: WeatherRadarMosaic, coordinate: MeshWXCoordinate, in box: WeatherRadarRectangle
+  ) -> WeatherRadarSummary {
+    let own = mosaic.place(at: coordinate)
+    return make(
+      here: mosaic.level(at: coordinate),
+      wet: mosaic.cells(in: box).filter { $0.level.isWet && $0.place != own }.map { ($0.level, $0.middle) },
+      from: coordinate)
+  }
+
+  /// - Parameter wet: the cells with precipitation, without the place's own.
+  private static func make(
+    here: MeshWXRadarLevel?, wet: [(level: MeshWXRadarLevel, middle: MeshWXCoordinate)],
+    from coordinate: MeshWXCoordinate
+  ) -> WeatherRadarSummary {
+    typealias Found = (index: Int, kilometres: Double)
+    var nearest: Found?
+    var heavy: Found?
+    for (index, cell) in wet.enumerated() {
+      let distance = WeatherGeo.kilometres(coordinate, cell.middle)
+      if nearest.map({ distance < $0.kilometres }) ?? true { nearest = (index, distance) }
+      if cell.level == .heavy, heavy.map({ distance < $0.kilometres }) ?? true { heavy = (index, distance) }
+    }
+    if here == .heavy || heavy?.index == nearest?.index { heavy = nil }
+    func reach(_ found: Found) -> Reach {
+      let cell = wet[found.index]
+      return Reach(
+        level: cell.level, kilometres: found.kilometres,
+        bearing: eightPointBearing(from: coordinate, to: cell.middle))
+    }
+    return WeatherRadarSummary(here: here, nearest: nearest.map(reach), nearestHeavy: heavy.map(reach))
   }
 
   /// The compass rounded to eight points. ``MeshWXCompass`` carries sixteen because a wind nibble
@@ -310,20 +332,18 @@ public struct WeatherRadarPicture: Sendable, Hashable {
     make(stored, coordinate: place.coordinate, now: now)
   }
 
-  /// A held tile as one point reads it, on all of it or inside one square.
+  /// A held tile as one point reads it.
   static func make(
-    _ stored: WeatherStoredRadarTile, coordinate: MeshWXCoordinate, inside: MeshWXRadarTile? = nil, now: Date
+    _ stored: WeatherStoredRadarTile, coordinate: MeshWXCoordinate, now: Date
   ) -> WeatherRadarPicture {
     WeatherRadarPicture(
       stored: stored,
       age: WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now),
-      summary: WeatherRadarSummary.make(tile: stored, coordinate: coordinate, inside: inside))
+      summary: WeatherRadarSummary.make(tile: stored, coordinate: coordinate))
   }
 
   /// The grid this picture was sent at: 16 when the bot had to halve the detail to fit a packet.
   public var isCoarse: Bool { stored.radar.isCoarse }
-  /// Part of the tile is outside the radar picture, so some cells are unknown rather than dry.
-  public var isPartial: Bool { stored.radar.bounds != nil }
 }
 
 /// The Radar section of a place page (docs/MESHWX_UI.md §18.1).
@@ -332,7 +352,7 @@ public struct WeatherRadarPicture: Sendable, Hashable {
 /// decided by a coordinate and nothing else — which is why ``noCoordinate`` is a case rather than
 /// an empty card.
 ///
-/// The picture is the one the Map draws at home, for the place's own square. A picture of other ground
+/// The picture is of the place's own square, or covers all of it. A picture of other ground
 /// with the place at its edge does not take the still over, however new it is.
 public enum WeatherRadarCard: Sendable, Hashable {
   /// The place has no coordinate yet: no section.
@@ -372,7 +392,7 @@ public enum WeatherRadarCard: Sendable, Hashable {
 
   /// The place's own square at one zoom, the closest by default.
   public static func tile(for place: WeatherPlace, zoom: Int = WeatherRadarSquare.closest) -> MeshWXRadarTile {
-    WeatherRadarLook.square(round: place.coordinate, zoom: zoom) ?? MeshWXRadarTile.containing(
+    WeatherRadarSquare.round( place.coordinate, zoom: zoom) ?? MeshWXRadarTile.containing(
       latitude: place.coordinate.latitude, longitude: place.coordinate.longitude, zoom: zoom)
   }
 
@@ -412,8 +432,6 @@ public struct WeatherRadarLoop: Sendable, Hashable {
   /// Held pictures closer together than this are not a quarter-hour series (`packetCost`).
   static let seriesMinutes: UInt32 = 14
 
-  /// Play and Pause are offered from two frames: one frame is a picture, not a loop.
-  public var canPlay: Bool { frames.count >= 2 }
   /// The hour is all here: the ask for it is not offered.
   public var isFull: Bool { frames.count >= Self.maxFrames }
   /// The frame the screen shows when nothing is playing.
@@ -569,18 +587,6 @@ extension WeatherStoredRadarTile {
   public func isWet(inside square: MeshWXRadarTile) -> Bool {
     guard let (rows, columns) = cells(inside: square) else { return false }
     return rows.contains { row in columns.contains { radar.level(row: row, col: $0).isWet } }
-  }
-
-  /// The part of the square each level covers. They add up to 1 only when the picture speaks for all of it:
-  /// ground it did not cover has no level.
-  public func shares(inside square: MeshWXRadarTile) -> [MeshWXRadarLevel: Double] {
-    guard let (rows, columns) = cells(inside: square) else { return [:] }
-    var counts: [MeshWXRadarLevel: Int] = [:]
-    for row in rows {
-      for column in columns { counts[radar.level(row: row, col: column), default: 0] += 1 }
-    }
-    let side = square.spanDegrees / tile.cellDegrees(size: radar.size)
-    return counts.mapValues { Double($0) / (side * side) }
   }
 
   /// The rows and columns of the known cells that lie inside the square, in part or whole. Nil when none does.

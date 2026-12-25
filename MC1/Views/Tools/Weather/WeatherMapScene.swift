@@ -10,7 +10,7 @@ enum WeatherMapFocus: Hashable {
   case list
   /// Choosing the states.
   case states
-  /// The radar picture. The map frames its square and not the drawing (`WeatherMapTarget`).
+  /// The radar. The map goes where the person takes it, and frames no drawing.
   case radar
   case alert(MeshWXWarningIdentity)
   /// A kind of alert known only from the map's shading, and the area that was tapped, if one was.
@@ -38,25 +38,103 @@ struct WeatherMapSubject: Hashable {
   }
 }
 
-/// Whether the map stays where the person left it, and when it frames its subject again.
+/// Whether the map stays where the person left it, and when it goes somewhere by itself.
+///
+/// On the radar page a map that comes to rest never sets out by itself, but for a trip that was asked for while it
+/// still drifted (docs/MESHWX_UI.md §18.2).
 struct WeatherMapCamera: Equatable {
-  /// The person has moved the map.
-  private(set) var isHeld = false
-  /// Raised to frame the drawing in hand.
-  private(set) var frameRequest = 0
-  private(set) var framed: WeatherMapSubject?
+  /// Where the app takes the radar page's map. The way home is worked out for the size the view has when it is
+  /// framed.
+  enum Destination: Equatable {
+    case home(MeshWXCoordinate)
+    case spot(WeatherRadarGround.Spot)
 
-  /// The panel turned away from the radar page without the map being framed: where the map is, it was left and
-  /// not moved.
-  private(set) var isParked = false
-
-  mutating func moved() {
-    isHeld = true
-    isParked = false
+    func spot(in size: CGSize) -> WeatherRadarGround.Spot {
+      switch self {
+      case let .home(place): .home(for: place, size: size)
+      case let .spot(spot): spot
+      }
+    }
   }
 
-  /// A drawing is on the map. One of a new subject is framed; the same subject drawn again is not. The radar
-  /// page's map goes to its square on its own (`WeatherRadarMotion`), so its drawing moves nothing.
+  /// The person has moved the map.
+  private(set) var isHeld = false
+  /// Raised to frame the drawing in hand, or `destination`.
+  private(set) var frameRequest = 0
+  private(set) var framed: WeatherMapSubject?
+  /// Where the app last took the radar page's map, which it frames again in a new size as long as the map is not
+  /// held.
+  private(set) var destination: Destination?
+  /// The map is under the person's finger, or drifts after it.
+  private(set) var isMoving = false
+  /// A trip the map has not set out on: it still drifts, or is being turned north up and flat.
+  private(set) var trip: Destination?
+  /// The map is being turned for `trip`.
+  private(set) var isTurning = false
+  /// The map is on its way to `destination`. Until it is there, a rest elsewhere is the end of the turn before the trip
+  /// or of the trip before this one.
+  private(set) var isUnderWay = false
+  /// Raised by every trip, so that the end of a turn is not taken for that of a later one.
+  private(set) var trips = 0
+
+  /// A gesture of the person's. It ends a trip that has not set out.
+  mutating func moved() {
+    isHeld = true
+    isMoving = true
+    isUnderWay = false
+    drop()
+  }
+
+  /// The map came to rest, whoever moved it.
+  mutating func settled() {
+    isMoving = false
+  }
+
+  /// A trip was asked for.
+  mutating func plan(_ destination: Destination) {
+    trip = destination
+    isTurning = false
+    isUnderWay = false
+    trips += 1
+  }
+
+  /// The map is being turned for the trip.
+  mutating func turn() {
+    isTurning = true
+  }
+
+  /// The trip does not take place.
+  mutating func drop() {
+    trip = nil
+    isTurning = false
+  }
+
+  /// The map sets out.
+  mutating func go() {
+    guard let trip else { return }
+    drop()
+    destination = trip
+    isHeld = false
+    isUnderWay = true
+    frameRequest += 1
+  }
+
+  /// The trip is over: the map is there, or stands still elsewhere.
+  mutating func arrived() {
+    isUnderWay = false
+  }
+
+  /// The map stands where the app put it, and on no alert: opening radar takes it to the home view, and leaves it where
+  /// it is otherwise.
+  func isUntouched(on focus: WeatherMapFocus) -> Bool {
+    switch focus {
+    case .alert, .mapOnly: false
+    case .list, .states, .radar: !isHeld
+    }
+  }
+
+  /// A drawing is on the map. One of a new subject is framed; the same subject drawn again is not, and neither is
+  /// one of the radar page.
   mutating func landed(_ subject: WeatherMapSubject) {
     guard subject != framed else { return }
     framed = subject
@@ -74,212 +152,18 @@ struct WeatherMapCamera: Equatable {
   mutating func stay(on subject: WeatherMapSubject) {
     framed = subject
     isHeld = true
-    isParked = true
+    destination = nil
+    isUnderWay = false
+    drop()
   }
 
+  /// Frames the drawing.
   mutating func recenter() {
     isHeld = false
-    isParked = false
+    destination = nil
+    isUnderWay = false
+    drop()
     frameRequest += 1
-  }
-}
-
-/// Where a gesture of the person's left the map.
-struct WeatherMapRest: Equatable {
-  var room: WeatherRadarRoom
-  /// The scale changed. False for a pan, and for a zoom too small to count.
-  var isZoom: Bool
-  /// The ground in the middle of the same room where the gesture began, its drift included. Nil on a map that
-  /// had not come to rest before.
-  var start: MeshWXCoordinate?
-}
-
-/// Tells the person's own moves of the map from the app's, and a zoom from a pan (docs/MESHWX_UI.md §18.2).
-///
-/// It is told when the map comes to rest, whoever moved it, and when a gesture of the person's begins and
-/// comes to rest. It keeps the map a gesture began on: a pan ends at the same scale.
-struct WeatherMapRestWatch: Equatable {
-  /// Less than this, either way, is a pan.
-  static let leastZoom = 1.01
-
-  /// A room, and the padding it was measured with. It is good for that padding alone.
-  private struct Measured: Equatable {
-    var room: WeatherRadarRoom
-    var padding: UIEdgeInsets
-
-    func room(for padding: UIEdgeInsets) -> WeatherRadarRoom {
-      room.brought(from: self.padding, to: padding)
-    }
-  }
-
-  /// The map a gesture began on, nil before one has been seen at rest, and the framing it was seen under. A
-  /// later framing makes it worthless.
-  private struct Mark: Equatable {
-    var map: Measured?
-    var frameRequest: Int
-  }
-
-  /// The room when the map last came to rest.
-  private var measured: Measured?
-  /// Where the gesture being watched began.
-  private var start: Mark?
-  /// A gesture began and has not been judged.
-  private var isWaiting = false
-  /// A gesture has begun and the map has not come to rest since.
-  private(set) var isMoving = false
-  /// The map as the radar page was left on it, and the framing it was left under. The map is nil until a gesture
-  /// begins on it: until then it can still be on its way to the square.
-  private var parked: Mark?
-
-  /// The room as the map at rest shows it between these edges. Nil until the map has come to rest once.
-  func room(for padding: UIEdgeInsets) -> WeatherRadarRoom? {
-    measured?.room(for: padding)
-  }
-
-  /// The map came to rest, whoever moved it.
-  mutating func settled(_ new: WeatherRadarRoom, padding: UIEdgeInsets) {
-    isMoving = false
-    measured = Measured(room: new, padding: padding)
-  }
-
-  /// A gesture of the person's began. One that catches the drift of the last goes on from where that began.
-  mutating func began(camera: WeatherMapCamera) {
-    isMoving = true
-    if parked?.map == nil, parked?.frameRequest == camera.frameRequest { parked?.map = measured }
-    if isWaiting, start?.frameRequest == camera.frameRequest { return }
-    start = Mark(map: measured, frameRequest: camera.frameRequest)
-    isWaiting = true
-  }
-
-  /// The panel turned away from the radar page, and the map stays where it is.
-  mutating func park(camera: WeatherMapCamera) {
-    parked = Mark(map: nil, frameRequest: camera.frameRequest)
-  }
-
-  /// Nothing is known of how the radar page was left.
-  mutating func unpark() { parked = nil }
-
-  /// Whether the person has hardly moved the map since the radar page was left on it: the same scale, and the
-  /// middle within a nudge on both axes. Judged against the map as it was and not against the square framed, which
-  /// had less room with the details open.
-  ///
-  /// - Parameter span: the side of the page's square, in degrees.
-  func isNudged(for padding: UIEdgeInsets, span: Double) -> Bool {
-    guard let left = parked?.map?.room(for: padding), let now = room(for: padding),
-          !Self.isZoom(from: left.pointsPerDegree, to: now.pointsPerDegree) else { return false }
-    let east = now.middle.longitude - left.middle.longitude
-    let least = WeatherRadarLook.leastPan * span
-    return abs(now.middle.latitude - left.middle.latitude) < least && abs(east - (east / 360).rounded() * 360) < least
-  }
-
-  /// The person's gesture came to rest: where it left the map, or nil when it counts for nothing.
-  ///
-  /// The shared map reports this a moment after the rest, and the next gesture can have begun by then. It
-  /// counts for nothing then, and that gesture is judged with this one in it.
-  mutating func userSettled(camera: WeatherMapCamera, subject: WeatherMapSubject) -> WeatherMapRest? {
-    guard !isMoving, let end = measured, let from = start else { return nil }
-    isWaiting = false
-    // The app framed the map after the gesture began, so it is not where the person left it.
-    guard from.frameRequest == camera.frameRequest else {
-      start = nil
-      return nil
-    }
-    // A mouse wheel that pauses goes on without beginning again.
-    start?.map = end
-    guard subject.focus == .radar else { return nil }
-    return WeatherMapRest(
-      room: end.room,
-      isZoom: from.map.map { Self.isZoom(from: $0.room.pointsPerDegree, to: end.room.pointsPerDegree) } ?? false,
-      start: from.map?.room(for: end.padding).middle
-    )
-  }
-
-  private static func isZoom(from old: Double, to new: Double) -> Bool {
-    let change = new / old
-    guard change.isFinite, change > 0 else { return false }
-    return max(change, 1 / change) >= leastZoom
-  }
-}
-
-/// What the app's own moves of the radar page's map go by (docs/MESHWX_UI.md §18.2).
-struct WeatherRadarCourse: Equatable {
-  /// What the map frames. Nil with the page closed, and while the place's page is being built.
-  var target: WeatherMapTarget?
-  var pageID: String
-  /// `WeatherToolModel.mapOpenings`.
-  var openings = 0
-  /// `WeatherRadarMotion.cuts`.
-  var cuts = 0
-  var padding: UIEdgeInsets = .zero
-  /// Of the whole map.
-  var size: CGSize = .zero
-
-  /// The part of the map the square is framed in. The padding reaches past the safe area.
-  var room: CGRect {
-    WeatherAlertMapView.roomRect(bounds: CGRect(origin: .zero, size: size), padding: padding, safeArea: .zero)
-  }
-
-  /// Whether the map at rest shows the target in its frame. Nil when that is not known.
-  func isFramed(on watch: WeatherMapRestWatch) -> Bool? {
-    target.flatMap { target in
-      watch.room(for: padding).flatMap { WeatherRadarFrame.isFramed(target, seen: $0, in: room) }
-    }
-  }
-}
-
-extension WeatherRadarMotion {
-  /// The page has opened, or what its map frames has changed. The map then goes there by itself, unless it is
-  /// under the person's finger or waiting after it: the glide that ends the wait takes the change up.
-  ///
-  /// - Parameter old: nil when the map has just come on screen.
-  func steer(from old: WeatherRadarCourse?, to new: WeatherRadarCourse, camera: inout WeatherMapCamera) {
-    guard new.target != nil, old != new, phase == .still || phase == .gliding else { return }
-    // The map frames its target by itself in a new room, and once more when it has stopped changing size.
-    // Asked for as well, it would set out twice.
-    if let old, old.padding != new.padding || old.size != new.size {
-      glide()
-    } else {
-      glide(camera: &camera)
-    }
-  }
-
-  /// The map has rested for long enough after the person's gesture.
-  ///
-  /// - Returns: Whether that is the end of it: the square is in its frame already. Else the map goes there.
-  func endWait(course: WeatherRadarCourse, watch: WeatherMapRestWatch, camera: inout WeatherMapCamera) -> Bool {
-    guard phase == .waiting else { return false }
-    guard course.target != nil, course.isFramed(on: watch) != true else { return true }
-    glide(camera: &camera)
-    return false
-  }
-
-  /// The app's own move has come to rest, or no rest was reported in good time.
-  ///
-  /// - Returns: Whether that is the end of it. A square that is not in its frame is framed once more, and again as
-  ///   long as the map moves: a finger that only touches the map stops it halfway. When the map stays where it is,
-  ///   as at the edge of its world, the frame is drawn where the square is.
-  func endGlide(course: WeatherRadarCourse, watch: WeatherMapRestWatch, camera: inout WeatherMapCamera) -> Bool {
-    guard phase == .gliding else { return false }
-    // The map still drifts after the person's gesture, and sets out for the square when that is over.
-    if watch.isMoving {
-      glide()
-      return false
-    }
-    guard let target = course.target, let room = watch.room(for: course.padding),
-          course.isFramed(on: watch) == false else {
-      miss = nil
-      return true
-    }
-    if let miss, miss.square == target.square, miss.room.isSameMap(as: room) { return true }
-    miss = (target.square, room)
-    glide(camera: &camera)
-    return false
-  }
-
-  /// The one place the radar page asks for a move of the map.
-  private func glide(camera: inout WeatherMapCamera) {
-    camera.recenter()
-    glide()
   }
 }
 
@@ -288,146 +172,57 @@ extension WeatherToolModel {
   func mapSubject(forPageID pageID: String) -> WeatherMapSubject {
     WeatherMapSubject(pageID: pageID, focus: mapFocus, openings: mapOpenings, chosen: chosenAreas[pageID])
   }
-
-  /// X, and the Radar button with its page open: back to the list, on the map as it is. A gesture that is not over
-  /// yet has moved the map all the same.
-  func closeRadar(on pageID: String, camera: inout WeatherMapCamera, watch: inout WeatherMapRestWatch) {
-    let isUnderWay = watch.isMoving || radarMotion.phase == .moving
-    closeRadar()
-    camera.stay(on: mapSubject(forPageID: pageID))
-    if isUnderWay {
-      camera.moved()
-      watch.unpark()
-    } else {
-      watch.park(camera: camera)
-    }
-  }
-
-  /// The Radar button with its page closed. On a map moved by hand since the page was left, radar opens on what it
-  /// shows; one that was only nudged still shows the last square.
-  ///
-  /// - Parameters:
-  ///   - resting: the edges of the radar page's own room at rest: the page the panel is on leaves another one.
-  ///   - present: the edges of the room the person sees.
-  func openRadar(
-    on pageID: String, camera: WeatherMapCamera, watch: WeatherMapRestWatch, resting: UIEdgeInsets, present: UIEdgeInsets
-  ) {
-    let span = radarLooks[pageID]?.square.spanDegrees
-    let isMoved = camera.isHeld && !camera.isParked && !(span.map { watch.isNudged(for: resting, span: $0) } ?? false)
-    tapRadarButton(
-      room: isMoved ? watch.room(for: resting) : nil, seen: isMoved ? watch.room(for: present)?.middle : nil)
-    // Tapped while the map still drifts: the square is decided when it stops.
-    if watch.isMoving { radarMotion.beginMoving() }
-  }
 }
 
-/// Latitudes as the map lays them out: in degrees of longitude up from the equator, so that both ways across
-/// the map measure alike.
-enum WeatherMapMercator {
-  static func up(_ latitude: Double) -> Double {
-    180 / .pi * log(tan(.pi / 4 + latitude * .pi / 360))
-  }
-
-  static func latitude(_ up: Double) -> Double {
-    360 / .pi * atan(exp(up * .pi / 180)) - 90
-  }
-}
-
-extension WeatherRadarRoom {
-  /// The map has not moved between the two, by so much as a tenth of a point.
-  func isSameMap(as other: WeatherRadarRoom) -> Bool {
-    let east = middle.longitude - other.middle.longitude
-    let north = WeatherMapMercator.up(middle.latitude) - WeatherMapMercator.up(other.middle.latitude)
-    return abs(pointsPerDegree / other.pointsPerDegree - 1) < 1e-4
-      && abs(east - (east / 360).rounded() * 360) * pointsPerDegree < 0.1 && abs(north) * pointsPerDegree < 0.1
-  }
-
-  /// The same map between other edges: its ground stays where it is, so the middle moves by half of what the
-  /// edges moved. North is taken to be up.
-  func brought(from old: UIEdgeInsets, to new: UIEdgeInsets) -> WeatherRadarRoom {
-    guard old != new, pointsPerDegree > 0 else { return self }
-    let right = ((new.left - old.left) - (new.right - old.right)) / 2
-    let down = ((new.top - old.top) - (new.bottom - old.bottom)) / 2
-    var room = self
-    room.width = max(0, width - (new.left - old.left) - (new.right - old.right))
-    room.height = max(0, height - (new.top - old.top) - (new.bottom - old.bottom))
-    room.middle = MeshWXCoordinate(
-      latitude: WeatherMapMercator.latitude(WeatherMapMercator.up(middle.latitude) - down / pointsPerDegree),
-      longitude: middle.longitude + right / pointsPerDegree
-    )
-    return room
-  }
-}
-
-/// The radar on the map: the square it is about and the picture that is drawn.
-struct WeatherMapRadarLayer: Hashable {
-  var outline: MeshWXRadarTile
-  /// The radar page is open and `outline` is the square it is about, which stands in the frame on the screen
-  /// (`WeatherRadarFrameView`) and is not drawn on the map. Else it is the edge of the picture, thin and gray.
-  var isBox: Bool
-  var picture: MeshWXRadar?
-  /// Where a picture made for other ground stops, inside or outside the square.
-  var edge: WeatherRadarRectangle?
-  /// Ground the radar did not cover is gray. Only inside the outline of the picture itself: one made for other
-  /// ground is drawn as far as it goes and no farther.
-  var showsUnknown = true
-
-  /// With the radar page open the outline is the page's square, with a picture or not. With it closed only a
-  /// picture is drawn, in its own outline.
-  static func make(page: WeatherRadarPage?, isOn: Bool, isPageOpen: Bool) -> WeatherMapRadarLayer? {
-    guard isOn, let page else { return nil }
-    let stored = page.picture?.stored
-    guard isPageOpen else {
-      return stored.map { WeatherMapRadarLayer(outline: $0.tile, isBox: false, picture: $0.radar) }
-    }
-    let isOwn = page.reach == .own
-    return WeatherMapRadarLayer(
-      outline: page.square, isBox: true, picture: stored?.radar, edge: isOwn ? nil : stored?.knownGround,
-      showsUnknown: isOwn
-    )
-  }
-}
-
-/// Everything under and over the rain, and when to draw it again. Never the clock, and never the radar
-/// picture: a new one changes the cells alone.
+/// Everything on the map but the radar, and when to draw it again. Never the clock, and never a radar picture.
 struct WeatherMapSceneKey: Hashable {
+  /// What the alerts are drawn in.
+  enum AlertLook: Hashable {
+    /// Each kind in its own color, filled.
+    case colored
+    /// On the radar page color means precipitation only, so every alert is a thin gray line, dark or light by the map
+    /// under it.
+    case grayOnLight, grayOnDark
+
+    static func onRadarPage(_ basemap: WeatherRadarPalette.Basemap) -> AlertLook {
+      switch basemap {
+      case .light, .topographic: .grayOnLight
+      case .dark, .satellite: .grayOnDark
+      }
+    }
+  }
+
   var alerts: [WeatherAlertItem]
   var mapOnly: [WeatherMapList.MapOnly]
   var isMapOld: Bool
   var selection: WeatherAreaSelection
   var showsAlerts: Bool
-  /// Something of the radar is on the map: cells or an outline.
-  var drawsRadar = false
-  /// The square of the picture, which the map frames while only the radar is on. Nil on the radar page, whose
-  /// square changes with every pan and frames itself.
-  var radarSquare: MeshWXRadarTile?
+  /// The chosen states are shaded. On the radar page gray is ground without a picture.
+  var showsStates = true
+  var alertLook = AlertLook.colored
   var place: WeatherPlace?
   var subject: WeatherMapSubject
 }
 
-/// The parts of the map, kept apart so that a picture can change without the alerts being drawn again.
+/// What the map shows of a key.
 ///
 /// `@unchecked Sendable` for the reason ``WeatherMapDrawing`` is.
 struct WeatherMapScenery: @unchecked Sendable, Equatable {
-  /// Under the rain.
+  /// Under the alerts, and under the radar where that goes through the overlays.
   var ground: [MapOverlay]
-  /// Over it.
   var alerts: [MapOverlay]
   var points: [MapPoint]
   /// Nil on the radar page.
   var bounds: WeatherMapBounds?
-  /// The alerts were drawn to go over the radar: its overlays have to be on the map with them.
-  var drawsRadar: Bool
   var subject: WeatherMapSubject
 
-  /// - Parameter radar: `WeatherRadarDrawing.mapOverlays`, left out when this scenery was made without
-  ///   the radar.
-  func drawing(radar: [MapOverlay]) -> WeatherMapDrawing {
-    WeatherMapDrawing(overlays: ground + (drawsRadar ? radar : []) + alerts, points: points, bounds: bounds)
+  /// - Parameter radar: `WeatherRadarDrawing.mapOverlays(_:on:)`, for `WeatherRadarMapLayer.Way.overlays` alone.
+  func drawing(radar: [MapOverlay] = []) -> WeatherMapDrawing {
+    WeatherMapDrawing(overlays: ground + radar + alerts, points: points, bounds: bounds)
   }
 }
 
-/// The tool's one map: the chosen states, the rain, the alerts and the place, in that order.
+/// The tool's one map: the chosen states, the alerts and the place, in that order.
 enum WeatherMapScene {
   private typealias Shape = (tint: MeshWXEventTint, rings: [[CLLocationCoordinate2D]])
 
@@ -444,22 +239,15 @@ enum WeatherMapScene {
     /// Beside the one alert being looked at.
     static let aside = Style(id: "aside", fill: 0.06, line: 0.2, width: 1)
 
-    /// The color of every alert on the radar page. It is seen on light, dark and satellite maps.
-    private static let radarPageColor = UIColor(white: 0.5, alpha: 1)
     /// The one color of all kinds of alert; nil gives each its own.
     var color: UIColor?
 
-    /// On the radar page color means precipitation only, so every alert is a thin gray line.
-    static func onRadarPage(isOld: Bool) -> Style {
+    /// One gray for all, by the map under it. The ids are the look's own: the map makes an overlay again, on top,
+    /// when its paint changes.
+    static func gray(white: Double, name: String, isOld: Bool) -> Style {
       Style(
-        id: isOld ? "old-radar-page" : "plain-radar-page", fill: 0, line: isOld ? 0.3 : 0.6, width: 1,
-        color: radarPageColor)
-    }
-
-    /// Over the rain an alert is its outline: a filled one hides the cells that made it issue. The id
-    /// is its own, so the map makes these again above the cells when the radar comes on.
-    var overRadar: Style {
-      Style(id: "\(id)-over-radar", fill: 0, line: line, width: width + 0.4)
+        id: "\(isOld ? "old" : "plain")-\(name)", fill: 0, line: isOld ? 0.35 : 0.7, width: 1,
+        color: UIColor(white: white, alpha: 1))
     }
   }
 
@@ -489,8 +277,12 @@ enum WeatherMapScene {
     var alerts: [MapOverlay] = []
     if key.showsAlerts {
       func styled(_ style: Style) -> Style {
-        if focus == .radar { return .onRadarPage(isOld: style.id == Style.old.id) }
-        return key.drawsRadar ? style.overRadar : style
+        let isOld = style.id == Style.old.id
+        return switch key.alertLook {
+        case .colored: style
+        case .grayOnLight: .gray(white: 0.35, name: "gray-on-light", isOld: isOld)
+        case .grayOnDark: .gray(white: 0.80, name: "gray-on-dark", isOld: isOld)
+        }
       }
       alerts += layers(shaded, styled(hasFocus ? .aside : key.isMapOld ? .old : .plain), prefix: "shaded")
       alerts += layers(held, styled(hasFocus ? .aside : .plain), prefix: "held")
@@ -505,25 +297,20 @@ enum WeatherMapScene {
       ))
     }
     return WeatherMapScenery(
-      ground: [chosenStates(key.selection, tables: tables, geometry: geometry)], alerts: alerts, points: points,
-      bounds: bounds(key, focused: focused, tables: tables, geometry: geometry), drawsRadar: key.drawsRadar,
+      ground: [chosenStates(key.showsStates ? key.selection : nil, tables: tables, geometry: geometry)],
+      alerts: alerts, points: points, bounds: bounds(key, focused: focused, tables: tables, geometry: geometry),
       subject: key.subject
     )
   }
 
-  /// One alert while one is open; the picture's square while only the rain is on; else what was chosen. Nothing
-  /// on the radar page: when it is left, a box of its drawing would be framed for a moment.
+  /// One alert while one is open, else what was chosen. Nothing on the radar page: when it is left, a box of its
+  /// drawing would be framed for a moment.
   private static func bounds(
     _ key: WeatherMapSceneKey, focused: [Shape], tables: MeshWXTables, geometry: MeshWXGeometry
   ) -> WeatherMapBounds? {
     if key.subject.focus == .radar { return nil }
     let ground = focused.flatMap { $0.rings.flatMap(\.self) }
     if let box = WeatherMapDrawing.bounds(ground) { return box }
-    if !key.showsAlerts, let tile = key.radarSquare {
-      return WeatherMapBounds(
-        minLatitude: tile.south, maxLatitude: tile.north, minLongitude: tile.west, maxLongitude: tile.east
-      )
-    }
     return .make(selection: key.selection, tables: tables, geometry: geometry)
   }
 
@@ -532,14 +319,13 @@ enum WeatherMapScene {
       .map { $0.map(WeatherMapDrawing.coordinate) }
   }
 
-  /// The chosen states, a little lighter than the rest: what the list and its count are about. With none
-  /// chosen it is still there and empty: made first, it stays under the rain, where its gray would mean
-  /// ground the radar did not cover.
+  /// The chosen states, a little lighter than the rest: what the list and its count are about. With none to shade it
+  /// is still there and empty: made first, it stays under everything else.
   private static func chosenStates(
-    _ selection: WeatherAreaSelection, tables: MeshWXTables, geometry: MeshWXGeometry
+    _ selection: WeatherAreaSelection?, tables: MeshWXTables, geometry: MeshWXGeometry
   ) -> MapOverlay {
-    let land = selection.isWholeCountry || selection.states.isEmpty
-      ? [] : rings(tables.counties(inStates: Set(selection.states)).map(\.ugc), geometry: geometry)
+    let states = selection.map { $0.isWholeCountry ? [] : $0.states } ?? []
+    let land = states.isEmpty ? [] : rings(tables.counties(inStates: Set(states)).map(\.ugc), geometry: geometry)
     return MapOverlay(
       id: "weather-map-chosen",
       features: land.enumerated().map { MapOverlay.Feature(id: "chosen-\($0.offset)", geometry: .polygon($0.element), weight: 1) },

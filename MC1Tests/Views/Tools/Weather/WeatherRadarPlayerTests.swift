@@ -6,181 +6,101 @@ import UIKit
 
 @testable import MC1
 
-/// The loop on the Map's radar page: which picture is up, whatever arrives or ages out meanwhile
-/// (docs/MESHWX_UI.md §18.5).
+/// Play on the Map's radar page: which mark is up, and when a run ends (docs/MESHWX_UI.md §18.5).
 @Suite("Weather radar player")
 @MainActor
 struct WeatherRadarPlayerTests {
   typealias R = WeatherRadarFixture
 
-  /// The loop of pictures so many minutes old.
-  private func loop(_ minutesOld: [UInt32]) -> WeatherRadarLoop {
-    R.page(R.closest, minutesOld.map { R.picture(minutesOld: $0) }).loop
-  }
-
-  private func taken(_ minutesOld: UInt32) -> UInt32 {
-    MeshWXPresentation.unixMinutes(for: WeatherFormattingTests.now) - minutesOld
+  /// A run over pictures of Austin's own square so many minutes old.
+  private func run(_ minutesOld: [UInt32] = [48, 33, 18, 3]) throws -> WeatherRadarRun {
+    try #require(R.page(minutesOld.map { R.picture(minutesOld: $0) }).run)
   }
 
   @Test
-  func `Play starts at the oldest picture, and from a pause where it paused`() {
+  func `Play begins with the first mark a moment after the tap, and from a pause where it paused`() throws {
     let player = WeatherRadarPlayer()
-    let hour = loop([45, 30, 15, 0])
-    #expect(player.position(in: hour) == nil)
-    player.toggle(loop: hour)
-    #expect(player.isPlaying && player.position(in: hour) == taken(45))
-    player.advance(loop: hour)
-    #expect(player.position(in: hour) == taken(30))
-    player.toggle(loop: hour)
-    #expect(!player.isPlaying && player.position(in: hour) == taken(30))
-    player.toggle(loop: hour)
-    #expect(player.isPlaying && player.position(in: hour) == taken(30))
+    let hour = try run()
+    #expect(hour.marks.count == 4)
+    player.toggle(hour)
+    // The button is Pause at once, and the pictures at rest stay until the first mark.
+    #expect(player.isPlaying && player.mark == nil && player.seconds == 0.4)
+    player.advance()
+    #expect(player.mark == 0 && player.seconds == 0.8)
+    player.advance()
+    player.toggle(nil)
+    #expect(!player.isPlaying && player.mark == 1)
+    player.toggle(nil)
+    #expect(player.isPlaying && player.mark == 1)
   }
 
   @Test
-  func `the loop goes round, and pausing on the newest is at rest`() {
+  func `it goes round, longest on the last mark, and pausing there ends the run`() throws {
     let player = WeatherRadarPlayer()
-    let hour = loop([15, 0])
-    player.toggle(loop: hour)
-    player.advance(loop: hour)
-    #expect(player.position(in: hour) == taken(0))
-    player.toggle(loop: hour)
-    #expect(!player.isPlaying && player.shown == nil)
-    player.toggle(loop: hour)
-    player.advance(loop: hour)
-    player.advance(loop: hour)
-    #expect(player.position(in: hour) == taken(15))
+    let hour = try run([18, 3])
+    player.toggle(hour)
+    for _ in 0..<2 { player.advance() }
+    #expect(player.mark == 1 && player.seconds == 2)
+    player.advance()
+    #expect(player.mark == 0)
+    player.advance()
+    player.toggle(hour)
+    #expect(!player.isPlaying && player.run == nil && player.mark == nil)
   }
 
-  /// Leaving the page, the Map or the app pauses wherever the loop is.
   @Test
-  func `paused from outside on the newest, a newer picture is the one shown`() {
+  func `paused before the first mark the run is over`() throws {
     let player = WeatherRadarPlayer()
-    let hour = loop([45, 30, 15])
-    player.toggle(loop: hour)
-    player.advance(loop: hour)
-    player.advance(loop: hour)
-    #expect(player.isPlaying && player.position(in: hour) == taken(15))
+    player.toggle(try run())
     player.pause()
-    #expect(player.position(in: hour) == nil)
-    #expect(player.position(in: loop([45, 30, 15, 0])) == nil)
-    player.toggle(loop: hour)
-    #expect(player.position(in: hour) == taken(45))
+    #expect(player.run == nil && !player.isPlaying)
   }
 
   @Test
-  func `choosing a picture pauses, and choosing the newest is at rest`() {
+  func `a touch on the strip begins a run, choosing a mark pauses, and choosing the last ends it`() throws {
     let player = WeatherRadarPlayer()
-    let hour = loop([30, 15, 0])
-    player.toggle(loop: hour)
-    player.show(taken(15), loop: hour)
-    #expect(!player.isPlaying && player.position(in: hour) == taken(15))
-    player.show(taken(0), loop: hour)
-    #expect(player.shown == nil)
+    let hour = try run()
+    player.show(1, of: hour)
+    #expect(player.run == hour && player.mark == 1 && !player.isPlaying)
+    player.toggle(hour)
+    player.show(2, of: hour)
+    #expect(!player.isPlaying && player.mark == 2)
+    player.show(9, of: hour)
+    #expect(player.mark == 2)
+    player.show(3, of: hour)
+    #expect(player.run == nil)
   }
 
   @Test
-  func `a picture arriving keeps the position`() {
+  func `a run is fixed, whatever arrives`() throws {
     let player = WeatherRadarPlayer()
-    player.show(taken(15), loop: loop([30, 15, 5]))
-    #expect(player.position(in: loop([45, 30, 15, 5])) == taken(15))
-    #expect(player.position(in: loop([30, 15, 5, 0])) == taken(15))
+    let hour = try run()
+    player.show(1, of: hour)
+    let newer = try run([63, 48, 33, 18, 3])
+    #expect(newer != hour)
+    player.toggle(newer)
+    player.advance()
+    #expect(player.run == hour && player.mark == 2)
   }
 
   @Test
-  func `a picture that leaves the hour gives way to the oldest while playing and to rest while paused`() {
+  func `nothing plays without a run to play`() {
     let player = WeatherRadarPlayer()
-    player.toggle(loop: loop([60, 30, 15, 0]))
-    #expect(player.position(in: loop([30, 15, 0])) == taken(30))
-    player.advance(loop: loop([30, 15, 0]))
-    #expect(player.shown == taken(15))
+    player.toggle(nil)
+    player.show(0, of: nil)
+    player.advance()
+    #expect(!player.isPlaying && player.run == nil && player.mark == nil)
+  }
+
+  @Test
+  func `pause keeps the mark and reset goes back to the newest`() throws {
+    let player = WeatherRadarPlayer()
+    player.toggle(try run())
+    player.advance()
     player.pause()
-    #expect(player.position(in: loop([30, 0])) == nil)
-  }
-
-  @Test
-  func `with fewer than two pictures it stops, and a later one does not start it`() {
-    for left in [[], [UInt32(0)]] {
-      let player = WeatherRadarPlayer()
-      player.toggle(loop: loop([15, 0]))
-      player.advance(loop: loop(left))
-      #expect(!player.isPlaying && player.shown == nil)
-      #expect(player.position(in: loop([15, 0])) == nil)
-      player.toggle(loop: loop(left))
-      #expect(!player.isPlaying)
-    }
-  }
-
-  @Test
-  func `pause keeps the picture and reset goes back to the newest`() {
-    let player = WeatherRadarPlayer()
-    let hour = loop([30, 15, 0])
-    player.toggle(loop: hour)
-    player.pause()
-    #expect(!player.isPlaying && player.position(in: hour) == taken(30))
-    player.toggle(loop: hour)
+    #expect(!player.isPlaying && player.mark == 0)
     player.reset()
-    #expect(!player.isPlaying && player.position(in: hour) == nil)
-  }
-
-  // MARK: - A new square under the person's zoom
-
-  @Test
-  func `playing goes on from the same minute, and from the oldest without it`() {
-    let player = WeatherRadarPlayer()
-    let hour = loop([45, 30, 15, 0])
-    player.toggle(loop: hour)
-    player.advance(loop: hour)
-    #expect(player.position(in: hour) == taken(30))
-    let same = loop([30, 15, 0])
-    player.follow(loop: same)
-    #expect(player.isPlaying && player.position(in: same) == taken(30))
-    let without = loop([44, 14])
-    player.follow(loop: without)
-    #expect(player.isPlaying && player.position(in: without) == taken(44))
-    // On the newest it goes on from the newest.
-    player.advance(loop: without)
-    #expect(player.position(in: without) == taken(14))
-    player.follow(loop: hour)
-    #expect(player.isPlaying && player.position(in: hour) == taken(0))
-  }
-
-  @Test
-  func `playing stops on a square with fewer than two pictures`() {
-    for left in [[], [UInt32(15)]] {
-      let player = WeatherRadarPlayer()
-      player.toggle(loop: loop([15, 0]))
-      player.follow(loop: loop(left))
-      #expect(!player.isPlaying && player.shown == nil)
-    }
-  }
-
-  @Test
-  func `paused on an older picture stays on its minute, and goes to the newest without it`() {
-    let player = WeatherRadarPlayer()
-    player.show(taken(15), loop: loop([30, 15, 0]))
-    player.follow(loop: loop([45, 15, 5]))
-    #expect(!player.isPlaying && player.position(in: loop([45, 15, 5])) == taken(15))
-    player.follow(loop: loop([45, 30, 5]))
-    #expect(!player.isPlaying && player.shown == nil)
-    // The minute is forgotten: a picture of it that arrives later does not come up.
-    #expect(player.position(in: loop([45, 30, 15, 5])) == nil)
-  }
-
-  @Test
-  func `paused on what is the new square's newest is at rest, so the next picture to arrive is shown`() {
-    let player = WeatherRadarPlayer()
-    player.show(taken(15), loop: loop([30, 15, 0]))
-    player.follow(loop: loop([45, 30, 15]))
-    #expect(player.position(in: loop([45, 30, 15])) == nil)
-    #expect(player.position(in: loop([45, 30, 15, 0])) == nil)
-  }
-
-  @Test
-  func `at rest stays at rest`() {
-    let player = WeatherRadarPlayer()
-    player.follow(loop: loop([30, 15, 0]))
-    #expect(!player.isPlaying && player.shown == nil)
+    #expect(player.run == nil && player.mark == nil)
   }
 }
 
@@ -195,9 +115,9 @@ struct WeatherRadarLoopAskTests {
   static let ask = WeatherRadarLoopAsk(square: R.closest, request: request, sentAt: now)
 
   private func loop(_ minutesOld: [UInt32], receivedAfter seconds: [TimeInterval] = []) -> WeatherRadarLoop {
-    R.page(R.closest, minutesOld.enumerated().map { index, age in
+    WeatherRadarLoop.make(tile: R.closest, tiles: minutesOld.enumerated().map { index, age in
       R.picture(minutesOld: age, receivedAt: Self.now.addingTimeInterval(index < seconds.count ? seconds[index] : 0))
-    }).loop
+    }, now: Self.now)
   }
 
   @Test

@@ -32,26 +32,24 @@ struct WeatherMapPanelHeights: Equatable {
 /// The two heights of the panel on the radar page, in a room `available` high (docs/MESHWX_UI.md §18.3): resting,
 /// which is its header, and open, which is its header and its details. It is never higher than what it holds.
 struct WeatherRadarPanelHeights: Equatable {
-  /// The buttons over the map, down to the room.
+  /// The buttons over the map.
   static let top: CGFloat = 60
-  /// Between the panel and the room, for the map's own credits.
+  /// Over the panel, for the map's own credits.
   static let credits: CGFloat = 36
-  /// The least height of the room that is left between the two.
+  /// The least height of map that is left between the two.
   static let leastRoom: CGFloat = 200
 
   var available: CGFloat
-  /// The header as it is without a line longer than it reserves room for. The camera goes by this, so that no
-  /// answer moves the map.
+  /// The header as it is without a line longer than it reserves room for. What counts as on screen goes by this, so
+  /// that no answer changes it.
   var nominal: CGFloat
   /// The header as it is laid out, 0 before it has been.
   var header: CGFloat
   /// The tallest header since the page was opened at this text size and width.
   var tallestHeader: CGFloat = 0
-  /// The details as they are laid out, 0 when there are none.
+  /// The details (`WeatherRadarHeight`), 0 before they have been laid out.
   var details: CGFloat = 0
   var isAccessibilitySize = false
-
-  var hasDetails: Bool { details > 0 }
 
   /// The handle with the room over and under it.
   static let handle: CGFloat = 29
@@ -87,16 +85,16 @@ struct WeatherRadarPanelHeights: Equatable {
 
   /// At the accessibility sizes the header alone takes what there is, so the details may cover the map.
   var open: CGFloat {
-    guard hasDetails else { return resting }
     let whole = (header > 0 ? header : nominal) + details + WeatherMapView.switchHeight
     return max(resting, min(whole, isAccessibilitySize ? available - 56 : most))
   }
 
-  /// What the camera takes for the height of the panel.
-  func camera(isOpen: Bool) -> CGFloat {
-    if isAccessibilitySize { return capped(over: max(tallestHeader, header) > 0 ? max(tallestHeader, header) : nominal) }
-    let resting = nominal + WeatherMapView.switchHeight
-    return isOpen && hasDetails ? max(resting, min(resting + details, most)) : resting
+  /// The height of the resting panel as the camera and the view over it take it. Opened details lie over the map and
+  /// change neither.
+  var camera: CGFloat {
+    guard isAccessibilitySize else { return nominal + WeatherMapView.switchHeight }
+    let tallest = max(tallestHeader, header)
+    return capped(over: tallest > 0 ? tallest : nominal)
   }
 
   /// The panel under the finger: from one height to the other, so that nothing blank is pulled up.
@@ -106,7 +104,6 @@ struct WeatherRadarPanelHeights: Equatable {
 
   /// Whether the panel is open after a drag: at the height nearer to where it was heading.
   func release(from isOpen: Bool, predicted: CGFloat) -> Bool {
-    guard hasDetails else { return false }
     let target = (isOpen ? open : resting) + predicted
     return abs(open - target) < abs(resting - target)
   }
@@ -127,6 +124,38 @@ struct WeatherRadarPanelHeights: Equatable {
     let height = content + WeatherMapView.switchHeight
     return isAccessibilitySize ? min(height, most) : height
   }
+}
+
+/// How high a part of the radar page's panel is taken to be: at its highest since the page was opened at this width and
+/// text size, but for what a move of the map adds to details that are pulled up. That scrolls, so that no pan or zoom
+/// changes the height of the panel.
+struct WeatherRadarHeight: Equatable {
+  private(set) var taken: CGFloat = 0
+  /// As it is laid out at this moment, 0 before it has been.
+  private(set) var measured: CGFloat = 0
+  /// The width `taken` is for. Nil takes the next height as it is.
+  private var width: CGFloat?
+
+  /// - Parameter isHeld: the details are pulled up, and other ground has come on screen.
+  mutating func measured(_ size: CGSize, isHeld: Bool = false) {
+    measured = size.height
+    if size.width != width {
+      width = size.width
+      taken = size.height
+    } else if !isHeld {
+      taken = max(taken, size.height)
+    }
+  }
+
+  /// The page is opened, or laid out for another text size. What is on screen can be as high as before, and then
+  /// nothing reports it again, so the height it has is kept until something does.
+  mutating func startAnew() {
+    taken = measured
+    width = nil
+  }
+
+  /// Folded, the next pull goes as far as there is something to see.
+  mutating func folded() { taken = max(taken, measured) }
 }
 
 /// Whether the panel is over the foot of the map or at its side, the same on every page of the map, so that
@@ -153,25 +182,9 @@ struct WeatherMapLayout: Equatable {
   }
 }
 
-/// What a tap on the Radar button over the map does. Turning radar off takes a tap with its page open, so
-/// closing the page never loses the layer and one tap brings the page back.
-enum WeatherRadarButtonTap: Equatable {
-  case turnOn, openPage, turnOff
-
-  /// The button is lit while there is something of the radar to see: its page, or a picture on the map.
-  static func isLit(isOn: Bool, isPageOpen: Bool, hasPicture: Bool) -> Bool {
-    isPageOpen || (isOn && hasPicture)
-  }
-
-  static func make(isOn: Bool, isPageOpen: Bool) -> WeatherRadarButtonTap {
-    guard isOn else { return .turnOn }
-    return isPageOpen ? .turnOff : .openPage
-  }
-}
-
 /// Whether a tap on the map itself does anything.
 enum WeatherMapTap {
-  /// On the radar page none does: a stray one on an alert would take the page and its frame away.
+  /// On the radar page none does: a stray one on an alert would take the page away.
   static func counts(on focus: WeatherMapFocus, showsAlerts: Bool) -> Bool {
     showsAlerts && focus != .radar
   }
@@ -180,15 +193,15 @@ enum WeatherMapTap {
 /// What a tap on the round refresh button does. On the radar page it is the page's own ask, at every height
 /// of the panel; it never asks for the alert map from there.
 enum WeatherMapRefreshTap: Equatable {
-  /// No position, so no square to ask for: says why. Sends nothing.
+  /// No position, so no page to ask from: says why. Sends nothing.
   case sayNoPlace
   case askRadar
   /// The alert list or the map of the chosen states.
   case asToday
 
-  static func make(isRadarPage: Bool, hasPage: Bool) -> WeatherMapRefreshTap {
+  static func make(isRadarPage: Bool, hasPlace: Bool) -> WeatherMapRefreshTap {
     guard isRadarPage else { return .asToday }
-    return hasPage ? .askRadar : .sayNoPlace
+    return hasPlace ? .askRadar : .sayNoPlace
   }
 }
 
@@ -196,7 +209,8 @@ enum WeatherMapRefreshTap: Equatable {
 ///
 /// The map fills the screen; a panel over its foot holds the list of alerts in the chosen states, and
 /// becomes the alert, the state picker or the radar page when one is asked for. Nothing here pushes a
-/// screen, and the map frames whatever the panel is about, in the part of it the panel leaves free.
+/// screen, and the map frames whatever the panel is about, in the part of it the panel leaves free. On the radar
+/// page the map goes where the person takes it.
 ///
 /// The body works out the whole alert list, so it never reads the radar's player: a step of the loop would
 /// do that again. The canvas, the Radar button and the panel's header line read it.
@@ -204,20 +218,19 @@ struct WeatherMapView: View {
   @Environment(\.appTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.appState) private var appState
+  @Environment(\.mapColorSchemePreference) private var mapColorSchemePreference
+  @Environment(\.colorScheme) private var colorScheme
+  @AppStorage(AppStorageKey.mapStyleSelection.rawValue)
+  private var mapStyleSelection: MapStyleSelection = .standard
 
   let screen: WeatherPageScreen
   let onOpenNotifications: () -> Void
 
   @State private var camera = WeatherMapCamera()
-  /// Where the map is, for the Radar button and the canvas. Written each time the map comes to rest, so the
-  /// body never reads it.
-  @State private var watch = WeatherMapRestWatch()
-  /// The panel's header as it is laid out.
-  @State private var headerHeight: CGFloat = 0
-  /// The tallest header since the radar page was opened at this text size and width.
-  @State private var tallestHeader: CGFloat = 0
-  /// The radar page's details as they are laid out, 0 when there are none.
-  @State private var detailsHeight: CGFloat = 0
+  /// The panel's header, and the radar page's details under it.
+  @State private var header = WeatherRadarHeight()
+  @State private var details = WeatherRadarHeight()
   /// How far the panel has been dragged since the finger came down; positive is up.
   @State private var drag: CGFloat = 0
 
@@ -233,10 +246,6 @@ struct WeatherMapView: View {
 
   var body: some View {
     let list = screen.mapList
-    let page = screen.radarPage
-    let layer = WeatherMapRadarLayer.make(
-      page: page, isOn: model.mapShowsRadar, isPageOpen: model.mapFocus == .radar
-    )
     GeometryReader { proxy in
       let layout = WeatherMapLayout.make(
         size: proxy.size,
@@ -244,7 +253,7 @@ struct WeatherMapView: View {
         nominal: WeatherRadarPanelHeights.nominalHeader(rows: 1, at: dynamicTypeSize)
       )
       let isWide = layout.isWide
-      let radarHeights = isRadarPage ? radarHeights(in: proxy.size.height) : nil
+      let radarHeights = isRadarPage ? radarHeights(in: proxy.size.height, isWide: isWide) : nil
       let height = panelHeight(in: proxy.size.height, isWide: isWide, radar: radarHeights)
       let padding = padding(proxy, layout: layout, radar: radarHeights)
       ZStack(alignment: isWide ? .topLeading : .bottom) {
@@ -254,8 +263,8 @@ struct WeatherMapView: View {
         )
 
         WeatherMapCanvas(
-          screen: screen, key: sceneKey(list, layer: layer), layer: layer, loop: page?.loop ?? .empty,
-          camera: $camera, watch: $watch, onTap: { tapped($0, list: list) }, fitPadding: padding,
+          screen: screen, key: sceneKey(list), basemap: basemap, camera: $camera,
+          onTap: { tapped($0, list: list) }, view: radarView(proxy, layout: layout), fitPadding: padding,
           ornamentMargin: isWide
             ? Self.switchHeight : min(height, radarHeights.map { max($0.most, $0.resting) } ?? proxy.size.height * 0.6) + 8
         )
@@ -263,12 +272,12 @@ struct WeatherMapView: View {
         .accessibilityIdentifier("weather.map")
 
         scrim(proxy.safeAreaInsets.top + 34)
-        chips(hasPicture: layer?.picture != nil) { tapRadar(proxy, layout: layout, padding: padding) }
+        chips
           .padding(.leading, isWide ? layout.panelWidth + 12 : 0)
           .frame(maxHeight: .infinity, alignment: .top)
 
         if !isRadarPage, isWide || model.mapDetent != .full {
-          recenterButton(drawsRadar: layer != nil)
+          recenterButton
             .padding(.trailing, 16)
             .padding(.bottom, (isWide ? Self.switchHeight : height) + 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -277,8 +286,8 @@ struct WeatherMapView: View {
         WeatherMapPanel(
           screen: screen, list: list, isWide: isWide,
           isFolded: isFolded(isWide: isWide, height: height, peek: heights(in: proxy.size.height).peek),
-          onOpenNotifications: onOpenNotifications, onHeaderHeight: measured(header:),
-          onDetailsHeight: { detailsHeight = $0 },
+          onOpenNotifications: onOpenNotifications, onHeaderSize: { header.measured($0) },
+          onDetailsSize: { details.measured($0, isHeld: !isWide && model.isRadarOpen && model.isRadarGroundNew) },
           detailsBottom: radarHeights?.detailsBottom(isWide: isWide) ?? Self.switchHeight, onDrag: { drag = $0 },
           onRelease: { release($0, in: proxy.size.height, radar: radarHeights) }, onDragEnd: letGo,
           onShowRadar: showAskedRadar,
@@ -297,37 +306,24 @@ struct WeatherMapView: View {
         }
         .padding(isWide ? 6 : 0)
       }
-      // Also when a square without details folds them, which nobody's tap animates.
       .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: model.isRadarOpen)
       .onChange(of: isWide || model.isRadarOpen, initial: true) { _, isShown in
         model.areRadarDetailsShown = isShown
       }
-      .onChange(of: proxy.size.width) { tallestHeader = 0 }
     }
     .onChange(of: isRadarPage) {
-      tallestHeader = 0
+      startHeightsAnew()
       drag = 0
     }
-    .onChange(of: dynamicTypeSize) { tallestHeader = 0 }
-    .onAppear { model.isMapOnScreen = true }
-    .onDisappear {
-      model.isMapOnScreen = false
-      model.radarPlayer.pause()
+    .onChange(of: dynamicTypeSize) { startHeightsAnew() }
+    .onChange(of: model.isRadarOpen) { _, isOpen in
+      if !isOpen { details.folded() }
     }
+    .onDisappear { model.radarPlayer.pause() }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         WeatherMapRefreshButton(screen: screen)
       }
-    }
-    // The square a page shows is written down once shown, so a picture that arrives cannot move it.
-    .onChange(
-      of: WeatherRadarSettleKey(
-        pageID: screen.pageID, isOn: model.mapShowsRadar, square: model.radarSquare(forPageID: screen.pageID),
-        place: screen.place?.coordinate
-      ),
-      initial: true
-    ) { _, key in
-      if key.isOn { model.settleRadarSquare(forPageID: key.pageID) }
     }
     // The details of an alert that was only a shape on the map have arrived: show the alert.
     .onChange(of: list.alerts) { _, alerts in
@@ -349,14 +345,21 @@ struct WeatherMapView: View {
     theme.surfaces?.card ?? Color(.secondarySystemGroupedBackground)
   }
 
-  private func sceneKey(_ list: WeatherMapList, layer: WeatherMapRadarLayer?) -> WeatherMapSceneKey {
+  private func sceneKey(_ list: WeatherMapList) -> WeatherMapSceneKey {
     WeatherMapSceneKey(
       alerts: list.alerts, mapOnly: list.mapOnly, isMapOld: list.isMapOld(now: screen.now),
       selection: model.areaSelection(forPageID: screen.pageID), showsAlerts: model.mapShowsAlerts,
-      // The radar page's alerts go over the radar from the start, also while its place is being built.
-      drawsRadar: layer != nil || isRadarPage, radarSquare: isRadarPage ? nil : layer?.outline, place: screen.place,
+      showsStates: !isRadarPage, alertLook: isRadarPage ? .onRadarPage(basemap) : .colored, place: screen.place,
       subject: subject
     )
+  }
+
+  /// What the map under the radar looks like, by the maps' own setting and not the app's look.
+  private var basemap: WeatherRadarPalette.Basemap {
+    WeatherRadarPalette.Basemap(
+      style: mapStyleSelection,
+      isDarkMode: resolvedMapIsDark(preference: mapColorSchemePreference, colorScheme: colorScheme),
+      isOffline: !appState.offlineMapService.isNetworkAvailable)
   }
 
   /// What the panel is about now.
@@ -384,12 +387,12 @@ struct WeatherMapView: View {
   /// not about the chosen states: in their place the way back to the selected place is at the end of the row.
   ///
   /// Not a scroll view: one right under the bar brings the bar's own band back over the map.
-  private func chips(hasPicture: Bool, onRadar: @escaping () -> Void) -> some View {
+  private var chips: some View {
     ViewThatFits(in: .horizontal) {
-      chipRow(.whole, hasPicture: hasPicture, onRadar: onRadar)
-      chipRow(.noHomeSymbol, hasPicture: hasPicture, onRadar: onRadar)
-      chipRow(.noAlertsTitle, hasPicture: hasPicture, onRadar: onRadar)
-      chipRow(.noRadarTitle, hasPicture: hasPicture, onRadar: onRadar)
+      chipRow(.whole)
+      chipRow(.noHomeSymbol)
+      chipRow(.noAlertsTitle)
+      chipRow(.noRadarTitle)
     }
     // Bar buttons, and they stop growing where the bar's own do: past that three of them are three
     // ellipses. Pressing and holding one shows it large, as it does in a tab bar.
@@ -400,7 +403,7 @@ struct WeatherMapView: View {
   }
 
   /// - Parameter fit: what the radar page's row leaves out. On the other pages the name of the states is cut.
-  private func chipRow(_ fit: WeatherMapChipFit, hasPicture: Bool, onRadar: @escaping () -> Void) -> some View {
+  private func chipRow(_ fit: WeatherMapChipFit) -> some View {
     HStack(spacing: 8) {
       WeatherMapChip(
         title: L10n.Weather.Weather.TitleMenu.alerts, symbol: "exclamationmark.triangle.fill",
@@ -411,12 +414,10 @@ struct WeatherMapView: View {
       .accessibilityIdentifier("weather.map.alerts")
       // It stays while the page of a place just picked is being built.
       if screen.radar != .noCoordinate || model.build(for: screen.pageID) == nil {
-        WeatherRadarChip(
-          screen: screen, hasPicture: hasPicture, showsTitle: !isRadarPage || fit.showsRadarTitle, onTap: onRadar
-        )
+        WeatherRadarChip(screen: screen, showsTitle: !isRadarPage || fit.showsRadarTitle, onTap: tapRadar)
       }
       if isRadarPage {
-        if model.radarLook(forPageID: screen.pageID)?.offersWayHome == true {
+        if screen.radarPage?.offersWayHome == true {
           wayHome(showsSymbol: fit.showsHomeSymbol)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -432,14 +433,14 @@ struct WeatherMapView: View {
     }
   }
 
-  /// "Back to Austin", while the frame is somewhere else or the map is far out. Sends nothing.
+  /// "Back to Austin", while the place is off the screen or the map is far out. Sends nothing.
   private func wayHome(showsSymbol: Bool) -> some View {
     let isPhone = screen.pageID == WeatherPage.myLocationID
     return WeatherMapChip(
       title: L10n.Weather.Weather.Radar.backTo(screen.town ?? L10n.Weather.Weather.Place.thisLocation),
       symbol: showsSymbol ? (isPhone ? "location.fill" : "mappin") : nil, isOn: false
     ) {
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { _ = model.showRadarHome() }
+      withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.showRadarHome() }
     }
     .accessibilityIdentifier("weather.map.recenter")
   }
@@ -447,7 +448,7 @@ struct WeatherMapView: View {
   /// Brings back what the panel is about, once the map has been moved by hand. The radar page has its way back in
   /// the row over the map.
   @ViewBuilder
-  private func recenterButton(drawsRadar: Bool) -> some View {
+  private var recenterButton: some View {
     if camera.isHeld {
       Button {
         camera.recenter()
@@ -459,7 +460,7 @@ struct WeatherMapView: View {
           .contentShape(.circle)
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(L10n.Weather.Weather.Map.show(screen.framedName(drawsRadar: drawsRadar)))
+      .accessibilityLabel(L10n.Weather.Weather.Map.show(screen.framedName))
       .accessibilityIdentifier("weather.map.recenter")
     }
   }
@@ -470,17 +471,19 @@ struct WeatherMapView: View {
     WeatherMapPanelHeights(available: available, peek: peekHeight)
   }
 
-  private func radarHeights(in available: CGFloat) -> WeatherRadarPanelHeights {
+  private func radarHeights(in available: CGFloat, isWide: Bool) -> WeatherRadarPanelHeights {
     WeatherRadarPanelHeights(
       available: available, nominal: WeatherRadarPanelHeights.nominalHeader(rows: radarRows, at: dynamicTypeSize),
-      header: headerHeight, tallestHeader: tallestHeader, details: screen.hasRadarDetails ? detailsHeight : 0,
+      // The card at the side grows and does not shrink.
+      header: isWide ? header.taken : header.measured, tallestHeader: header.taken, details: details.taken,
       isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
     )
   }
 
-  private func measured(header height: CGFloat) {
-    headerHeight = height
-    tallestHeader = max(tallestHeader, height)
+  /// The radar page is opened, or laid out for another text size. Another width reports itself.
+  private func startHeightsAnew() {
+    header.startAnew()
+    details.startAnew()
   }
 
   private func panelHeight(in available: CGFloat, isWide: Bool, radar: WeatherRadarPanelHeights?) -> CGFloat {
@@ -513,7 +516,7 @@ struct WeatherMapView: View {
   }
 
   /// The radar page's panel goes to one of its two heights also when the system took the drag away, which is no
-  /// release: it would stay over the frame. After a release there is nothing left to do.
+  /// release: it would stay between the two. After a release there is nothing left to do.
   private func letGo() {
     guard isRadarPage, drag != 0 else { return }
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { drag = 0 }
@@ -524,7 +527,14 @@ struct WeatherMapView: View {
   private func padding(
     _ proxy: GeometryProxy, layout: WeatherMapLayout, radar: WeatherRadarPanelHeights?
   ) -> UIEdgeInsets {
-    if let radar { return radarPadding(proxy, layout: layout, panel: radar.camera(isOpen: model.isRadarOpen)) }
+    if radar != nil {
+      // As much on every side as the shared map leaves at the top and at the left at least, so that the middle of
+      // what the camera frames is the middle of the view.
+      let edges = radarEdges(proxy, layout: layout)
+      return UIEdgeInsets(
+        top: edges.top + Self.viewMargin, left: edges.left + Self.viewMargin, bottom: edges.bottom + Self.viewMargin,
+        right: edges.right + Self.viewMargin)
+    }
     let top = proxy.safeAreaInsets.top + 60
     guard !layout.isWide else {
       return UIEdgeInsets(top: top, left: layout.panelWidth + 24, bottom: Self.switchHeight + 24, right: 24)
@@ -534,16 +544,28 @@ struct WeatherMapView: View {
     return UIEdgeInsets(top: top, left: 16, bottom: bottom, right: 16)
   }
 
-  /// The edges of the radar page's room, all of them past the safe area, so that the frame and the map go by
-  /// the same ones.
-  private func radarPadding(_ proxy: GeometryProxy, layout: WeatherMapLayout, panel: CGFloat) -> UIEdgeInsets {
-    WeatherRadarPanelHeights.padding(
+  private static let viewMargin: CGFloat = 20
+
+  /// What lies over the map round the part the person sees with the radar panel resting.
+  private func radarEdges(_ proxy: GeometryProxy, layout: WeatherMapLayout) -> UIEdgeInsets {
+    var heights = radarHeights(in: proxy.size.height, isWide: layout.isWide)
+    // The header on screen is another page's.
+    if !isRadarPage { (heights.header, heights.tallestHeader) = (0, 0) }
+    return WeatherRadarPanelHeights.edges(
       safeArea: UIEdgeInsets(
         top: proxy.safeAreaInsets.top, left: proxy.safeAreaInsets.leading, bottom: proxy.safeAreaInsets.bottom,
         right: proxy.safeAreaInsets.trailing
       ),
-      layout: layout, panel: panel
+      layout: layout, panel: heights.camera
     )
+  }
+
+  /// That part, in the points of the map, which reaches past the safe area. Everything the radar page says is about it.
+  private func radarView(_ proxy: GeometryProxy, layout: WeatherMapLayout) -> CGRect {
+    let whole = CGSize(
+      width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
+      height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
+    return CGRect(origin: .zero, size: whole).inset(by: radarEdges(proxy, layout: layout))
   }
 
   // MARK: - Actions
@@ -552,33 +574,26 @@ struct WeatherMapView: View {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.showInPanel(focus) }
   }
 
-  /// The Radar button (`WeatherToolModel.openRadar(on:camera:watch:resting:present:)`).
-  private func tapRadar(_ proxy: GeometryProxy, layout: WeatherMapLayout, padding: UIEdgeInsets) {
-    guard WeatherRadarButtonTap.make(isOn: model.mapShowsRadar, isPageOpen: isRadarPage) != .turnOff else {
-      model.mapShowsRadar = false
-      closeRadar()
-      return
-    }
-    // The header on screen is another page's.
-    var resting = radarHeights(in: proxy.size.height)
-    (resting.header, resting.tallestHeader) = (0, 0)
+  /// The Radar button: the page opens on the home view while the map stands where the app put it, and on what the map
+  /// shows otherwise.
+  private func tapRadar() {
+    guard !isRadarPage else { return closeRadar() }
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-      model.openRadar(
-        on: screen.pageID, camera: camera, watch: watch,
-        resting: radarPadding(proxy, layout: layout, panel: resting.camera(isOpen: false)), present: padding)
+      model.tapRadarButton(isMapUntouched: camera.isUntouched(on: model.mapFocus))
     }
   }
 
   /// X, and the Radar button with its page open: back to the list, on the map as it is.
   private func closeRadar() {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-      model.closeRadar(on: screen.pageID, camera: &camera, watch: &watch)
+      model.closeRadar()
+      camera.stay(on: subject)
     }
   }
 
   /// Show, under the Get button.
   private func showAskedRadar() {
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { _ = model.showAskedRadar() }
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.showAskedRadar() }
   }
 
   /// A tap on the map: the alert there.
@@ -601,29 +616,23 @@ struct WeatherMapView: View {
 }
 
 extension WeatherRadarPanelHeights {
-  /// The edges of the radar page's room (docs/MESHWX_UI.md §18.2).
+  /// What lies over the map round the part the person sees (docs/MESHWX_UI.md §18.2): the bar, the resting panel or
+  /// the one at the side, and the Now / Map switch. The buttons lie over that part.
   ///
   /// - Parameters:
   ///   - safeArea: of the whole map.
-  ///   - panel: `camera(isOpen:)`.
-  static func padding(safeArea: UIEdgeInsets, layout: WeatherMapLayout, panel: CGFloat) -> UIEdgeInsets {
-    let top = safeArea.top + Self.top
-    guard !layout.isWide else {
-      return UIEdgeInsets(
-        top: top, left: safeArea.left + layout.panelWidth + 24, bottom: WeatherMapView.switchHeight + 24,
-        right: safeArea.right + 24
-      )
+  ///   - panel: `camera`.
+  static func edges(safeArea: UIEdgeInsets, layout: WeatherMapLayout, panel: CGFloat) -> UIEdgeInsets {
+    var edges = safeArea
+    if layout.isWide {
+      // The panel has a margin of 6 on either side.
+      edges.left += layout.panelWidth + 12
+      edges.bottom += WeatherMapView.switchHeight
+    } else {
+      edges.bottom += panel
     }
-    return UIEdgeInsets(
-      // The least the shared map leaves at the left.
-      top: top, left: safeArea.left + 20, bottom: panel + safeArea.bottom + credits, right: safeArea.right + 16
-    )
+    return edges
   }
-}
-
-extension WeatherRadarLook {
-  /// The way back to the place is worth a button: the frame is somewhere else, or the map is far out.
-  var offersWayHome: Bool { !isHome || isFar }
 }
 
 /// What the row over the map gives up, one thing after another, until it fits: on the radar page the way home has
@@ -636,125 +645,95 @@ private enum WeatherMapChipFit {
   var showsRadarTitle: Bool { self != .noRadarTitle }
 }
 
-/// When what the radar is about has to be written down: on another page, when radar comes on, and when the
-/// place moves. The page id counts by itself, since two places can share a square.
-private struct WeatherRadarSettleKey: Equatable {
-  var pageID: String
-  var isOn: Bool
-  var square: MeshWXRadarTile?
-  var place: MeshWXCoordinate?
+/// What of the radar is on the map, and on which.
+private struct WeatherRadarCanvasKey: Equatable {
+  /// Nil takes the radar off the map: with its page closed neither veil nor rain is drawn.
+  var rest: WeatherRadarMosaic.Key?
+  var film: WeatherRadarRun.Key?
+  var mark: Int?
+  var basemap: WeatherRadarPalette.Basemap
 }
 
-/// The pictures of a loop to draw ahead, and in which line.
-private struct WeatherMapLoopKey: Equatable {
-  var frames: [WeatherStoredRadarTile]
-  var isBox: Bool
-}
-
-/// The map itself: the scenery and the rain, drawn apart and put on the map together.
+/// The map itself: the scenery, and the radar in a layer of its own.
+///
+/// On the radar page the map is the person's (docs/MESHWX_UI.md §18.2). The one way the app moves it is a trip the
+/// model asks for, in `travel(to:)`. A map that comes to rest tells the model what it shows, and raises nothing.
 private struct WeatherMapCanvas: View {
   let screen: WeatherPageScreen
   let key: WeatherMapSceneKey
-  /// The radar at rest, with the newest picture.
-  let layer: WeatherMapRadarLayer?
-  /// The last hour of the page's square.
-  let loop: WeatherRadarLoop
+  let basemap: WeatherRadarPalette.Basemap
   @Binding var camera: WeatherMapCamera
-  /// Only closures and the label read it.
-  @Binding var watch: WeatherMapRestWatch
   let onTap: (MeshWXCoordinate) -> Void
+  /// The part of the map the person sees over the resting radar panel, in the map's own points.
+  let view: CGRect
   let fitPadding: UIEdgeInsets
   let ornamentMargin: CGFloat
 
   @State private var scenery: WeatherMapScenery?
-  /// The radar on the map. Until the next picture is ready, this one stays.
-  @State private var radar: [MapOverlay]?
-  /// `layer` as last drawn.
-  @State private var still: [MapOverlay]?
-  /// The pictures of the last hour by square and minute, each drawn once: a step only swaps them.
-  @State private var pictures: [MeshWXRadarTile: [UInt32: [MapOverlay]]] = [:]
-  /// Of the whole map.
-  @State private var size = CGSize.zero
-  /// Raised when the map comes to rest with the person's gesture still to be judged.
-  @State private var rests = 0
-  /// Raised when that has not been judged in good time.
-  @State private var overdue = 0
-  /// Raised when the map has rested for long enough after a gesture.
-  @State private var waited = 0
-  /// Raised when a move of the app's own has brought no rest in good time.
-  @State private var glided = 0
+  @State private var layer = WeatherRadarMapLayer()
+  /// The marks of the run under way, or of the one Play would begin, made ahead.
+  @State private var film: WeatherRadarFilm?
+  /// The radar through the shared overlays, for `WeatherRadarMapLayer.Way.overlays` alone.
+  @State private var overlays: [MapOverlay] = []
 
-  private var motion: WeatherRadarMotion { screen.model.radarMotion }
-  /// What the map frames, with the radar page open and its place built. Worked out from the look each time, so
-  /// that none is left behind when the page is closed.
-  private var course: WeatherRadarCourse {
-    let look = key.subject.focus == .radar && screen.model.mapFocus == .radar
-      ? screen.model.radarLook(forPageID: screen.pageID) : nil
-    return WeatherRadarCourse(
-      target: look.map(WeatherMapTarget.init), pageID: screen.pageID, openings: key.subject.openings, cuts: motion.cuts,
-      padding: fitPadding, size: size
-    )
+  private var model: WeatherToolModel { screen.model }
+  private var player: WeatherRadarPlayer { model.radarPlayer }
+  private var isRadarPage: Bool { model.mapFocus == .radar }
+
+  /// The trip the model asks for, once it is known where it ends.
+  private var trip: WeatherMapTrip? {
+    guard isRadarPage, let trip = model.mapTrip, model.destination(of: trip) != nil else { return nil }
+    return trip
   }
 
-  private var player: WeatherRadarPlayer { screen.model.radarPlayer }
-
   var body: some View {
-    let position = player.position(in: loop)
-    let isRadarPage = key.subject.focus == .radar
-    let isLoopInUse = layer != nil && loop.canPlay && (isRadarPage || position != nil)
-    let course = course
-    // While the person has the map, and until it goes to the square, a change of the room moves nothing.
-    let isSteered = motion.phase == .gliding || motion.phase == .still
-    let ahead = WeatherMapLoopKey(frames: isLoopInUse ? loop.frames : [], isBox: layer?.isBox ?? false)
+    let shapes = isRadarPage ? model.radarShapes : nil
+    let run = isRadarPage ? player.run ?? screen.radarPage?.run : nil
+    let drawn = WeatherRadarCanvasKey(
+      rest: shapes?.key, film: film?.key, mark: film?.key == player.run?.key ? player.mark : nil, basemap: basemap)
     WeatherAlertMapView(
-      // Alerts drawn to go over the radar reach the map with all of its overlays, empty ones if the
-      // cells are not ready: one made later would be stacked over the alerts.
-      drawing: scenery?.drawing(radar: radar ?? WeatherRadarDrawing.mapOverlays(nil)) ?? WeatherMapDrawing(),
-      isInteractive: true, onTap: onTap, fitPadding: fitPadding, ornamentMargin: ornamentMargin,
-      holdsCamera: camera.isHeld, frameRequest: camera.frameRequest,
+      drawing: scenery?.drawing(radar: overlays) ?? WeatherMapDrawing(), isInteractive: true, onTap: onTap,
+      fitPadding: fitPadding, ornamentMargin: ornamentMargin, holdsCamera: camera.isHeld,
+      frameRequest: camera.frameRequest,
       onUserCameraMove: {
-        watch.began(camera: camera)
-        if !camera.isHeld || camera.isParked { camera.moved() }
-        if isRadarPage { motion.beginMoving() }
+        camera.moved()
+        model.radarMoveBegan()
       },
-      // Also after the app's own moves, so it chooses nothing by itself. The shared map reports a rest at once
-      // and the beginning of a gesture a turn later, so this waits a turn too: a gesture that is over within
-      // one would otherwise end before it began.
-      onSettle: { room in DispatchQueue.main.async { settled(room, padding: fitPadding) } },
-      onUserCameraSettle: followMap, target: isSteered ? course.target : nil, framesTargetOnly: isRadarPage,
-      onTargetFrame: { motion.glide() }, locksNorth: true, allowsPitch: false
+      spot: isRadarPage ? camera.destination?.spot(in: view.size) : nil, layer: layer, framesDrawing: !isRadarPage,
+      // The shared map reports a rest at once and the beginning of a gesture a turn later, so this waits a turn too: a
+      // gesture that is over within one would otherwise end before it began. A camera set within the report would
+      // count as the person's own.
+      onSettle: { ground in DispatchQueue.main.async { settled(on: ground) } }
     )
-    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-    .overlay {
-      if let target = course.target {
-        WeatherRadarFrameView(screen: screen, target: target, course: course, watch: $watch)
+    .onAppear {
+      layer.view = view
+      model.readRadarGround = { [weak layer] in layer?.ground() }
+      // Only a map made anew has to be taken to what was left. One that was under a pushed screen or another tab still
+      // stands there, turned and tilted as the person has it.
+      if layer.mapView == nil { model.resumeRadarMap() }
+    }
+    .onChange(of: view) {
+      layer.view = view
+      // A map that stays where it is shows other ground in another room. One the app has placed is framed anew in
+      // another size of the whole map, and comes to rest once more.
+      DispatchQueue.main.async { readGround() }
+    }
+    .onChange(of: isRadarPage) { _, isOpen in
+      // Opened on a map that stays: there is no rest to wait for.
+      if isOpen, model.mapTrip == nil { readGround() }
+    }
+    .onChange(of: trip, initial: true) { _, trip in
+      if let trip, let destination = model.destination(of: trip) { travel(to: destination) }
+    }
+    .onChange(of: drawn, initial: true) { _, drawn in draw(drawn, shapes) }
+    .task(id: run?.key) {
+      guard let run else {
+        film = nil
+        return
       }
+      let made = await Task.detached(priority: .userInitiated) { WeatherRadarFilm(run) }.value
+      if !Task.isCancelled { film = made }
     }
-    .onAppear { motion.steer(from: nil, to: course, camera: &camera) }
-    .onChange(of: course) { old, new in motion.steer(from: old, to: new, camera: &camera) }
-    .task(id: rests) {
-      guard rests > 0 else { return }
-      try? await Task.sleep(for: WeatherRadarMotion.overdue)
-      if !Task.isCancelled { overdue += 1 }
-    }
-    // From here and not from the tasks, which keep the values they started with.
-    .onChange(of: overdue) {
-      if motion.phase == .moving { followMap() }
-    }
-    .task(id: motion.waits) {
-      guard motion.phase == .waiting else { return }
-      try? await Task.sleep(for: WeatherRadarMotion.wait)
-      if !Task.isCancelled { waited += 1 }
-    }
-    .onChange(of: waited) {
-      if motion.endWait(course: course, watch: watch, camera: &camera) { land() }
-    }
-    .task(id: motion.glides) {
-      guard motion.phase == .gliding else { return }
-      try? await Task.sleep(for: WeatherRadarMotion.overdue)
-      if !Task.isCancelled { glided += 1 }
-    }
-    .onChange(of: glided) { endGlide() }
     .task(id: key) {
       let key = key
       let made = await Task.detached(priority: .userInitiated) {
@@ -762,96 +741,124 @@ private struct WeatherMapCanvas: View {
         return WeatherMapScene.make(key, tables: .shared, geometry: .shared)
       }.value
       guard !Task.isCancelled else { return }
-      // Made before the page of its place was built: the drawing with the place follows.
-      guard screen.model.isCurrent(made.subject) else { return }
       scenery = made
       // In the same update, so the map frames the new drawing and never the old one first. The radar page's
       // frames nothing.
       camera.landed(made.subject)
     }
-    .task(id: layer) {
-      let layer = layer
-      let made = await Task.detached(priority: .userInitiated) {
-        WeatherMapRadarOverlays(overlays: WeatherRadarDrawing.mapOverlays(layer))
-      }.value
-      guard !Task.isCancelled else { return }
-      still = made.overlays
-      showPicture()
-    }
-    .task(id: ahead) {
-      let (frames, isBox) = (ahead.frames, ahead.isBox)
-      let made = await Task.detached(priority: .userInitiated) {
-        frames.map { frame in
-          let layer = WeatherMapRadarLayer(outline: frame.tile, isBox: isBox, picture: frame.radar)
-          return (frame.takenMinutes, WeatherMapRadarOverlays(overlays: WeatherRadarDrawing.mapOverlays(layer)))
-        }
-      }.value
-      guard !Task.isCancelled else { return }
-      pictures = frames.first.map {
-        [$0.tile: Dictionary(uniqueKeysWithValues: made.map { ($0, $1.overlays) })]
-      } ?? [:]
-      showPicture()
-    }
-    .onChange(of: position) { showPicture() }
     .task(id: player.isPlaying) { await play() }
   }
 
+  // MARK: - Where the map is
+
   /// The map came to rest, whoever moved it.
-  private func settled(_ room: WeatherRadarRoom, padding: UIEdgeInsets) {
-    watch.settled(room, padding: padding)
-    switch motion.phase {
-    case .moving: rests += 1
-    case .waiting: motion.beginWaiting()
-    // A turn later: a finger that catches the map ends the move, and its gesture is reported right after.
-    case .gliding: DispatchQueue.main.async { endGlide() }
-    case .still: break
+  private func settled(on ground: WeatherRadarGround?) {
+    camera.settled()
+    guard isRadarPage else { return }
+    if camera.trip == nil {
+      guard let ground else { return }
+      if camera.isUnderWay {
+        // The end of the turn before the trip, or of the trip before this one.
+        guard isThere(ground) else { return }
+        camera.arrived()
+      }
+      model.radarCameToRest(on: ground)
+    } else if !camera.isTurning {
+      // It was asked for while the map drifted.
+      setOut()
     }
   }
 
-  /// The person's gesture came to rest: the radar page's square follows it, and the map waits before it goes
-  /// there. With another gesture begun meanwhile, that one's rest decides.
-  private func followMap() {
-    guard !watch.isMoving else { return }
-    let rest = watch.userSettled(camera: camera, subject: key.subject)
-    guard key.subject.focus == .radar else { return }
-    screen.model.followMap(rest, forPageID: screen.pageID)
+  /// The ground on screen without a rest to tell of it. A map on a trip comes to rest.
+  private func readGround() {
+    guard isRadarPage, model.mapTrip == nil, camera.trip == nil, !camera.isUnderWay,
+          let ground = layer.ground() else { return }
+    model.radarCameToRest(on: ground, atOnce: true)
+    if camera.isMoving { model.radarMoveBegan() }
   }
 
-  private func endGlide() {
-    if motion.endGlide(course: course, watch: watch, camera: &camera) { land() }
+  /// The one place the app moves the radar page's map.
+  private func travel(to destination: WeatherMapCamera.Destination) {
+    camera.plan(destination)
+    model.radarSetsOut(for: .flat(destination.spot(in: view.size), size: view.size))
+    if !camera.isMoving { setOut() }
   }
 
-  private func land() {
-    screen.model.radarCameToRest(forPageID: screen.pageID)
+  /// Turns the map north up and flat, if it is not, and then goes. A touch meanwhile ends the trip.
+  private func setOut() {
+    let number = camera.trips
+    camera.turn()
+    layer.straighten { isStraight in
+      guard camera.trips == number, camera.trip != nil else { return }
+      if isStraight {
+        let start = layer.ground()
+        camera.go()
+        Task { await watchTrip(from: start) }
+      } else {
+        camera.drop()
+        if let ground = layer.ground() { model.radarCameToRest(on: ground) }
+      }
+    }
   }
 
-  /// Puts the picture the player is on over the scenery, or the newest at rest. It reads the player and the
-  /// page through the model, since it also runs from tasks that keep the values they started with.
-  private func showPicture() {
-    guard let page = screen.radarPage, let position = player.position(in: page.loop) else {
-      radar = still
+  /// The map shows what it was taken to, to within what nobody sees.
+  private func isThere(_ ground: WeatherRadarGround) -> Bool {
+    guard let spot = camera.destination?.spot(in: layer.view.size) else { return true }
+    let scale = spot.pointsPerDegree
+    let up = WeatherRadarMercator.up(ground.middle.latitude) - WeatherRadarMercator.up(spot.middle.latitude)
+    let aside = (ground.middle.longitude - spot.middle.longitude).remainder(dividingBy: 360)
+    return hypot(up, aside) * scale < 2 && abs(ground.pointsPerDegree / scale - 1) < 0.01
+  }
+
+  /// Ends a trip that no rest at its destination ends: the map was there already, a touch has stopped it, or the
+  /// destination cannot be framed. It is over once the map stands still, and one that has not moved yet is given a
+  /// second to set out.
+  private func watchTrip(from start: WeatherRadarGround?) async {
+    let number = camera.trips
+    var last = start
+    for look in 1... {
+      try? await Task.sleep(for: .milliseconds(300))
+      guard camera.trips == number, camera.isUnderWay else { return }
+      let ground = layer.ground()
+      let isStill = ground == last && (ground != start || look > 3)
+      last = ground
+      guard isStill || ground.map(isThere) == true else { continue }
+      camera.arrived()
+      if isRadarPage, let ground { model.radarCameToRest(on: ground) }
       return
     }
-    if let picture = pictures[page.square]?[position] { radar = picture }
   }
 
-  /// One picture after another until paused. The hour can change while it plays, so each turn reads it again.
+  // MARK: - What is on it
+
+  private func draw(_ drawn: WeatherRadarCanvasKey, _ shapes: WeatherRadarShapes?) {
+    if WeatherRadarMapLayer.way == .overlays {
+      let blocks = drawn.mark.flatMap { mark in film.map { $0.marks[mark].blocks } } ?? shapes?.blocks
+      overlays = blocks.map { WeatherRadarDrawing.mapOverlays($0, on: drawn.basemap) } ?? []
+      return
+    }
+    guard let shapes else { return layer.clear() }
+    layer.show(on: drawn.basemap)
+    layer.show(rest: shapes)
+    // Off the marks before they are emptied, and on them once they are there.
+    if drawn.mark == nil { layer.show(mark: nil) }
+    layer.prepare(film)
+    layer.show(mark: drawn.mark)
+  }
+
+  /// One mark after another until paused. A run is fixed, and a move of the map does not stop it.
   private func play() async {
     while !Task.isCancelled, player.isPlaying {
-      let loop = screen.radarPage?.loop ?? .empty
-      if let strip = WeatherRadarStrip(loop: loop), let position = player.position(in: loop) {
-        try? await Task.sleep(for: .seconds(strip.seconds(for: position)))
-        guard !Task.isCancelled, player.isPlaying else { return }
+      try? await Task.sleep(for: .seconds(player.seconds))
+      // The panel never tells the time of a mark that is not on the map. The shared overlays wait for the map to rest.
+      while !Task.isCancelled, player.isPlaying,
+            film?.key != player.run?.key || (WeatherRadarMapLayer.way == .overlays && camera.isMoving) {
+        try? await Task.sleep(for: .milliseconds(50))
       }
-      player.advance(loop: screen.radarPage?.loop ?? .empty)
+      guard !Task.isCancelled else { return }
+      player.advance()
     }
   }
-}
-
-/// Carries overlays out of the task that makes them. `@unchecked Sendable` for the reason
-/// ``WeatherMapDrawing`` is.
-private struct WeatherMapRadarOverlays: @unchecked Sendable {
-  let overlays: [MapOverlay]
 }
 
 /// Keeps what scrolls inside the radar page's card at the side of the map: a scroll view draws on into the safe area
@@ -864,33 +871,24 @@ private struct WeatherRadarCardClip: Shape {
   }
 }
 
-/// The Radar button over the map: the time of the picture on the map while its page is closed, and "Radar" with
-/// the page open and when there is no picture. A view of its own, so that a step of the loop redraws it alone.
+/// The Radar button over the map, lit while its page is open. A view of its own, so that a step of the loop redraws it
+/// alone.
 private struct WeatherRadarChip: View {
   let screen: WeatherPageScreen
-  let hasPicture: Bool
   let showsTitle: Bool
   let onTap: () -> Void
 
   var body: some View {
     let model = screen.model
-    let page = screen.radarPage
-    let isPageOpen = model.mapFocus == .radar
-    let shown = model.radarPlayer.position(in: page?.loop ?? .empty)
-    let label = WeatherCopy.radarButton(
-      isOn: model.mapShowsRadar, isPageOpen: isPageOpen, page: page, shown: shown, now: screen.now,
-      calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
-    )
-    let header = WeatherCopy.radarHeader(
-      page: page, shown: shown, isPlaying: model.radarPlayer.isPlaying, isSpoken: true, now: screen.now,
-      calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
-    )
-    let isLit = WeatherRadarButtonTap.isLit(isOn: model.mapShowsRadar, isPageOpen: isPageOpen, hasPicture: hasPicture)
+    let isOpen = model.mapFocus == .radar
     WeatherMapChip(
-      title: label.text, symbol: "cloud.rain.fill", isOn: isLit, showsTitle: showsTitle, isWhole: label.isTime,
-      isCaution: label.isCaution, spoken: L10n.Weather.Weather.Radar.title, action: onTap
+      title: L10n.Weather.Weather.Radar.title, symbol: "cloud.rain.fill", isOn: isOpen, showsTitle: showsTitle,
+      action: onTap
     )
-    .accessibilityValue(isLit ? header.text : "")
+    .accessibilityValue(isOpen ? WeatherCopy.radarHeader(
+      page: screen.radarPage, run: model.radarPlayer.run, mark: model.radarPlayer.mark, isSpoken: true, now: screen.now,
+      calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
+    ).text : "")
     .accessibilityIdentifier("weather.map.radar")
   }
 }
@@ -903,11 +901,6 @@ private struct WeatherMapChip: View {
   /// Off, only the symbol is seen. The name stays for VoiceOver.
   var showsTitle = true
   var symbolTrails = false
-  /// The title is never cut; in a narrow row the other buttons give way.
-  var isWhole = false
-  var isCaution = false
-  /// What VoiceOver and the large content viewer call the button, when that is not `title`.
-  var spoken: String?
   let action: () -> Void
 
   var body: some View {
@@ -917,8 +910,6 @@ private struct WeatherMapChip: View {
         if showsTitle {
           Text(title)
             .lineLimit(1)
-            .monospacedDigit()
-            .fixedSize(horizontal: isWhole, vertical: false)
         }
         if let symbol, symbolTrails { Image(systemName: symbol).font(.caption2.weight(.bold)) }
       }
@@ -926,14 +917,14 @@ private struct WeatherMapChip: View {
       .foregroundStyle(isOn ? AnyShapeStyle(Color(.systemBackground)) : AnyShapeStyle(.primary))
       .padding(.horizontal, 14)
       .frame(minHeight: 40)
-      .modifier(WeatherMapChipGround(isOn: isOn, isCaution: isCaution))
+      .modifier(WeatherMapChipGround(isOn: isOn))
       .contentShape(.capsule)
     }
     .buttonStyle(.plain)
     .accessibilityShowsLargeContentViewer {
-      if let symbol { Label(spoken ?? title, systemImage: symbol) } else { Text(spoken ?? title) }
+      if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
     }
-    .accessibilityLabel(spoken ?? title)
+    .accessibilityLabel(title)
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }
@@ -941,12 +932,10 @@ private struct WeatherMapChip: View {
 /// Solid when on: under glass a white capsule turns the gray of a button that cannot be tapped.
 private struct WeatherMapChipGround: ViewModifier {
   let isOn: Bool
-  /// The picture on the map is old: the ground turns, since caution-colored words on it cannot be read.
-  let isCaution: Bool
 
   func body(content: Content) -> some View {
     if isOn {
-      content.background(isCaution ? Color.weatherCaution : Color.primary, in: .capsule)
+      content.background(Color.primary, in: .capsule)
     } else {
       content.liquidGlass(in: .capsule)
     }
@@ -960,19 +949,12 @@ extension WeatherPageScreen {
     placeName.map { String($0.prefix { $0 != "," }) }
   }
 
-  /// What the map frames, for the button that frames it: the alert that is open, the place while the map
-  /// is on the radar's square, else the chosen states.
-  func framedName(drawsRadar: Bool) -> String {
+  /// What the map frames, for the button that frames it: the alert that is open, else the chosen states.
+  var framedName: String {
     switch model.mapFocus {
-    case let .alert(identity):
-      return WeatherFormatting.eventName(identity.event, tables: .shared)
-    case let .mapOnly(event, _):
-      return WeatherFormatting.eventName(event, tables: .shared)
-    case .list, .states, .radar:
-      guard model.mapFocus == .radar || (drawsRadar && !model.mapShowsAlerts) else {
-        return WeatherAreaMapCopy.selectionName(model.areaSelection(forPageID: pageID))
-      }
-      return town ?? L10n.Weather.Weather.Place.thisLocation
+    case let .alert(identity): WeatherFormatting.eventName(identity.event, tables: .shared)
+    case let .mapOnly(event, _): WeatherFormatting.eventName(event, tables: .shared)
+    case .list, .states, .radar: WeatherAreaMapCopy.selectionName(model.areaSelection(forPageID: pageID))
     }
   }
 
@@ -1016,14 +998,16 @@ struct WeatherMapRefreshButton: View {
   var body: some View {
     let model = screen.model
     let isRadarPage = model.mapFocus == .radar
-    let request = isRadarPage ? screen.radarPage?.ask.request : screen.mapRefresh.request
+    let request = isRadarPage ? nil : screen.mapRefresh.request
+    let aim = isRadarPage ? screen.radarPage?.aim : nil
     Button {
       Task { await model.tapMapRefresh(on: screen) }
     } label: {
       WeatherRefreshIcon(isBusy: screen.isMapRefreshBusy)
     }
     .disabled(!screen.isMapRefreshEnabled)
-    .accessibilityLabel(L10n.Weather.Weather.Update.button)
+    // On the radar page it is the Get button, and says what that costs.
+    .accessibilityLabel(aim.map(WeatherCopy.radarGetSpoken) ?? L10n.Weather.Weather.Update.button)
     .accessibilityValue(value(request))
     .accessibilityIdentifier("weather.map.refresh")
   }

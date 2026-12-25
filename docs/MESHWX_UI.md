@@ -225,7 +225,7 @@ the screen half, and §18 is the screens.
 | U-44 | The width control wanted a number: 2°, 4°, 8°, or the kilometres a reader would actually recognise | **Adopted: names, not kilometres.** The control reads **Local · Regional · Wide** (zoom 0, 1, 2). A tile is two degrees, which is 222 km tall everywhere and a different width at every latitude — 214 km across at Austin, 125 km at Anchorage — so a number on the segment would be right on one parallel and wrong on all the others. Zoom 3 exists on the wire and is **not offered**: a 16° square drawn 50 km to a cell is a picture of eight states and answers nothing anybody opens a radar screen to ask *Reversed for radar on 24 December 2026, U-64.* |
 | U-45 | A radar picture with a time on it is read as *now* far more often than it is read as old, and this one comes over a mesh that can hold a packet in a queue for an hour | **Adopted: two ages, and they say different things.** From **30 minutes** the time line takes the caution tone and adds "Precipitation has moved since." — two mosaics have been made since, so either the radio missed them or the phone did, and the picture is still drawn because where a storm was half an hour ago beats nothing. Past **120 minutes** the tile is not drawn at all (`WeatherRadarPick`): two hours of weather is not this weather. Both are measured from the time **printed on the picture** and never from when the packet arrived — a tile drained out of the radio's queue an hour late is an hour older than it looks *Since 24 December 2026 the sentence is a line of its own, under the picture's time and not part of it.* *Amended on 25 December 2026, U-74: that sentence is gone, and the time in caution says it* |
 | U-46 | A partial tile's cells outside the mosaic are level 0 on the wire, which is the same byte as "no echo here" | **Adopted: unknown is drawn, in its own grey.** `WeatherRadarCells.unknownRectangles` is returned separately from the wet runs and never merged into them, the map lays it down in a neutral grey under the line "Part of this area is outside the radar picture.", and the summary says "This picture does not reach Austin." rather than "Dry at Austin." when the place itself falls out there. Left as dry those cells would claim clear weather over ground the mosaic never looked at, which is the one thing a radar screen must not do — the same rule as U-37's unshaded state being unknown and not clear |
-| U-47 | The radar screen and the alert map are the same map with two subjects on it, and §17 fills its warning polygons at 30% | **Adopted: over radar, alerts are outlines only.** A filled polygon covers precisely the cells that made the warning issue, so on this screen the alert shapes carry the stroke and no fill, laid down **above** the radar cells through `WeatherMapDrawing.overlays(_:fills:)` — the same gathering the alert map uses, so the two cannot end up drawing different countries. The three radar colours (light green, moderate amber, heavy red, filled at 55%) are their own constants and are **never** an alert tint: a heavy cell in the Tornado Warning red would make every squall line read as a warning polygon. The place page's card draws the picture alone; the page's banner above it is where the alert covering the place is already said *Amended on 25 December 2026, U-74: on the radar page the outlines are gray* |
+| U-47 | The radar screen and the alert map are the same map with two subjects on it, and §17 fills its warning polygons at 30% | **Adopted: over radar, alerts are outlines only.** A filled polygon covers precisely the cells that made the warning issue, so on this screen the alert shapes carry the stroke and no fill, laid down **above** the radar cells through `WeatherMapDrawing.overlays(_:fills:)` — the same gathering the alert map uses, so the two cannot end up drawing different countries. The three radar colours (light green, moderate amber, heavy red, filled at 55%) are their own constants and are **never** an alert tint: a heavy cell in the Tornado Warning red would make every squall line read as a warning polygon. The place page's card draws the picture alone; the page's banner above it is where the alert covering the place is already said *Amended on 25 December 2026, U-74: on the radar page the outlines are gray* *Amended on 25 December 2026, U-75: the radar colors are fainter from half an hour, and the outlines lie over a gray veil* |
 
 U-48 is neither radar nor a visual matter: it is the owner's report of 2026-09-21, recorded here
 because it overturns a rule §10 and §11 both stated, and because the fix is one rule read in three
@@ -273,28 +273,34 @@ U-64 to U-69 are Rafael's radar answers of 24 December 2026: radar is a page of 
 
 | # | Decision |
 |---|---|
-| U-64 | The size of the square follows the person's zoom on the map. **Revised the same day.** The first build had two rows, "See further out" and "See closer"; Rafael on his phone: *"I dont like the 'see further out' and 'see closer' implementation. the system should somehow react to how the user zooms in on the map?"* The rows are gone and the two sentences are VoiceOver actions. Zooming sends nothing and does not move the map. **Reverses U-44 for the radar pages** (the names stay for packets in Channel traffic and Saved weather) **and U-51 for radar** (no control under the picture, no ask in the bottom bar). *Amended on 24 December 2026, U-70: a pan moves the square, and VoiceOver has four moves beside the two sizes* |
+| U-64 | The size of the square follows the person's zoom on the map. **Revised the same day.** The first build had two rows, "See further out" and "See closer"; Rafael on his phone: *"I dont like the 'see further out' and 'see closer' implementation. the system should somehow react to how the user zooms in on the map?"* The rows are gone and the two sentences are VoiceOver actions. Zooming sends nothing and does not move the map. **Reverses U-44 for the radar pages** (the names stay for packets in Channel traffic and Saved weather) **and U-51 for radar** (no control under the picture, no ask in the bottom bar). *Amended on 24 December 2026, U-70: a pan moves the square, and VoiceOver has four moves beside the two sizes* *Amended on 25 December 2026, U-75: there is no square on the screen; the zoom decides how sharp the next picture is, and VoiceOver moves the map itself* |
 | U-65 | With nothing held, the first square offered is the closest. *Amended on 24 December 2026, U-73: held means a picture of one of the place's own three squares* |
-| U-66 | A thin gray outline marks the square. Gray inside it means no picture, clear means dry. The person does not place it, and a tap on the map picks nothing, so it is not U-61's square. *Amended on 24 December 2026, U-70 and U-72: moving the map places it, its line is black, and gray is only ground the radar did not cover. A tap still picks nothing* |
+| U-66 | A thin gray outline marks the square. Gray inside it means no picture, clear means dry. The person does not place it, and a tap on the map picks nothing, so it is not U-61's square. *Amended on 24 December 2026, U-70 and U-72: moving the map places it, its line is black, and gray is only ground the radar did not cover. A tap still picks nothing* *Amended on 25 December 2026, U-75: no outline at all; gray is all ground without a picture* |
 | U-67 | Refresh asks for radar while the radar page is open. With the panel folded the first tap only raises it. Refresh on Now never does. *Amended on 24 December 2026, U-70 and U-71: it asks for the box on the map, folded too* |
-| U-68 | The map stays where the person left it until something else is opened or VoiceOver changes the size. A round button frames it again. *Amended on 24 December 2026, U-70: on the radar page the button says "Show Austin" and goes back to the place's own square, and a map moved by hand slides with the panel's height so that its middle stays in the middle* *Amended on 25 December 2026, U-74: on the radar page the map goes to the square after every gesture, the button is "Back to Austin" in the row over the map, and nothing slides* |
-| U-69 | The last hour is a strip of five marks in the panel, with Play in the header. Its cost counts what the phone does not hold, as far as the phone can tell. **Amends U-58** on where the loop is, what it costs and when a picture counts as missing. *Amended on 24 December 2026, U-71: it is offered only with the square's own picture drawn* |
+| U-68 | The map stays where the person left it until something else is opened or VoiceOver changes the size. A round button frames it again. *Amended on 24 December 2026, U-70: on the radar page the button says "Show Austin" and goes back to the place's own square, and a map moved by hand slides with the panel's height so that its middle stays in the middle* *Amended on 25 December 2026, U-74: on the radar page the map goes to the square after every gesture, the button is "Back to Austin" in the row over the map, and nothing slides* *Amended on 25 December 2026, U-75: no gesture is followed by a move of the app's on the radar page either, and the map is not framed again there but for the cases of §18.2* |
+| U-69 | The last hour is a strip of five marks in the panel, with Play in the header. Its cost counts what the phone does not hold, as far as the phone can tell. **Amends U-58** on where the loop is, what it costs and when a picture counts as missing. *Amended on 24 December 2026, U-71: it is offered only with the square's own picture drawn* *Amended on 25 December 2026, U-75: two to five marks on one clock for everything on screen; the ask is for the patch in the middle of the screen* |
 
 U-70 to U-73 came later the same day, after Rafael panned the radar map from Austin to Houston and the panel still
 talked about Austin (§18.2).
 
 | # | Decision |
 |---|---|
-| U-70 | **The radar square follows where the map looks.** Rafael: *"it's not too intuitive knowing what to do to get the radar image for a specific location."* Then: *"go ahead yeah. I just think it needs to be way more easy to use and intuitive."* When the person's gesture comes to rest, the square is the one round the middle of the map, in the size that fits the zoom. It stays for small moves, up to 0.35 of its side, and prefers one with a recent picture of its own. The map does not move and nothing is sent. While the map moves nothing can be asked. The title names the ground, "Radar near Houston", and everything on the page is about it. An ask belongs to the square it was made for: from other ground the page says when it arrived, with Show. The Radar button opens radar where a map moved by hand is, and at the place otherwise. Another place picked while the page is open keeps it open. A radio's pictures are kept up to 80, not 40. **Reverses U-66** on "the person does not place it" and **U-64** on a pan changing nothing. *Amended on 25 December 2026, U-74: the map moves until the square fills a frame fixed on the screen, a shorter move changes it, and the name belongs to the square* |
-| U-71 | **The ask is in the panel's header, at every height, and reads "Get radar here"**, or "Get a newer picture" or "Get a sharper picture". It keeps its cost, "1 packet", at the right inside the button, as every ask in the tool does. One line under it says what became of the ask, or what to do. "Ask for the last hour" is "Get the last hour of pictures", offered only with the square's own picture drawn. Now keeps "Ask for a newer picture". **Amends U-67**: refresh asks with the panel folded too, since the ask and its cost are in view, and **U-69**. |
-| U-72 | **No gray for ground with no picture; the box says it in words**: "No radar picture here", "No precipitation at 3:29 PM" or "Radar may not reach this far". Gray is only ground that the square's own picture did not cover. The square is a black line with a white edge. **Amends U-66.** *Amended on 25 December 2026, U-74: the line is white with a black edge, the ground outside is dimmed, "No precipitation" is said at any age, and a part without a picture has words of its own* |
-| U-73 | **Now's still and the Map's home are the same picture, of the place's own square.** A newer picture of other ground that reaches the place at its edge does not take over the still, and Now's ask is for the place's own square. **Amends U-65.** |
+| U-70 | **The radar square follows where the map looks.** Rafael: *"it's not too intuitive knowing what to do to get the radar image for a specific location."* Then: *"go ahead yeah. I just think it needs to be way more easy to use and intuitive."* When the person's gesture comes to rest, the square is the one round the middle of the map, in the size that fits the zoom. It stays for small moves, up to 0.35 of its side, and prefers one with a recent picture of its own. The map does not move and nothing is sent. While the map moves nothing can be asked. The title names the ground, "Radar near Houston", and everything on the page is about it. An ask belongs to the square it was made for: from other ground the page says when it arrived, with Show. The Radar button opens radar where a map moved by hand is, and at the place otherwise. Another place picked while the page is open keeps it open. A radio's pictures are kept up to 80, not 40. **Reverses U-66** on "the person does not place it" and **U-64** on a pan changing nothing. *Amended on 25 December 2026, U-74: the map moves until the square fills a frame fixed on the screen, a shorter move changes it, and the name belongs to the square* *Amended on 25 December 2026, U-75: no square follows the map; the page is about what is on screen, and an ask belongs to its ground* |
+| U-71 | **The ask is in the panel's header, at every height, and reads "Get radar here"**, or "Get a newer picture" or "Get a sharper picture". It keeps its cost, "1 packet", at the right inside the button, as every ask in the tool does. One line under it says what became of the ask, or what to do. "Ask for the last hour" is "Get the last hour of pictures", offered only with the square's own picture drawn. Now keeps "Ask for a newer picture". **Amends U-67**: refresh asks with the panel folded too, since the ask and its cost are in view, and **U-69**. *Amended on 25 December 2026, U-75: the button is also "Zoom in to get radar" and "Up to date", both off and without a cost* |
+| U-72 | **No gray for ground with no picture; the box says it in words**: "No radar picture here", "No precipitation at 3:29 PM" or "Radar may not reach this far". Gray is only ground that the square's own picture did not cover. The square is a black line with a white edge. **Amends U-66.** *Amended on 25 December 2026, U-74: the line is white with a black edge, the ground outside is dimmed, "No precipitation" is said at any age, and a part without a picture has words of its own* *Amended on 25 December 2026, U-75: ground with no picture is gray, and the words over the map are gone* |
+| U-73 | **Now's still and the Map's home are the same picture, of the place's own square.** A newer picture of other ground that reaches the place at its edge does not take over the still, and Now's ask is for the place's own square. **Amends U-65.** *Amended on 25 December 2026, U-75: Now keeps this; the Map draws the newest picture of each piece of ground, so the two can differ for some minutes* |
 
 U-74 is Rafael's answer to that build, on his phone, on 25 December 2026.
 
 | # | Decision |
 |---|---|
-| U-74 | **The radar area is a frame fixed on the screen, and the map settles into it.** Rafael: *"I started moving around and somehow lost the radar rectangle and now I cant get it back."* *"seems like a lot of dead space on the bottom."* *"why does it show radar near perry?"* *"this needs a lot of UX/UI work."* The rectangle could be lost by a tap on an alert, by zooming in past 2 degrees and by ✕ with no picture held; none of them loses it now. The panel rests at the height of its header, about 223 points where it took 440 on his phone, and the rest is pulled up. A square is named after its largest town, so the one in his screenshot is "Radar near Tallahassee". The way home reads "Back to Austin" (§18.2, §18.3, §23). **Amends U-68, U-70 and U-72.** Six choices in it were built as recommended and **await his word**: (1) the map settles on the frame after every move, and a pinch in past 2 degrees springs back; (2) alerts cannot be tapped while the radar page is open; (3) alert outlines are gray there; (4) the color key and the last hour are behind a pull up; (5) the round refresh button stays on that page without a cost beside it; (6) the Weather Map is always north up and flat, also when turning is allowed on the other maps. |
+| U-74 | **The radar area is a frame fixed on the screen, and the map settles into it.** Rafael: *"I started moving around and somehow lost the radar rectangle and now I cant get it back."* *"seems like a lot of dead space on the bottom."* *"why does it show radar near perry?"* *"this needs a lot of UX/UI work."* The rectangle could be lost by a tap on an alert, by zooming in past 2 degrees and by ✕ with no picture held; none of them loses it now. The panel rests at the height of its header, about 223 points where it took 440 on his phone, and the rest is pulled up. A square is named after its largest town, so the one in his screenshot is "Radar near Tallahassee". The way home reads "Back to Austin" (§18.2, §18.3, §23). **Amends U-68, U-70 and U-72.** Six choices in it were built as recommended and **await his word**: (1) the map settles on the frame after every move, and a pinch in past 2 degrees springs back; (2) alerts cannot be tapped while the radar page is open; (3) alert outlines are gray there; (4) the color key and the last hour are behind a pull up; (5) the round refresh button stays on that page without a cost beside it; (6) the Weather Map is always north up and flat, also when turning is allowed on the other maps. *Amended on 25 December 2026, U-75: the frame, the settling and the dimmed ground are gone. The panel's height, the gray alerts that cannot be tapped, and the refresh button stay. The map can be turned and tilted again, by the setting for all maps, and the color key is always in the details* |
+
+U-75 is Rafael's answer to that build, on his phone, the same day.
+
+| # | Decision |
+|---|---|
+| U-75 | **Radar is a layer on a free map.** Rafael: *"it's better but panning and zooming is weird, the different stages and how it snaps to specific locations is weird. also when you request a more detailed image it comes in fine but then if you pan a bit to the side in the map it goes back to the coarse version.... I feel like this needs way more thought into the system"*. **His eight decisions**: (1) the map moves freely; (2) Get is one packet, for the sharpest patch that mostly covers the screen; (3) no outline of what a tap will bring; (4) the app alone changes, not the weather radio or the wire; (5) a gray veil over ground with no picture; (6) the newest picture on top, and of the same time the sharper; (7) one time in the panel, and old pictures fainter; (8) Play animates everything on screen that has a history (§18.2, §18.3, §18.5). **Amends U-47, U-64, U-66 and U-68 to U-74.** Sixteen further choices were built as recommended and **await his word**: (1) closing radar takes the rain off the map; (2) the button is off, "Up to date", while the picture is under 15 minutes old and nothing on screen is gray or old; (3) "Zoom in to get radar" from a view about 580 km wide, so no whole state at once; (4) after a small zoom out Get fills the edges with another sharp picture and not with one wider one; (5) Get fills a gray edge without a pan too; (6) home is about 90 to 115 km across, closer than before; (7) the map can be turned and tilted; (8) the sentence about rain is about the screen; (9) a sharp picture gives way to a coarse one more than 10 minutes newer, also one somebody else asked for; (10) during Play faint means "not from this time"; (11) opening radar with an alert open stays on the alert; (12) the round refresh button stays, with no cost beside it; (13) Now and the Map can show different pictures of the place for some minutes: Now keeps the quarter hours of the bot's spec, the Map its own 10 minutes; (14) on the dark map the names of roads and waters lie under the gray and the rain; (15) a quarter of the screen being old is a reason for a newer picture; (16) the color key has "No picture yet" and "Dry". Settled while building: the opened panel keeps its height on a pan and what is new scrolls; the reading is blank during Play; an ask tapped while the map moves has no name once its town has left the screen; the row of a long outcome stays over any ground while the outcome is said; an answer counts as on the air until its picture is on the map. Not yet seen: the veil's strength outdoors, satellite and topographic maps, and Play during a pinch on a phone with many pictures |
 
 ### 3.1.2 Visual pass against the Human Interface Guidelines, 16 September (afternoon)
 
@@ -1553,18 +1559,19 @@ costs the channel less than a forecast does.
 The owner's ask, 20 September: *can you take a look at what comes down over the GOES satellite
 that we could use to provide some type of radar coverage on the app?* The dish had been receiving
 the mosaics all along and the bot opened none of them. The wire and the lattice are the
-bot's spec §13; this section is the screens, and §3.1 rows U-41 to U-47 and U-64 to U-74 are the
+bot's spec §13; this section is the screens, and §3.1 rows U-41 to U-47 and U-64 to U-75 are the
 decisions behind them.
 
 **Request-only, and never part of Update.** Nothing on any screen asks by itself: not on
 appear, not on a pull, not on a timer. On the Map's radar page two buttons send, the Get button and "Get the
 last hour of pictures", and the round refresh button, which does the same as the Get button (U-67, U-71). On
-Now it is "Ask for a newer picture". Moving or zooming the map, the map's own move to the
-square, opening and folding the panel, the last-hour button, Show, "Back to Austin", Play and every VoiceOver action
-on the title send nothing. Update plans alerts, readings, the forecast and coverage,
+Now it is "Ask for a newer picture". Moving or zooming the map, opening and closing radar, opening and folding the
+panel, the last-hour button, Show, "Back to Austin", Play, the strip and every VoiceOver action on the title send
+nothing. Update plans alerts, readings, the forecast and coverage,
 and it will not plan a radar tile — a picture that arrived because somebody pulled to refresh is a
 packet nobody asked for. Every ask says its cost first: **1 packet** for a picture at any width,
-and **up to 5 packets** for the last hour (§18.5).
+and **up to 5 packets** for the last hour (§18.5). The round refresh button alone shows none beside it; VoiceOver
+reads it.
 
 **A request names the middle of the square**, in whole degrees: `>radar 30,-98`, with ` z1` or ` z2` for a
 wider one (`WeatherRadarSquare.middle`). The bot's lattice turns the middle back into the same square, and
@@ -1572,8 +1579,8 @@ the channel does not hear where in it the place is.
 
 **Tiles are shared.** The lattice is fixed, so a tile somebody three kilometres away asked for is this place's
 tile too, and the phone draws it rather than spending a packet on the same square. Every radio's tiles go into
-one list for that reason (`WeatherRadarCard.tiles(in:)`), and the picker that chooses the place's square
-orders them by what the picture *is* — newest quarter hour, then the narrowest square, then the finer grid —
+one list for that reason (`WeatherRadarCard.tiles(in:)`). The Map merges them (§18.2). On Now the picker that chooses
+the place's square orders them by what the picture *is* — newest quarter hour, then the narrowest square, then the finer grid —
 and never by who sent it.
 
 ### 18.1 The Radar section of a place page
@@ -1586,14 +1593,15 @@ After the forecast. Three states and no fourth:
 - **A picture** worth drawing: a still map of the square, the cells in three colors over the map's own
   state and county lines, a thin gray outline where the picture ends, and the place's dot. Under it the
   summary in words and the time line: "Picture from 6:38 PM · 12 min old". The still opens the Map's radar
-  page on the same picture. Under it "Ask for a newer picture", with "1 packet" at the right of its line:
-  it asks for **the place's own square**, the one the Map opens on (home, §18.2).
+  page on the home view (§18.2). Under it "Ask for a newer picture", with "1 packet" at the right of its line:
+  it asks for **the place's own square**, in the size of the best picture held of it, else the closest.
 - **A place with no coordinate**: no section at all. A tile is decided by a coordinate and by
   nothing else, so there is nothing to draw and nothing to ask for.
 
-**The picture is the one the Map draws at home** (U-73): of the place's own square, or one that covers all of
-it, and it has to reach the place. A newer picture of other ground with the place at its edge does not take the
-still over. Now never reads where the Map has been moved to.
+**The picture is of the place's own square** (U-73), or one that covers all of it, and it has to reach the place. A
+newer picture of other ground with the place at its edge does not take the still over. Now never reads where the Map
+has been moved to. The Map chooses piece by piece (§18.2), so the two can show different pictures of the place for
+some minutes.
 
 The card's map is a **still**: the row opens the Map, and a card that both panned and opened would be
 the dead zone §3.1 U-32 went looking for. It draws the picture alone: the alert covering the place
@@ -1610,137 +1618,168 @@ picture reaches.
 
 ### 18.2 The radar page
 
-The Map's radar page (`WeatherRadarPanel`, `WeatherRadarPage`) is where radar is read. It is about one square of
-the bot's lattice, 2, 4 or 8 degrees wide. The square stands in a bright frame in the middle of the map, and the
-title, the picture, the sentences and every ask on the page are about it and nothing else (`WeatherRadarLook`,
-U-70, U-74).
+The Map's radar page (`WeatherRadarPanel`, `WeatherRadarPage`) is where radar is read. Radar is a layer on an ordinary
+map (U-75):
 
-**The frame belongs to the screen** (`WeatherRadarFrameView`). It stands in the middle of the room between the
-buttons and the panel, and the map moves under it, so no gesture can take it away. It takes no touches. The room
-begins 60 points under the safe area and ends 36 over the panel, where the map's credits stand. The frame is not
-drawn in a room under 60 points either way.
+1. Move and zoom the map as you like.
+2. Gray means no radar picture yet, clear means dry, color means rain or snow.
+3. The blue button gets radar for what is on screen, for one packet.
+4. Every picture that arrives stays on the map for two hours, and is fainter from half an hour.
+5. "Back to Austin" goes home.
 
-**At rest it holds one whole square.** When the person's gesture has come to rest, drift included, the square is
-chosen, and 0.3 s later (`WeatherRadarMotion.wait`) the map goes by itself until that square fills the frame:
+The radio's lattice never shows in how the map or the page behaves. A square of the lattice is called a patch here and
+in the code, and nothing on the page names one.
 
-- *Size* (`WeatherRadarFit.size`): after a zoom, the size nearest to an exact fit, so it changes at a factor of
-  about 1.4. One gesture can cross two sizes. Under 1 % of zoom is a pan, and a pan keeps the size. Zoomed in past
-  2 degrees the map comes back out to it, and the line under the button says why.
-- *Position after a zoom that changed the size*: the square nearest the middle of the map.
-- *Position otherwise*, on each axis by itself: a move of under 0.12 of the square's side (`leastPan`) keeps the
-  square, and the map comes back to it. A longer one takes the nearest square ahead of where the gesture began, so a
-  drag of an eighth of the frame goes one step on.
-- *A picture held*: when that square has no picture of its own under half an hour old, a neighbor that has one is
-  taken if its middle is within 0.35 of a side (`heldReach`) of the map's, the newest first. When the size
-  did not change the neighbor has to be ahead too.
-- *Far out*: when a zoom ends with 8 degrees filling less than two thirds of the room (`farOut`), the map keeps its
-  scale and the frame shrinks, so that the country can be seen and crossed. A pan neither enters nor leaves this,
-  and a room of another size keeps the scale.
-- Past 85° north or south, or where the square would cross a pole, it stays and the map comes back to it. At 180°
-  the nearest square that can be asked for is taken.
+**The view** (`WeatherRadarGround`) is the part of the map the person sees over the *resting* panel, from the safe
+area down and the full width; beside the panel when that is at the side. The buttons lie over it. Opened details do
+not change it. The page is about the view, and the time in the header about the picture in its middle.
 
-**Four phases** (`WeatherRadarMotion`):
+**The map is free.** There is no frame, no snapping and no zoom limit of the radar's. After a gesture only the map's
+own momentum moves it. Turning goes by the setting for all maps, and the map can be tilted.
 
-| Phase | Frame | Header | Asks |
-|---|---|---|---|
-| Moving: the map is under the finger, or drifts | faint, where it was | faded | off |
-| Waiting: 0.3 s after the rest | faint, where it was; far out already at its new size | title and lines are the new square's; the Get button is faded | off |
-| Gliding: the app moves the map | faint | as in waiting | off |
-| Still | bright, with corners, dimmed ground and label | full | on |
+**The app moves the map** only in these cases, and never sends by it (`WeatherMapTrip`, `WeatherMapCamera`):
 
-Faint is half strength without corners. A bright frame therefore always shows what a tap brings. The asks are the Get
-button, the last hour and refresh. A new gesture goes back to moving from any phase, and a finger that catches the
-glide keeps the map. A rest that the shared map does not report is taken as one after 0.5 s, so the button does not
-stay off, but not while the map still drifts after a gesture. When the glide has ended and the square is more than 2
-points off its frame, the map goes there once more, and again as long as it moves: a finger that only touches the map
-stops a glide halfway. If the map stays where it is, at the edge of its world, the frame is drawn where the square is.
-A square that neither has the frame's size nor is whole in the room is not followed, and the frame stays in the middle.
-With Reduce Motion nothing animates.
+| Case | Where to |
+|---|---|
+| Radar opened from Now | the home view |
+| The Radar button, on a map that stands where the app put it, with no alert open | the home view |
+| "Back to Austin", or the place on screen picked again | the home view |
+| Another place picked with radar open | its home view, once its page is built, unless the map was moved meanwhile |
+| Show | where the map was when Get was tapped; for an ask made on Now the home view of the place it was for, whatever place is selected |
+| A VoiceOver move | half a view on, or twice as close or far (§18.3) |
+| Back from Now with radar still open | the view that was left |
+| The phone turned or the window resized, on a map the app has placed | the same target in the new size |
 
-**The app moves the map** only after a gesture, when the page opens, for "Back to Austin", Show, a VoiceOver action or
-another place, when My location moves home, and when the room changes: details opened or folded, the phone turned,
-split view. None of these sends anything. A room that changes during a gesture or the wait after it is taken up by the
-glide that follows. The map does not move because an ask was sent, refused or not answered, or because a picture got
-old. A picture that arrives moves it only with the details open, when their height changes.
+In every other case it stays: a gesture has ended, a picture arrived or got old, the panel changed height, My location
+moved, a screen pushed over the map or another tab of the app was closed again. From the tap to the arrival the words,
+and a tap on Get, are about the destination. A trip asked for while the map drifts starts when the drift ends. A turned or tilted map is first laid north up
+and flat, in 0.25 s, and then travels. A touch before it sets out drops the trip.
 
-**Home** is one of the place's own three squares: the one with the best picture held of exactly that square, else the
-closest (U-65). The square is home when it is the place's own, however the person came to it. "Back to Austin", at the
-right end of the row of buttons, is there while the square is not home or the map is far out. It frames home and
-folds the details. At home the square follows My location once that is more than 0.35 of a side (`homeSlack`) from its
-middle, and only while the map is still.
+**The home view** has the place exactly in the middle, 0.9 of the widest view that lies whole in the place's own 2
+degree patch. At Austin that is 1.17 degrees of longitude, 113 km. One tap clears the whole screen, with a little to
+spare at the edge. Which pictures are held plays no part. **"Back to Austin"**, at the right end of the row of
+buttons, is there while the place is outside the view, or the view is more than 3 times wider than the home view. It
+folds the details.
 
-**Opening** (`WeatherRadarLook.looking`), judged in the room the radar page has at rest:
+**One picture for each piece of ground** (`WeatherRadarMosaic`). The pictures held are one set for all places
+(`WeatherToolModel.heldRadar`), so picking another place takes none off the map. All that are at most two hours old,
+of every size and from every radio, are merged before anything is drawn. For each piece of ground:
 
-- from Now's radar card, or on a new visit: home;
-- with the Now / Map switch, when the page was left open: the same square;
-- with the Radar button, on a map not moved by hand since the page was left: the last square, far out if it was;
-- on a map hardly moved, at the same scale and under 0.12 of a side from where it was left, or with the last square
-  still in its place at the same size: the last square too;
-- on a map moved further: the square on the ground in the middle of what the person sees;
-- on a map of the whole country, where 8 degrees would fill under a third, with the place on it: home.
+1. the pictures that cover it count, and of each patch only the newest;
+2. of those the newest time counts, with everything up to 10 minutes older as the same time;
+3. of those the smallest patch is drawn, then the finer grid, then the newest.
 
-**Leaving** with ✕ or the Radar button does not move the map, and it can then be zoomed in as far as wanted. ✕
-leaves the picture drawn. A map left while it still moved counts as moved by hand.
+So the newest is on top, and of the same time the sharper. What is drawn there is that picture's cell, dry or wet, and
+nothing of any other. The map, the time in the header, the button and the sentences all ask this one value. The
+10 minutes are the app's own. The bot's spec advises quarter hours, which Now keeps.
 
-**On the map.**
+**How it looks** (`WeatherRadarPalette`):
 
-- The frame is a white line with a black edge and heavier corners. The ground outside is dimmed: 0.35 on the light
-  and topographic maps, 0.45 on satellite, 0.5 on the dark one, by what the map looks like and not the app.
-- A tap on the map does nothing here, on an alert or not.
-- Alerts are thin gray outlines, fainter when an alert map three hours old shaded them (`Style.onRadarPage`). Color
-  means precipitation only. The Alerts button turns them off.
-- One picture at most is drawn, never over two hours old (`WeatherRadarPick.shown`): the square's own; else one
-  that covers the whole square; else one that covers part of it and has precipitation there. The square's own gives
-  way from half an hour, to a picture of the whole square at least 15 minutes newer. A dry picture of only part of
-  the square is not drawn.
-- A picture made for another square is drawn as far as it reaches, with a thin gray line round it.
-- Gray is ground in the square's **own** picture that the radar did not cover. Ground with no picture is not
-  gray (U-72).
-- Words in the frame say what clear ground means: "No radar picture here"; "No precipitation at 3:29 PM", for a dry
-  picture of any age; "Radar may not reach this far", for a dry one with no US town in the square; "No picture for
-  this part", on the largest part a picture leaves uncovered. They are there only while the map is still, in the middle
-  of the frame, or lower when the place's dot is there. For a frame too small they stand under it, or in its middle
-  when there is no room under it. The words for a part are left out where they do not fit. There are none over a
-  picture with gray cells or an older picture of the loop. They stop growing where the buttons over the map do.
-- With the page closed a held picture is drawn in a thin gray outline of its own, and nothing without one.
+- Light, moderate and heavy at 0.55, and at 0.28 from a picture 30 minutes old. Dry ground has nothing on it.
+- **The veil** is one gray over all ground without a picture, over the whole world, with no line at its edge. White
+  0.45 at 0.30 on the light and topographic maps, 0.75 at 0.22 on the dark one, 0.85 at 0.35 on satellite, by the
+  maps' own look and not the app's. Ground a partial picture did not cover is under the veil too.
+- On the light and dark maps both lie over ground, water, buildings, roads and borders, and under the names of
+  places. On the dark map the names of roads and waters are under them too, because that map draws them there. On
+  satellite and topographic maps they lie over the image.
+- The chosen states are not shaded here, since that is a gray too.
+- Alerts are gray lines, 1 point wide, over the veil and the rain, fainter when an alert map three hours old shaded
+  them. Color means precipitation only. The Alerts button turns them off. A tap on the map does nothing, on an alert
+  or not.
 
-**The Get button** is always one packet and always for the square in the frame, with "1 packet" at its right (U-71):
-"Get radar here" with no picture or one of only part of the square, "Get a sharper picture" over a wider picture that
-covers it, "Get a newer picture" over the square's own. It is filled when a tap is likely to bring something, and plain
-but working when the square's own picture is under 15 minutes old or came less than 15 minutes ago, or when the radio
-answered or refused an ask for this square within five minutes. A drag that begins on it does not ask, in any layout or
-text size, and neither does one on the ask for the last hour (`WeatherRadarTouchWatch`).
+A picture is on the map as soon as it arrives, also under a finger, in one change and without animation. That holds
+for pictures somebody else asked for.
+
+**The layer** (`WeatherRadarMapLayer`) is the tool's own, six sources and six fills in the map's style. The shared
+overlays wait for the map to rest, lie over the names and draw a line wherever two cells meet.
+`WeatherRadarMapLayer.way` changes to them; that way has been tested only as data and never been on a screen. The
+mosaic is made in the background, and only when something in it changes.
+
+**What a tap on Get brings** (`WeatherRadarAim`). It is always one packet and one patch, of 2, 4 or 8 degrees. The
+size goes by the scale and the latitude alone: the smallest whose span is at least 1.25 times the side of a square
+as large as the view (`reach`, 0.8). At 30° N that is 2 degrees up to a view 1.5 degrees wide, 4 up to 3.0 and 8 up
+to 6.0, about 580 km. The button is the first of these that holds:
+
+| What is on screen | Button | It brings |
+|---|---|---|
+| Wider than that | **Zoom in to get radar**, off | – |
+| The middle is gray | **Get radar here** | the patch round the middle |
+| The middle's picture is of a larger patch than the scale asks for | **Get a sharper picture** | the patch round the middle |
+| The middle's picture is 30 minutes old | **Get a newer picture** | the patch round the middle |
+| 2 % of the view or more is gray | **Get radar here** | the patch that fills most of the gray |
+| A quarter of the view or more is from old pictures | **Get a newer picture** | the patch that renews most of it |
+| The middle's picture is 15 to 29 minutes old | **Get a newer picture** | the patch round the middle |
+| None of these | **Up to date**, off | – |
+
+- *A tap does not take detail away.* A newer picture is asked for in the smaller size that is drawn in the middle, if
+  that patch covers 75 % of the view. Gray and old ground is filled in the smallest size with a recent picture on
+  screen, if that leaves at most a quarter of the view gray, or gray or old.
+- *Left out* of the sharper, gray and old rows are a patch whose own picture is under 15 minutes old, one being asked
+  for, and one the radio said within 15 minutes that it has no picture of.
+- *Out of reach.* Gray inside the patch of a recent partial picture of this size is not offered again: the radar does
+  not reach it.
+- *Filled or plain.* The button is filled over a gray middle, for a sharper picture, from a quarter gray and from a
+  quarter old. With less gray it is plain. For a newer picture of the middle it is filled once the one there arrived
+  15 minutes ago. It is plain when the radio answered or refused an ask for that very patch within 5 minutes. A
+  plain button works.
+- The patch always lies whole within ±180 and ±90 degrees. With the middle past 85 degrees north or south the button
+  is off and says "Zoom in to get radar".
+
+The app never asks for 16 degrees. Every phone on the channel stores every picture, and older builds put a newer one
+of that size in place of a sharp one.
+
+**At the tap** the same rule runs on the map as it is then, also in the middle of a drag, and on the destination
+while the app is moving the map. That result is sent; if there is nothing to get, nothing is. "1 packet" is at the
+right of the button whenever a tap can send. Otherwise it is off only when the line under it says why. A drag that
+begins on it does not ask, in any layout or text size, and neither does one on the ask for the last hour
+(`WeatherRadarTouchWatch`). The round refresh button does the same as Get. It is off where Get has nothing to get,
+and off and spinning while any radar ask of this phone is on the air.
+
+**When the words change.** While the map moves, the panel stands as it was, at full strength. Title, lines, button
+and details change together 0.3 s after the map has come to rest (`radarWordsWait`). When the app sets out on a trip
+they are at once about its destination. Two things go on during a gesture: Play, with its time and marks, and what
+became of a tap made during it.
 
 **The line under the button** (`WeatherRadarAskLine`) is the only place that says what became of an ask. It is the
 first of these that holds:
 
-1. the square's own ask is on the air: "Asking WX-AUS…"; its last hour is arriving: "Getting the last hour of
-   pictures…";
-2. why nothing can be asked: "Connect your radio to ask WX-AUS";
-3. another square's radar is on the air: "Still getting radar near Houston…"; anything else is: "Waiting for
+1. an ask for ground on screen is on the air, "Asking WX-AUS…", or its last hour is arriving, "Getting the last hour
+   of pictures…";
+2. why nothing can be asked, "Connect your radio to ask WX-AUS";
+3. radar for other ground is on the air, "Still getting radar near Houston…", or anything else is, "Waiting for
    another answer…";
-4. a tap within five seconds of the last: "Wait a few seconds between requests";
-5. the last gesture zoomed in past the closest square, which would have filled over 1.2 of the room
-   (`pastSmallest`): "Smallest radar area. Close radar to zoom in further." It stays until the next gesture, ask or
-   square;
-6. an outcome under five minutes old, of this square or of the last one asked for, the newer of the two. An answer
-   that brought the picture on screen is not reported. If that picture was already 10 minutes old when it came, the
-   line is "This is the newest picture WX-AUS has.";
+4. a tap within five seconds of the last, "Wait a few seconds between requests";
+5. an outcome under five minutes old, the newest one that has something to say here. On its own ground a new picture
+   needs no words. "This is the newest picture WX-AUS has." when it was 10 minutes old as it came; "WX-AUS sent an
+   older picture than the one shown." when less than half of its ground on screen is drawn from it; else the
+   request's own sentence. From other ground "Radar near Houston arrived" or "No radar came for Houston", with
+   **Show**;
+6. "A newer, wider picture arrived.", for five minutes after a picture somebody else asked for took the middle from a
+   sharper one, and only where that very picture is in the middle;
 7. "WX-AUS not heard since 8:02 PM — it may not answer", in caution;
-8. with no picture or one of only part of the square, "Tap to ask WX-AUS. The answer can take a minute."; else what
-   the picture says (§18.3), while the details are folded and the newest picture is up; else "Move the map to choose
-   the area."
+8. "Radar, last hour", while Play runs or is stopped on an older time;
+9. over a gray middle, "Tap to ask WX-AUS. The answer can take a minute.";
+10. with the details folded, "Some of this radar is over 30 minutes old." when the middle's picture is not old and a
+    quarter of the view is from old ones, else what the pictures say (§18.3). With the details shown, "Pictures are
+    made about every 15 minutes."
 
-**An ask belongs to its square.** Moving on does not cancel, move or repeat it, and its answer does not move the map.
-From another square the line then says "Radar near Houston arrived" or "No radar came for Houston", with **Show**,
-which frames the square asked for and sends nothing. Without a town, or with the one already in the title, it is "The
-radar you asked for arrived" or "The radar you asked for did not come". There is no notice for an outcome
-that came while its square was on screen and the map still, nor when the picture that came covers the square in view
-and is the one drawn. It ends on
-Show, when its square is entered, at the next ask, or after five minutes. While a second weather radio is being asked
-(§3.1 U-63) the ask is still on the air. A picture that comes after a time-out, a refusal or a failure of
-its ask turns that outcome into an answer, and brings the notice back. That holds for earlier asks too, on their own
-squares, without a notice.
+An answer is said to be on the air until its picture is on the map (`WeatherToolModel.radarAwaited`), which is a moment
+later, so one answer changes the words once and a second tap in between sends nothing. When no picture comes within
+five seconds, "WX-AUS answered at 10:52 PM" is said; "· nothing new" follows when it was the one the phone had.
+
+**An ask belongs to its ground.** Moving on does not cancel, move or repeat it, and its answer does not move the
+map. Its ground counts as on screen when the patch holds the middle, fills a quarter of the view, or is itself half
+in the view, so a small move while waiting changes nothing. Its name is the title when it was tapped. An ask made
+during a drag, after the town in the title has left the screen, has no name; it and one whose name is in the title
+now are "The radar you asked for arrived" or "The radar you asked for did not come". An ask made on Now is told of
+here in the same way, by the place's name. While a second weather radio is being asked (§3.1 U-63) the ask is still
+on the air. A picture that comes after a time-out, a refusal or a failure of its ask turns that outcome into an
+answer, on Now too.
+
+**Opening and closing.** The veil and the pictures are on the map exactly while the page is open. Opening draws them
+on the map as it stands, and moves it only as above: on a map moved by hand, or with an alert open, it stays. ✕ and
+the Radar button take them off, leave the map where it is, and bring back the states' shading and the colored
+alerts. The pictures are kept. One that arrives while the page is closed gives no sign on the map or the button.
 
 A busy picture is simplified by the weather radio until it fits one packet, still at 32 × 32, and nothing on
 the wire says so. A radio from before 24 December 2026 sends it at 16 × 16 instead; it is drawn as it is.
@@ -1750,61 +1789,76 @@ the wire says so. A radio from before 24 December 2026 sends it at 16 × 16 inst
 **Two heights** (`WeatherRadarPanelHeights`). Resting, the panel is its header over the Now / Map switch, about 223
 points at the default text size, 155 of them the header. Open, it is the header and the details and no higher than
 those, and it leaves the map 200 points; longer details scroll. It is dragged by its header or stepped by its handle.
-A drag that the system takes away leaves it at the height it had.
-The page always opens resting. With nothing to pull up there is no handle, and entering such a square folds the panel.
-The camera counts on the header without a line longer than the room reserved for it, so an answer does not move the
-map.
+A drag that the system takes away leaves it at the height it had. The page always opens resting. The details stay open
+until they are folded, the page is left, "Back to Austin" is tapped or another place is picked.
+
+No pan or zoom changes the height. The resting header keeps its rows, and in the opened details what a move adds
+scrolls (`WeatherRadarHeight`). An answer can make either one taller. The details do not get shorter while
+the page is open, and what a move added counts the next time they are pulled up.
 
 **The header**, the same rows in every state:
 
-- *Title*: "Radar near Houston", or "Radar for this area". The name belongs to the square (`WeatherRadarSpot`): the
-  place's own at home, else the town with the most people in the square, from 1,000 up. Towns in a strip of 5 % along
-  the edges count only when there is no other. A town of at least half the size within 20 km, whose name is part
-  of the winner's, stands in for it: "Memphis" for New South Memphis. Three towns whose entries carry another place's
-  population are left out by name. It comes from the phone's own list; the coordinate is not sent to a geocoder.
-- *Beside it*, before ✕: Play with two or more pictures of the hour (§18.5). With only one, the last-hour button, a
-  clock, which opens and folds the details and sends nothing.
-- *The line about the picture*: "Picture from 3:29 PM · 13 min old", in caution from half an hour; "Only part of this
-  area · 3:29 PM", in caution; or without a picture "Move the map to choose the area." That there is none is said in
-  the frame.
+- *Title* (`WeatherRadarSpot`): "Radar" alone when the view is too wide to ask for. "Radar near Austin" when the
+  selected place is in the middle half of the view. Else the name shown stays while its town is on screen, outside a
+  strip of 5 % along the edges, and the scale is within a factor of 2 of when it was chosen. Else it is the town
+  with the most people in the view less that strip, from 1,000 up; a view under one degree is searched as one
+  degree. Else "Radar for this area". A town of at least half the size within 20 km, whose name is part of the
+  winner's, stands in for it: "Memphis" for New South Memphis. Three towns whose entries carry another place's
+  population are left out by name. The names come from the phone's own list; the coordinate is not sent to a
+  geocoder.
+- *Beside it*, before ✕: Play, when there is an hour to play (§18.5). Else, when one can be asked for, the last-hour
+  button, a clock, which opens and folds the details and sends nothing. Else nothing.
+- *The one time*: "Picture from 3:29 PM · 13 min old", of the picture in the middle, in caution from half an hour;
+  "6:08 PM · 2 of 5" during Play; "Radar may not reach this far" where a recent partial picture ends short of the
+  middle; "Gray means no radar picture yet." over gray.
 - *The Get button and its line* (§18.2). The line always keeps the rows that "Tap to ask WX-AUS…" takes at this width
-  and text size, so the button stays where it is when tapped. A longer text adds a row, about 16 points.
+  and text size, so the button stays where it is when tapped. What became of an ask, or why nothing can be asked, may
+  add a row, about 16 points. That row stays over any ground for as long as the outcome is said, so a pan away and back
+  moves nothing (`WeatherPageScreen.radarLineRoom`). Words that a move of the map brings may not add one; a long one
+  shrinks.
 
-While the page of a place just picked is being built, the panel says only "Radar".
+While the page of a place just picked is being built, the panel says only "Radar" and keeps the room of the rest. The
+map keeps the veil and the pictures.
 
-**The details**, with a picture or a warning:
+**The details**, in this order:
 
-- a warning in force, "Tornado Warning covers Austin", only while the place is in the square. It opens in the same
-  panel;
-- the strip of the last hour (§18.5);
-- what the picture says, below; the key to the three colors on one small line, while there is precipitation in the
-  square; "Part of this area is outside the radar picture." when the square's own picture has gray cells;
-- "Get the last hour of pictures", with its cost, only with the square's own picture drawn and fewer than five
-  held (§18.5). What became of it is said under the Get button;
-- how often pictures are made, and where this one came from: "Cut from the Southern Plains mosaic. · Via GOES
-  satellite" (§12.1).
+- a warning in force, "Tornado Warning covers Austin", only while the place is on screen. It opens in the same panel;
+- the strip of the last hour (§18.5), with Play or during it;
+- "Get the last hour of pictures", with its cost, and under it "For the middle of the screen." (§18.5). What became
+  of it is said under the Get button;
+- what the pictures say, below, with the heavy core that the line under Get leaves out, and "Some of this radar is
+  over 30 minutes old." when that is a quarter of the ground with a picture. During Play the row is blank and keeps
+  its room, because it is about the newest pictures;
+- the color key, always: light, moderate, heavy, "No picture yet" in the veil's gray, and "Dry", an empty box;
+- "Pictures are made about every 15 minutes.", unless the line under Get says it, and where the picture in the
+  middle came from: "Cut from the Southern Plains mosaic. · Via GOES satellite" (§12.1).
 
-**At the side.** On a screen 700 points wide or more the panel is a card at the side of the map, 380 wide. It is there
-too when the screen is wider than high and the resting radar panel would leave the map under 200 points: a small phone
-on its side, where the card takes at most 45 % of the width. A keyboard does not make a screen wider than high. This holds for every page of the Map
-(`WeatherMapLayout`). On the radar page the card is as tall as what it holds, always open, with no handle and no
-last-hour button.
+**At the side.** On a screen 700 points wide or more the panel is a card at the side of the map, 380 wide. It is
+there too when the screen is wider than high and the resting radar panel would leave the map under 200 points: a
+small phone on its side, where the card takes at most 45 % of the width. A keyboard does not make a screen wider
+than high. This holds for every page of the Map (`WeatherMapLayout`). On the radar page the card is as tall as what
+it holds, always open, with no handle and no last-hour button. It grows with what it holds, also after a pan, and
+does not shrink while the page is open.
 
-**At the accessibility text sizes** the order is title, Get button, the line about the picture, the line about the ask.
-The header and the details scroll as one under the handle, and only the handle drags the panel. Resting, it is as high as
-the header, but no higher than leaves the map 200 points, or than half of the height if that is more. The camera goes by the tallest header since the page
-was opened. Pulled up, the details cover the frame.
+**At the accessibility text sizes** the order is title, Get button, the time, the line about the ask. The header and
+the details scroll as one under the handle, and only the handle drags the panel. Resting, it is as high as the
+header, but no higher than leaves the map 200 points, or than half of the height if that is more. The view goes by
+the tallest header since the page was opened, so an ask and its answer do not change what is on screen. Pulled up,
+the details can cover the map.
 
-**VoiceOver** reads the title, the picture and what it says as one element: "Radar near Tallahassee. Picture from
-12:28 AM, 26 minutes old. A little precipitation in this area." Without a sentence it reads the words in the frame. Its
-actions are Move north, Move south, Move east and Move west, half a square each, and "See further out" and "See closer".
-Each frames the new square, sends nothing and says the result with the Get button's title. Over an older picture of
-the loop only its time is read, since the sentence and the words in the frame are about the newest. The frame, its words and the line under the button are
-hidden from it: the header element and the button's value say the same. A square changed by touch is not announced.
+**VoiceOver** reads the title, the time and what the pictures say as one element: "Radar near Tallahassee. Picture
+from 12:28 AM, 26 minutes old. A little precipitation in this area." When 1 % of the view or more is gray it adds
+"Part of this area has no radar picture.", and over a gray middle the time is "No radar picture here." Its actions
+are Move north, south, east and west, by half a view, and "See closer" and "See further out", by a factor of 2. Each
+moves the map, sends nothing and then says the element again with the button's title. None is offered past 85
+degrees, 60 degrees of width or 0.05. The Get button reads "Get radar here, 1 packet", with the line under it as its
+value, and the round refresh button reads the same. An answer is announced once: the time and the reading of the
+picture that came, or the line when that has words for it. During Play only the time is read, also after a move, and an answer
+that comes then is not announced. Neither the steps of Play nor a map moved by touch is announced. The layer is no element.
 
 **The colors** are the picture's own and never an alert tint, in either theme and in either client.
 
-**What the picture says of the place.** On Now, and on the radar page at home, it is one to three of these:
+**What the picture says of the place.** On Now it is one to three of these:
 
 ```
 Heavy precipitation at Austin, TX.
@@ -1818,21 +1872,25 @@ the nearest *other* wet cell is seven kilometres away and means nothing. A separ
 named either way, and the screen rules have already dropped it when it is the cell just named or
 when the reader is standing in it.
 
-**On the radar page** (`WeatherRadarPage.reading`, `WeatherCopy.radarReading`) only cells inside the square count, and
-the first of these holds:
+**On the radar page** (`WeatherRadarPage.reading`, `WeatherCopy.radarReading`) it is about what is drawn in the
+view. Gray is left out, and shares are of ground and not of cells. The first of these holds:
 
 | Case | Sentence |
 |---|---|
-| A picture of only part of the square, or the words in the frame say it: dry, or out of reach | none |
-| Gray cells and no precipitation on the rest | only "Part of this area is outside the radar picture.", in caution; never that it is dry |
-| Home, with a name, and the radar covered the place | the sentences above. The separate heavy core is left out under the Get button |
-| Heavy on 5 % of the square or more | "Heavy precipitation in this area." |
+| No picture in the view | none |
+| The title is the selected place, and a picture is drawn there | the sentences above, counting only what is in the view. "Nearest precipitation" is left out when over a quarter of the view is gray, and the separate heavy core under the Get button. With nothing wet in the view "Dry at Austin.", then "No precipitation in this area." if under 1 % is gray |
+| Dry, no US place in the view | "Radar may not reach this far" |
+| Dry, 1 % of the view or more gray | "No precipitation where there is a picture." |
+| Dry | "No precipitation in this area." |
+| Heavy on 5 % of the ground with a picture, or more | "Heavy precipitation in this area." |
 | Heavy on less | "Heavy precipitation in a small part of this area." |
 | Precipitation on under 5 % | "A little precipitation in this area." |
-| Moderate on at least a tenth of the wet cells | "Moderate precipitation in this area." |
+| Moderate on at least a tenth of the wet ground | "Moderate precipitation in this area." |
 | Otherwise | "Light precipitation in this area." |
 
-Away from home it names no town and no distance: the picture shows where.
+Away from the place it names no town and no distance: the picture shows where. A view too wide to ask for is not
+searched for US places, so dry ground there is never "may not reach". On a turned map the upright box round the view
+is what counts.
 
 **Refusals** land in the ask's own status line, on the radar page the one under the Get button, and radar is
 the request where the refusal carries most of the information — three of the four ask the reader to do
@@ -1872,50 +1930,58 @@ loop.* The wire is the bot's spec §13.5; §3.1 rows U-58 to U-61 are the
 decisions. A detail level was built beside the loop the same day and removed after the owner
 tried it (U-61); type 12 is free again.
 
-**The loop** is the square's own pictures held from every radio, within the hour before the newest
+**An hour** is one patch's own pictures held from every radio, within the hour before the newest
 and at most two hours old, five at most, the newest kept; two radios' copies of one minute are one picture,
-the finer. While the page draws another square's picture there is no loop, no strip and no Play.
+the finer. That is what the ask below fetches and counts.
 
-**Play and Pause** are in the panel's header, at every height, while at least two pictures are held. A
-picture shows for 0.8 s and the newest for 2 s, repeating until paused. Where one is missing, the picture
-before it stays up for that step, so a storm does not seem to jump. From rest, Play starts at the oldest;
-from a pause, where it paused. The panel keeps its height. Nothing
-plays by itself, nothing here sends, and the camera does not move.
+**Play** animates everything on screen that has an hour (`WeatherRadarRun`). It is offered when a tenth of the view
+or more has a history: two pictures of one patch, at least 8 minutes apart, both within 67 minutes before that
+patch's newest. A run begins with a tap on Play or a touch on the strip, and is fixed until it ends:
 
-**The strip** (`WeatherRadarStrip`) is five marks a quarter of an hour apart, the last one the newest
-picture. The times on the pictures are uneven, so each stands at the nearest mark, in order, one to a mark.
-A mark is hollow where a picture is missing, and then "Some pictures from this hour are missing." is under
-the strip in caution. The two end times stand under the ends. Tapping or dragging shows a picture and
-pauses; the last mark is back at rest, and a hollow one does nothing. The swipe back that iOS 26 takes
-anywhere on the screen waits for a drag on the strip; the one from the edge does not. For VoiceOver it is one control,
-"Radar, last hour", moved up and down.
+- *One clock.* The last mark is the newest time among the patches with a history in the view. The others go back
+  from it in steps of 15 minutes, at most five in all, beginning with the first that has a picture within 7 minutes.
+  That gives two to five marks.
+- *One patch for each piece of ground*, for the whole run: the one with pictures for the most marks, then the smaller.
+- *At a mark* the ground shows that patch's newest picture taken up to 7 minutes after the mark, and before its
+  first one, the first.
+- *Faint* means "not from this time": more than 7 minutes after the mark, or 30 minutes or more before it. The
+  picture's age does not count. Ground that shows the same picture at every mark is faint throughout.
+- *The veil* is the same at every mark.
 
-**Which picture is up** (`WeatherRadarPlayer`) is held as the minute printed on it, so pictures that arrive
-meanwhile do not move it. While the loop plays, or is paused on an older picture, the header line is that
-picture's, "6:08 PM · 2 of 4", in caution when it is half an hour old. With the page closed the Radar button has its time.
-The sentences always describe the **newest** picture, and Now always shows it. Leaving the radar page, the
-Map or the app pauses and keeps the picture; on the newest that is at rest, and the next picture to arrive
-is shown. A square changed by "Back to Austin", Show or VoiceOver, another place, turning radar off and coming from
-Now go back to the newest. A square changed by moving or zooming the map keeps the moment, playing or paused, if
-the new square has that picture; otherwise a loop that plays goes on from the oldest, or stops when fewer than two
-pictures are held, and a paused one goes to the newest. A gesture that leaves the square as it is leaves the loop
-alone, and it plays on during the drag.
+**Play and Pause** are in the panel's header, at every height. A mark shows for 0.8 s and the last for 2 s,
+repeating until paused; the first comes about 0.4 s after the tap, once the map has the marks. From a pause it goes
+on where it paused. The panel keeps its height. Nothing plays by itself, nothing here sends, and the map does not
+move. Moving the map stops nothing and changes no mark: Play goes on during a drag, and ground that comes into view
+plays along.
 
-**Get the last hour of pictures** is in the details while the square's own picture is drawn and fewer than five
-are held. It sends `>radar … loop` for the square and lists the pictures held, newest first, as many as fit the 40-byte
-request: four for the closest square, three for the others. The radio leaves those out. The cost beside it,
-"Up to 4 packets" or "1 packet", is five less the pictures the radio is expected to leave out
-(`WeatherRadarLoop.packetCost`). A held picture counts only when it is under an hour old, listed in the
-request, sent by the radio being asked and cut from the same mosaic as that radio's newest. When two held
-pictures are less than 14 minutes apart none counts, because the radio may then choose others. The figure is
-an estimate from what the phone knows, and more can come.
+**The strip** (`WeatherRadarStripView`) draws exactly the run's marks, or those Play would show. A mark is hollow
+where none of those patches has a picture, and then "Some pictures from this hour are missing." is under the strip
+in caution. The two end times stand under the ends. Tapping or dragging shows a mark and pauses, a hollow one too.
+The swipe back that iOS 26 takes anywhere on the screen waits for a drag on the strip; the one from the edge does
+not. For VoiceOver it is one control, "Radar, last hour", moved up and down.
 
-**While it arrives.** The first picture settles the request, and up to four are still to come. Until all five
-are held, until 15 seconds after the last one that came, or for a minute after the ask, whichever is first, the
-button stays busy, and every other radar ask waits, the one
-on Now and the refresh button on the radar page included (`WeatherRadarLoopAsk`). An ask from Now in that
-minute would bring the newest picture twice. A refusal, or no answer, ends it at once. When a second radio
-is asked after the first did not answer (§3.1 U-63), the minute starts again.
+**A run ends** when it is paused on the last mark or that is chosen, with Get, the ask for the last hour, Show,
+"Back to Austin", another place and closing radar, and when its last mark is over two hours old. The map then goes
+back to the newest pictures (§18.2) in one change. A picture that arrives during a run is kept and shown when it
+ends. Leaving the Map or the app pauses. Now always shows the newest picture.
+
+**Get the last hour of pictures** is in the details while the picture in the middle of the view is of 8 degrees or
+less, its patch covers half of the view, and fewer than five of its hour are held. It is for that patch. It sends
+`>radar … loop` and lists the pictures held, newest first, as many as fit the 40-byte request: four for the closest
+square, three for the others. The radio leaves those out. The cost beside it, "Up to 4 packets" or "1 packet", is
+five less the pictures the radio is expected to leave out (`WeatherRadarLoop.packetCost`). A held picture counts
+only when it is under an hour old, listed in the request, sent by the radio being asked and cut from the same mosaic
+as that radio's newest. When two held pictures are less than 14 minutes apart none counts, because the radio may
+then choose others. The figure is an estimate from what the phone knows, and more can come. At the tap patch and
+cost are worked out again from the map as it is. If the patch is another or the cost is higher, nothing is sent and
+the row changes. The arrival does not start Play.
+
+**While it arrives.** The first picture settles the request, and up to four are still to come. Until all five are
+held, until 15 seconds after the last one that came, or for a minute after the ask, whichever is first, the button
+stays busy, and every other radar ask waits, the one on Now and the refresh button on the radar page included
+(`WeatherRadarLoopAsk`). An ask from Now in that minute would bring the newest picture twice. A refusal, or no
+answer, ends it at once. When a second radio is asked after the first did not answer (§3.1 U-63), the minute starts
+again.
 
 ## 19. Reading a report
 
@@ -2088,36 +2154,36 @@ and pulls up to full, by its header only, because the list under it scrolls. The
 of its own, its header and its header with the details (§18.3); the other pages come back at the height they were
 left at. On a wide screen, and on a small phone on its side, it stands at the side and does not fold.
 
-**The map frames what the panel is about**, in the part the panel leaves free: the chosen states, the alert,
-the radar's square. It frames once more after its size settles, or a warning opened from another tab
-comes up on a map of the world. A tap on a shaded area opens it; on bare ground, it goes back to the list.
-On the radar page a tap does nothing, on an alert either.
+**The map frames what the panel is about**, in the part the panel leaves free: the chosen states, the alert, the
+place on the radar page's home view (§18.2). It frames once more after its size settles, or a warning opened from
+another tab comes up on a map of the world. A tap on a shaded area opens it; on bare ground, it goes back to the
+list. On the radar page a tap does nothing, on an alert either.
 
-**North is up and the map lies flat** on every page of it, whatever is set for the other maps.
+**Turning** goes by the setting for all maps, and the map can be tilted, on every page of it.
 
-**A map moved by hand stays where it was put** (`WeatherMapCamera`, U-68) until the panel turns to something
-else, other states are chosen or a warning is opened, the same one again included. An answer, a new panel height, or
+**A map moved by hand stays where it was put** (`WeatherMapCamera`, U-68) until the panel turns to something else,
+other states are chosen or a warning is opened, the same one again included. An answer, a new panel height, or
 Alerts on or off does not move it. While it is held, a round button over the panel brings back what the panel is
-about; VoiceOver names it, "Show Texas". The radar page is the exception: there the map goes to the square after each
-gesture, and frames it again in a room of another size (§18.2). Closing that page leaves the map where it is, with the
-round button to bring back the chosen states.
+about; VoiceOver names it, "Show Texas". The radar page has "Back to Austin" in its place, and frames nothing that
+is drawn (§18.2). Opening and closing details there does not move the map. Closing that page leaves the map where it
+is, with the round button to bring back the chosen states.
 
 **Another place** picked from the title's menu or Places sends the panel back to the list, except from the radar
-page, which stays open and goes to the new place's own square. Until that place's page is built the map stays where
-it is; a place with no coordinate then turns the panel to the list. Picking the place that is already selected
-does what "Back to Austin" does. Moving the map never changes the place, Now or the alert list.
+page, which stays open and goes to the new place's home view. Until that place's page is built the map stays where
+it is, and a move by hand meanwhile keeps it there; a place with no coordinate then turns the panel to the list.
+Picking the place that is already selected does what "Back to Austin" does. Moving the map never changes the place,
+Now or the alert list.
 
 **Shaded areas are closed rings** (`MapOverlay.closedRing`). MapLibre cuts a fill at every map tile it crosses,
 and cuts an open ring wrong: a sample tornado warning had a wedge unshaded over the middle of Austin while
 its outline was whole. A warning's polygon arrives open, so the map closes it, for every tool.
 
 **Three buttons on the map**: Alerts, Radar, the states, in that order on every page. The first two are layers. On
-the radar page "Back to Austin" stands at the right end in place of the states, while there is a way to go. In a narrow
-row its symbol goes first, then the word Alerts, then the word Radar, and then the town's name is cut. Turning Radar on
-also opens its page (§18.2). With radar on and its page closed the button opens the page again; with the page
-open it turns radar off. It is lit while the page is open or a picture is drawn. It says "Radar", or with the page
-closed and a picture on the map that picture's time, on a caution-colored button from half an hour. Over the
-radar every alert is an outline, in its own color, and gray on the radar page.
+the radar page "Back to Austin" stands at the right end in place of the states, while there is a way to go. In a
+narrow row its symbol goes first, then the word Alerts, then the word Radar, and then the town's name is cut.
+Turning Radar on also opens its page (§18.2), and with the page open it turns radar off, as ✕ does. Radar is on the
+map only while its page is open; the button is lit just then, and always reads "Radar". On that page every alert is
+a gray line, and the chosen states are not shaded.
 
 **States** are chosen in the panel, and the map follows each tap. My location's choice is remembered. A
 saved place starts with its own state, and a change there lasts until the app closes.
@@ -2131,7 +2197,7 @@ list or on that warning, and not on the radar page.
 **Asking** is unchanged: one tap, one request, its cost beside the button. Nothing is asked by opening or moving
 the map, choosing a state or tapping an area. Refresh asks for the map of the chosen states, or for what is
 wrong with the alert list; on the radar page it is that page's own ask, at every height of the panel (U-67,
-U-71), and it is off until the map is still.
+U-71), and it is off where that has nothing to get.
 
 Old and incomplete things are said in one color, `Color.weatherCaution`. The system orange is too faint
 to read on white, so light mode has a darker one.

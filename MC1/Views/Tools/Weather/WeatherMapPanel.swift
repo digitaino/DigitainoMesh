@@ -14,10 +14,10 @@ struct WeatherMapPanel: View {
   /// Down to the title and the count: a sliver of the list under them reads as something broken.
   let isFolded: Bool
   let onOpenNotifications: () -> Void
-  /// How high the header is, with the handle.
-  let onHeaderHeight: (CGFloat) -> Void
-  /// How high the radar page's details are, 0 without any.
-  let onDetailsHeight: (CGFloat) -> Void
+  /// How large the header is, with the handle.
+  let onHeaderSize: (CGSize) -> Void
+  /// How large the radar page's details are, without height when there are none.
+  let onDetailsSize: (CGSize) -> Void
   /// The room to leave under the radar page's details.
   let detailsBottom: CGFloat
   let onDrag: (CGFloat) -> Void
@@ -59,7 +59,7 @@ struct WeatherMapPanel: View {
       .onChange(of: isDragging) { _, isDragging in
         if !isDragging { endTouch() }
       }
-      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0) }
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { onHeaderSize($0) }
     content
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
@@ -92,8 +92,10 @@ struct WeatherMapPanel: View {
           .padding(.horizontal, 20)
           .padding(.top, isWide ? top : 0)
           .padding(.bottom, 10)
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0 + (isWide ? 0 : top)) }
-        WeatherRadarDetails(screen: screen, onHeight: onDetailsHeight)
+          .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            onHeaderSize(CGSize(width: $0.width, height: $0.height + (isWide ? 0 : top)))
+          }
+        WeatherRadarDetails(screen: screen, onSize: onDetailsSize)
           // Folded they take no room, or the header would scroll on into nothing.
           .frame(height: isFolded ? 0 : nil, alignment: .top)
           .clipped()
@@ -166,7 +168,6 @@ struct WeatherMapPanel: View {
       .fixedSize(horizontal: false, vertical: true)
       .accessibilityElement(children: .combine)
       .modifier(WeatherRadarMoveActions(screen: screen))
-      .modifier(WeatherRadarDimmed(motion: model.radarMotion))
       Spacer(minLength: 0)
       if isRadarPage {
         WeatherRadarPlayButton(screen: screen)
@@ -191,8 +192,8 @@ struct WeatherMapPanel: View {
     }
   }
 
-  /// Dragged, tapped, or turned up and down by VoiceOver. The radar page has two heights, and without details only
-  /// one: the handle's room stays, so the header is as high as with it.
+  /// Dragged, tapped, or turned up and down by VoiceOver. The radar page has two heights. Until its
+  /// place's page is built there is nothing to pull up, and the handle's room stays.
   private var handle: some View {
     Button {
       if isRadarPage {
@@ -227,7 +228,7 @@ struct WeatherMapPanel: View {
     .accessibilityHidden(!hasHandle)
   }
 
-  private var hasHandle: Bool { !isRadarPage || screen.hasRadarDetails }
+  private var hasHandle: Bool { !isRadarPage || screen.radarPage != nil }
 
   private var isListOld: Bool { list.isMapOld(now: screen.now) }
 
@@ -273,7 +274,7 @@ struct WeatherMapPanel: View {
     case .states:
       WeatherMapStateList(screen: screen)
     case .radar:
-      WeatherRadarPanel(screen: screen, onHeight: onDetailsHeight, bottom: detailsBottom)
+      WeatherRadarPanel(screen: screen, onSize: onDetailsSize, bottom: detailsBottom)
     case let .alert(identity):
       List {
         if let item = screen.snapshot.alerts.first(where: { $0.identity == identity }) {
@@ -295,7 +296,7 @@ struct WeatherMapPanel: View {
   }
 
   private func openRadar(_ isOpen: Bool) {
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.isRadarOpen = isOpen && screen.hasRadarDetails }
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { model.isRadarOpen = isOpen && screen.radarPage != nil }
   }
 
   private func move(_ detent: WeatherMapDetent) {

@@ -7,8 +7,8 @@ import SwiftUI
 /// showed, which was mostly nothing.
 ///
 /// A place with no coordinate has no section at all, because a tile is decided by a coordinate and
-/// by nothing else. The map here is a **still**: the whole row opens the Map's radar page on the same
-/// square, where it moves, zooms and carries the alert outlines. The ask is for that square, the place's own,
+/// by nothing else. The map here is a **still**: the whole row opens the Map's radar page at the
+/// place, where the map moves and zooms. The ask is for that square, the place's own,
 /// whatever ground the picture in the still was made for.
 struct WeatherRadarSection: View {
   @Environment(\.appTheme) private var theme
@@ -122,7 +122,7 @@ struct WeatherRadarSection: View {
         let home = WeatherRadarSquare.opening(place: place, tiles: screen.context.radarTiles, now: screen.now)
         WeatherRadarAskRow(
           screen: screen, title: L10n.Weather.Weather.Radar.askNewer, request: WeatherRadarCard.ask(square: home),
-          showsFootnotes: true)
+          square: home, place: place.coordinate, showsFootnotes: true)
       }
     }
     .themedRowBackground(theme)

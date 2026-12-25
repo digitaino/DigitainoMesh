@@ -56,7 +56,7 @@ struct WeatherRadarPanelLayoutTests {
         WeatherRadarRowMeter(source: screen.sourceName, width: width - 40, onRows: onRows)
         WeatherMapPanel(
           screen: screen, list: screen.mapList, isWide: isWide, isFolded: isFolded, onOpenNotifications: {},
-          onHeaderHeight: onHeader, onDetailsHeight: onDetails, detailsBottom: 68, onDrag: onDrag,
+          onHeaderSize: { onHeader($0.height) }, onDetailsSize: { onDetails($0.height) }, detailsBottom: 68, onDrag: onDrag,
           onRelease: { _ in onRelease() }, onDragEnd: onDragEnd, onShowRadar: {}, onCloseRadar: {}
         )
         .frame(width: width, height: 700, alignment: .top)
@@ -64,9 +64,10 @@ struct WeatherRadarPanelLayoutTests {
     }
   }
 
-  private func open(_ tiles: [WeatherStoredRadarTile]) -> WeatherToolModel {
+  /// The page over Austin, with its words there.
+  private func open(_ tiles: [WeatherStoredRadarTile]) async -> WeatherToolModel {
     let model = R.model(tiles: tiles)
-    model.openMap(.radar)
+    _ = await WeatherRadarHand.open(model)
     return model
   }
 
@@ -93,6 +94,125 @@ struct WeatherRadarPanelLayoutTests {
     #expect(abs((heights.first ?? 0) + WeatherMapView.switchHeight - 223) <= 2)
   }
 
+  /// A weather radio that takes the ask, on a page over gray ground.
+  private func asked(_ tiles: [WeatherStoredRadarTile] = []) async throws -> (WeatherToolModel, WeatherPendingRequest) {
+    let model = await open(tiles)
+    var sent: WeatherPendingRequest?
+    model.clock = { F.now }
+    model.sendStandIn = { request, bot in
+      let entry = WeatherPendingRequest(request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: F.now)
+      sent = entry
+      return entry
+    }
+    await model.askRadar(on: try #require(model.screen))
+    await model.radarRefreshed()
+    return (model, try #require(sent))
+  }
+
+  @Test
+  func `the button does not move through ask, answer and Up to date`() async throws {
+    for width: CGFloat in [375, 402] {
+      var heights = [try await measure(open([]), width: width).header]
+      let (model, sent) = try await asked()
+      #expect(model.screen?.radarAskLine?.isBusy == true)
+      heights.append(try await measure(model, width: width).header)
+      await model.settle(sent, outcome: .answered, states: { [:] }, pending: { [] })
+      model.land(R.build(tiles: [R.picture(minutesOld: 1)]), isSelected: true)
+      await model.radarRefreshed()
+      #expect(model.radarPage?.aim.button == .upToDate)
+      heights.append(try await measure(model, width: width).header)
+      #expect((heights.max() ?? 0) - (heights.min() ?? 0) <= 1, "\(heights)")
+    }
+  }
+
+  @Test
+  func `a pan does not change the resting header, whatever it brings`() async throws {
+    let tiles = [
+      R.picture(minutesOld: 5, wet: [.light, .heavy]), R.picture(R.houstonClosest, minutesOld: 5, wet: []),
+      R.picture(R.houstonMiddle, minutesOld: 50, wet: [.heavy])
+    ]
+    for width: CGFloat in [375, 402] {
+      let model = R.model(tiles: tiles)
+      let hand = await WeatherRadarHand.open(model)
+      var heights = [try await measure(model, width: width).header]
+      for (middle, across) in [(R.houston, 1.0), (R.houston, 2.5), (R.dallas, 1), (R.dallas, 12), (R.austin.coordinate, 1.4)] {
+        await hand.pan(to: middle)
+        await hand.zoom(to: across)
+        heights.append(try await measure(model, width: width).header)
+      }
+      #expect((heights.max() ?? 0) - (heights.min() ?? 0) <= 1, "\(heights)")
+    }
+  }
+
+  @Test
+  func `a long outcome keeps its rows while the map goes away from its ground and back`() async throws {
+    let outcomes: [WeatherRequestOutcome] = [.timedOut(botWasHeard: true), .notAvailable(.rateLimited)]
+    for outcome in outcomes {
+      for width: CGFloat in [375, 402] {
+        let model = R.model()
+        let hand = await WeatherRadarHand.open(model)
+        let resting = try await measure(model, width: width).header
+        var sent: WeatherPendingRequest?
+        model.clock = { F.now }
+        model.sendStandIn = { request, bot in
+          let entry = WeatherPendingRequest(request: request, botID: bot.botID, botPublicKey: bot.publicKey, sentAt: F.now)
+          sent = entry
+          return entry
+        }
+        await model.askRadar(on: try #require(model.screen))
+        await model.settle(try #require(sent), outcome: outcome, states: { [:] }, pending: { [] })
+        await model.radarRefreshed()
+        var heights = [try await measure(model, width: width).header]
+        #expect(heights[0] > resting + 10, "it takes a second row")
+        for middle in [R.houston, R.dallas, R.austin.coordinate] {
+          hand.drag(over: middle)
+          heights.append(try await measure(model, width: width).header)
+          await hand.rest()
+          heights.append(try await measure(model, width: width).header)
+        }
+        #expect((heights.max() ?? 0) - (heights.min() ?? 0) <= 1, "\(outcome) at \(width): \(heights)")
+      }
+    }
+  }
+
+  /// The strings are read once in the phone's language, so the other tables are measured here by their words.
+  @Test
+  func `in every language the button's words are on one line, and what a pan brings keeps to the room under it`() throws {
+    let font = UIFont.preferredFont(
+      forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+    let title = UIFont.systemFont(ofSize: 17, weight: .semibold)
+    func rows(_ text: String, _ width: CGFloat) -> Int {
+      let box = (text as NSString).boundingRect(
+        with: CGSize(width: width, height: 1000), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil)
+      return Int((box.height / font.lineHeight).rounded())
+    }
+    for language in ["de", "en", "es", "fr", "it", "nl", "pl", "pt", "ru", "uk", "zh-Hans"] {
+      let bundle = try #require(Bundle.main.url(forResource: language, withExtension: "lproj").flatMap(Bundle.init(url:)))
+      func text(_ key: String, _ values: CVarArg...) -> String {
+        String(format: bundle.localizedString(forKey: "weather.radar." + key, value: nil, table: "Weather"), arguments: values)
+      }
+      let town = "San Antonio"
+      let dry = text("here.dry", town)
+      let brought = [
+        dry + " " + text("nearest", "123 mi", "NNW"), dry + " " + text("area.none"), text("here.moderate", town),
+        text("area.noneKnown"), text("area.little"), text("area.light"), text("area.moderate"), text("area.heavy"),
+        text("area.heavySpot"), text("farOut"), text("someOld"), text("wider"), text("elsewhere.pending", town)
+      ]
+      for width: CGFloat in [375, 402, 440] {
+        let kept = rows(text("get.tap", "WX-AUS"), width - 40)
+        for line in brought { #expect(rows(line, width - 40) <= kept, "\(language) at \(width): \(line)") }
+        let packet = bundle.localizedString(forKey: "weather.areaMap.packetsOne", value: nil, table: "Weather")
+        let cost = (packet as NSString).size(withAttributes: [.font: font]).width
+        for key in ["get.here", "get.sharper", "get.newer", "get.zoomIn", "get.upToDate"] {
+          let words = (text(key) as NSString).size(withAttributes: [.font: title]).width
+          // The button's margins, and for those that cost something the packet and the spinner.
+          let taken = 40 + 32 + (key == "get.zoomIn" || key == "get.upToDate" ? 0 : cost + 24 + 28)
+          #expect(words * 0.7 <= width - taken, "\(language) at \(width): \(text(key))")
+        }
+      }
+    }
+  }
+
   @Test
   func `where Tap to ask takes two rows, a shorter line leaves the button where it is`() async throws {
     let asking = try await measure(open([]), width: 300)
@@ -102,16 +222,12 @@ struct WeatherRadarPanelLayoutTests {
   }
 
   @Test
-  func `the details are measured while folded, and are nothing without a picture`() async throws {
-    #expect(try await measure(open([])).details == 0)
+  func `the details are measured while folded, at least the key and the note`() async throws {
     for size in [DynamicTypeSize.large, .accessibility3] {
       let folded = try await measure(open([R.picture()]), size: size).details
       let shown = try await measure(open([R.picture()]), size: size, isFolded: false).details
       #expect(folded > 80 && abs(folded - shown) <= 1, "\(size): \(folded), \(shown)")
     }
-    // A dry picture has no reading, and no empty row in its place.
-    let dry = try await measure(open([R.picture(wet: [])])).details
-    #expect(try await measure(open([R.picture()])).details - dry > 30)
   }
 
   /// The panel with nothing held, under a finger. `sent` counts the asks.
@@ -125,7 +241,7 @@ struct WeatherRadarPanelLayoutTests {
     let finger: TestFinger
     private let window: UIWindow
 
-    init(_ model: WeatherToolModel, size: DynamicTypeSize, isWide: Bool) async throws {
+    init(_ model: WeatherToolModel, size: DynamicTypeSize, isWide: Bool, isFolded: Bool? = nil) async throws {
       let screen = try #require(model.screen)
       let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
       window = UIWindow(windowScene: scene)
@@ -133,7 +249,7 @@ struct WeatherRadarPanelLayoutTests {
       finger = try #require(TestFinger(window))
       var header: CGFloat = 0
       window.rootViewController = UIHostingController(rootView: MeasuredPanel(
-        screen: screen, isWide: isWide, isFolded: !isWide, width: 402, onHeader: { header = $0 }, onDetails: { _ in },
+        screen: screen, isWide: isWide, isFolded: isFolded ?? !isWide, width: 402, onHeader: { header = $0 }, onDetails: { _ in },
         onRows: { _ in }, onDrag: { [unowned self] in drag = $0 }, onRelease: { [unowned self] in releases += 1 },
         onDragEnd: { [unowned self] in ends += 1 }
       ).dynamicTypeSize(size))
@@ -212,6 +328,26 @@ struct WeatherRadarPanelLayoutTests {
   }
 
   @Test
+  func `a swipe that begins on the ask for the last hour in the open details sends nothing either`() async throws {
+    let probe = try await Touched(open([R.picture()]), size: .large, isWide: false, isFolded: false)
+    var y: CGFloat = 250
+    while probe.sent == 0, y < 700 {
+      y += 6
+      try await probe.finger.swipe(from: CGPoint(x: 80, y: y), by: .zero)
+      try await Task.sleep(for: .milliseconds(30))
+    }
+    probe.close()
+    try #require(probe.sent == 1, "no button")
+    for way in [CGSize(width: 0, height: -14), CGSize(width: 0, height: 14), CGSize(width: 60, height: 0)] {
+      let panel = try await Touched(open([R.picture()]), size: .large, isWide: false, isFolded: false)
+      defer { panel.close() }
+      try await panel.finger.swipe(from: CGPoint(x: 80, y: y + 4), by: way)
+      try await Task.sleep(for: .milliseconds(200))
+      #expect(panel.sent == 0, "\(way)")
+    }
+  }
+
+  @Test
   func `at the largest text the whole header is measured, however high`() async throws {
     let large = try await measure(open([]), size: .accessibility5).header
     #expect(large > 300)
@@ -221,7 +357,7 @@ struct WeatherRadarPanelLayoutTests {
 /// A finger on the simulator's screen, made with UIKit's own private calls, since SwiftUI's buttons can be pressed in
 /// no other way from a hosted test.
 @MainActor
-private final class TestFinger {
+final class TestFinger {
   private let window: UIWindow
   private var touch = UITouch()
   private let event: UIEvent

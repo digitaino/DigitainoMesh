@@ -232,32 +232,26 @@ struct WeatherRadarScreenTests {
   }
 
   @Test
-  func `a summary inside a square ignores wet cells outside it`() {
+  func `a summary of the mosaic counts only drawn cells in the box`() {
+    let now = Self.taken.addingTimeInterval(120)
     // Austin's widest picture, a quarter of a degree to a cell: heavy just north of the closest square, light
-    // farther off inside it.
-    let tile = Self.tile(south: 28, west: -100, zoom: 2, wet: [(19, 9, 3), (27, 5, 1)])
-    let square = MeshWXRadarTile(south: 29, west: -99, zoom: 0)
-    #expect(WeatherRadarSummary.make(tile: tile, coordinate: Self.austin).nearest?.level == .heavy)
-    let inside = WeatherRadarSummary.make(tile: tile, coordinate: Self.austin, inside: square)
+    // farther off inside it, and heavy under the sharp picture of the square to the south.
+    let wide = Self.tile(south: 28, west: -100, zoom: 2, wet: [(19, 9, 3), (27, 5, 1), (30, 9, 3)])
+    let south = Self.tile(south: 27, west: -99, zoom: 0)
+    let mosaic = WeatherRadarMosaic.make(tiles: [wide, south], now: now)
+    let square = WeatherRadarRectangle(MeshWXRadarTile(south: 29, west: -99, zoom: 0))
+    let inside = WeatherRadarSummary.make(mosaic: mosaic, coordinate: Self.austin, in: square)
     #expect(inside.nearest?.level == .light && inside.nearestHeavy == nil)
     #expect(inside.here == MeshWXRadarLevel.none)
-    let outside = Self.tile(south: 28, west: -100, zoom: 2, wet: [(19, 9, 3)])
-    #expect(WeatherRadarSummary.make(tile: outside, coordinate: Self.austin, inside: square).isAllDry)
-  }
-
-  @Test
-  func `the shares of the levels inside a square`() {
-    let square = MeshWXRadarTile(south: 29, west: -99, zoom: 0)
-    // Eight by eight of its cells are the square: rows 20 to 27, columns 4 to 11.
-    let wide = Self.tile(
-      south: 28, west: -100, zoom: 2, wet: [(20, 4, 3), (27, 11, 2), (27, 10, 2), (19, 4, 3), (20, 12, 1)])
-    let shares: [MeshWXRadarLevel: Double] = [.none: 0.953125, .moderate: 0.03125, .heavy: 0.015625]
-    #expect(wide.shares(inside: square) == shares)
-    // Ground the radar did not cover has no share.
-    let half = Self.tile(bounds: MeshWXRadarBounds(row0: 0, row1: 15, col0: 0, col1: 31), wet: [(0, 0, 1)])
-    let known: [MeshWXRadarLevel: Double] = [.none: 0.4990234375, .light: 0.0009765625]
-    #expect(half.shares(inside: square) == known)
-    #expect(half.shares(inside: MeshWXRadarTile(south: 40, west: -80, zoom: 0)).isEmpty)
+    let below = WeatherRadarRectangle(level: .none, south: 28, west: -99, north: 31, east: -97)
+    #expect(WeatherRadarSummary.make(mosaic: mosaic, coordinate: Self.austin, in: below).nearestHeavy == nil,
+      "the heavy cell lies under a dry picture")
+    let around = WeatherRadarRectangle(level: .none, south: 28, west: -100, north: 36, east: -92)
+    #expect(WeatherRadarSummary.make(mosaic: mosaic, coordinate: Self.austin, in: around).nearest?.level == .heavy)
+    // With one picture and all of it in the box, it says what the picture says.
+    let one = WeatherRadarMosaic.make(tiles: [wide], now: now)
+    #expect(WeatherRadarSummary.make(mosaic: one, coordinate: Self.austin, in: around)
+      == WeatherRadarSummary.make(tile: wide, coordinate: Self.austin))
   }
 
   @Test
@@ -283,7 +277,6 @@ struct WeatherRadarScreenTests {
     let picture = try! #require(card.picture)
     #expect(picture.age.minutes == 10)
     #expect(!picture.isCoarse)
-    #expect(!picture.isPartial)
     #expect(picture.summary.here == MeshWXRadarLevel.none)
   }
 
@@ -323,6 +316,72 @@ struct WeatherRadarScreenTests {
     #expect(WeatherRadarCard.make(place: Self.place(), tiles: [wide], now: now).picture?.stored.tile == wide.tile)
     let home = WeatherRadarSquare.opening(place: Self.place(), tiles: [wide], now: now)
     #expect(WeatherRadarCard.ask(square: home).wireText == ">radar 30,-98")
+  }
+
+  private typealias P = WeatherRadarPageTests
+
+  private static func shown(
+    _ square: MeshWXRadarTile, _ tiles: [WeatherStoredRadarTile]
+  ) -> (tile: WeatherStoredRadarTile, reach: WeatherRadarPick.Reach)? {
+    WeatherRadarPick.shown(in: square, tiles: tiles, now: P.now)
+  }
+
+  @Test
+  func `the still opens on the place's own square with the picture that answers for the place`() {
+    func opening(_ tiles: [WeatherStoredRadarTile]) -> MeshWXRadarTile {
+      WeatherRadarSquare.opening(place: Self.place(), tiles: tiles, now: P.now)
+    }
+    #expect(opening([]) == P.closest)
+    #expect(opening([P.held(P.middle)]) == P.middle)
+    #expect(opening([P.held(P.middle), P.held(P.closest)]) == P.closest)
+    // The neighbour's square contains the place, and is not its own.
+    #expect(opening([P.held(P.neighbour)]) == P.closest)
+    #expect(opening([P.held(P.neighbour), P.held(P.middle, minutesOld: 30)]) == P.middle)
+    // An old picture is still drawn, so it is still the one to open on; past two hours it is nothing.
+    #expect(opening([P.held(P.widest, minutesOld: 90)]) == P.widest)
+    #expect(opening([P.held(P.widest, minutesOld: 119)]) == P.closest)
+  }
+
+  @Test
+  func `the square's own picture is shown first, then one of the whole square, then none`() throws {
+    let own = try #require(Self.shown(P.middle, [P.held(P.widest), P.held(P.middle, minutesOld: 20)]))
+    #expect(own.reach == .own && own.tile.tile == P.middle)
+    // One that stops short of the place is still the square's own.
+    let bounds = MeshWXRadarBounds(row0: 0, row1: 5, col0: 0, col1: 31)
+    #expect(Self.shown(P.closest, [P.held(P.closest, bounds: bounds)])?.reach == .own)
+    // Zoomed in, the next one out.
+    let near = try #require(Self.shown(P.closest, [P.held(P.widest), P.held(P.middle)]))
+    #expect(near.reach == .whole && near.tile.tile == P.middle)
+    // A size never outranks a newer picture.
+    #expect(Self.shown(P.closest, [P.held(P.widest), P.held(P.middle, minutesOld: 30)])?.tile.tile == P.widest)
+    #expect(Self.shown(P.closest, []) == nil)
+    #expect(Self.shown(P.middle, [P.held(P.middle, minutesOld: 119)]) == nil)
+  }
+
+  @Test
+  func `an own picture gives way at thirty minutes to a newer whole one`() {
+    /// Ages as the still reads them, two minutes after the newest picture could be taken.
+    func reach(own: UInt32, whole: UInt32) -> WeatherRadarPick.Reach? {
+      Self.shown(P.closest, [
+        P.held(P.closest, minutesOld: own - 2), P.held(P.closest, minutesOld: own + 13),
+        P.held(P.middle, minutesOld: whole - 2)
+      ])?.reach
+    }
+    #expect(reach(own: 105, whole: 4) == .whole)
+    #expect(reach(own: 20, whole: 4) == .own)
+    #expect(reach(own: 29, whole: 4) == .own)
+    #expect(reach(own: 30, whole: 4) == .whole)
+    #expect(reach(own: 40, whole: 38) == .own)
+  }
+
+  @Test
+  func `a picture with unknown ground in the square does not cover it`() {
+    let inside = P.held(P.widest, bounds: MeshWXRadarBounds(row0: 10, row1: 31, col0: 8, col1: 31))
+    #expect(Self.shown(P.houstons[0], [inside])?.reach == .whole)
+    let bounds = MeshWXRadarBounds(row0: 0, row1: 31, col0: 0, col1: 19)
+    #expect(Self.shown(P.houstons[0], [P.held(P.widest, bounds: bounds)]) == nil)
+    let wet = P.held(P.widest, bounds: bounds, wet: P.everyCell.filter { $0.1 < 20 })
+    #expect(Self.shown(P.houstons[0], [wet])?.reach == .part)
   }
 
   /// The ask is the middle of the square and never the place: the lattice turns the middle back into
@@ -503,7 +562,6 @@ struct WeatherRadarScreenTests {
     #expect(loop.frames.map(\.takenMinutes) == [60, 45, 30, 15, 0].map { Self.takenMinutes - UInt32($0) },
       "within 60 minutes of the newest, and 75 is not")
     #expect(loop.held == [0, 15, 30, 45, 60].map { Self.takenMinutes - UInt32($0) })
-    #expect(loop.canPlay)
     #expect(loop.isFull)
     #expect(loop.newest?.takenMinutes == Self.takenMinutes)
 
@@ -515,14 +573,12 @@ struct WeatherRadarScreenTests {
   }
 
   @Test
-  func `a loop plays from two pictures and is full at five`() {
+  func `a loop is full at five pictures and not before`() {
     let now = Self.taken.addingTimeInterval(120)
     let frames = [35, 15, 0].map { Self.tile(takenMinutes: Self.takenMinutes - UInt32($0)) }
     let three = WeatherRadarLoop.make(tile: frames[0].tile, tiles: frames, now: now)
-    #expect(three.canPlay)
     #expect(!three.isFull)
     let one = WeatherRadarLoop.make(tile: frames[0].tile, tiles: [frames[0]], now: now)
-    #expect(!one.canPlay)
     #expect(!one.isFull)
   }
 

@@ -2,26 +2,26 @@ import MC1Services
 import SwiftUI
 import UIKit
 
-/// The last hour as five marks to tap or drag along, a hollow one where a picture is missing
-/// (docs/MESHWX_UI.md §18.5). It sends nothing.
+/// The marks of the last hour to tap or drag along, hollow where no picture is held (docs/MESHWX_UI.md §18.5). A touch
+/// begins a run and sends nothing.
 struct WeatherRadarStripView: View {
   let screen: WeatherPageScreen
-  let page: WeatherRadarPage
-  let strip: WeatherRadarStrip
+  /// The run under way, or the one a touch would begin.
+  let run: WeatherRadarRun
 
   @State private var width: CGFloat = 0
 
   private static let spacing: CGFloat = 6
 
   private var player: WeatherRadarPlayer { screen.model.radarPlayer }
-  private var loop: WeatherRadarLoop { page.loop }
 
   var body: some View {
-    let shown = player.position(in: loop) ?? loop.newest?.takenMinutes
+    // At rest the newest pictures are up, which are those of the last mark.
+    let shown = player.mark ?? run.marks.count - 1
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: Self.spacing) {
-        ForEach(Array(strip.marks.enumerated()), id: \.offset) { _, mark in
-          self.mark(mark, isShown: mark.taken != nil && mark.taken == shown)
+        ForEach(Array(run.marks.enumerated()), id: \.offset) { index, mark in
+          self.mark(mark, isShown: index == shown)
         }
       }
       .frame(height: 44)
@@ -32,21 +32,19 @@ struct WeatherRadarStripView: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(L10n.Weather.Weather.Radar.Loop.Request.title)
       .accessibilityValue(WeatherCopy.radarHeader(
-        page: page, shown: player.position(in: loop), isPlaying: player.isPlaying, now: screen.now,
+        page: screen.radarPage, run: player.run, mark: player.mark, isSpoken: true, now: screen.now,
         calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent
       ).text)
       .accessibilityAdjustableAction { direction in
-        guard let shown else { return }
-        let next: UInt32? = switch direction {
-        case .increment: strip.neighbour(of: shown, by: 1)
-        case .decrement: strip.neighbour(of: shown, by: -1)
-        @unknown default: nil
+        switch direction {
+        case .increment: player.show(shown + 1, of: run)
+        case .decrement: player.show(shown - 1, of: run)
+        @unknown default: break
         }
-        if let next { player.show(next, loop: loop) }
       }
       .accessibilityIdentifier("weather.radar.strip")
 
-      if let first = strip.marks.first, let last = strip.marks.last {
+      if let first = run.marks.first, let last = run.marks.last {
         HStack {
           Text(time(first))
           Spacer(minLength: 8)
@@ -57,7 +55,7 @@ struct WeatherRadarStripView: View {
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
       }
-      if strip.isMissingAny {
+      if run.isMissingAny {
         Text(L10n.Weather.Weather.Radar.Loop.missing)
           .font(.footnote)
           .foregroundStyle(Color.weatherCaution)
@@ -66,28 +64,26 @@ struct WeatherRadarStripView: View {
     }
   }
 
-  private func mark(_ mark: WeatherRadarStrip.Mark, isShown: Bool) -> some View {
+  private func mark(_ mark: WeatherRadarRun.Mark, isShown: Bool) -> some View {
     Capsule()
-      .fill(isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(mark.taken == nil ? Color.clear : Color.secondary))
-      .strokeBorder(.secondary, lineWidth: mark.taken == nil ? 1 : 0)
+      .fill(isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(mark.isHeld ? Color.secondary : Color.clear))
+      .strokeBorder(.secondary, lineWidth: mark.isHeld ? 0 : 1)
       .frame(height: isShown ? 22 : 10)
       .frame(maxWidth: .infinity)
   }
 
-  private func time(_ mark: WeatherRadarStrip.Mark) -> String {
+  private func time(_ mark: WeatherRadarRun.Mark) -> String {
     WeatherFormatting.timeOfDay(mark.time, calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
   }
 
-  /// Over a missing picture the one last shown stays.
   private func show(at x: CGFloat) {
-    guard let index = Self.index(at: x, width: width), let taken = strip.marks[index].taken else { return }
-    player.show(taken, loop: loop)
+    guard let index = Self.index(at: x, width: width, count: run.marks.count) else { return }
+    player.show(index, of: run)
   }
 
   /// The mark under a finger, the end ones reaching past the strip.
-  static func index(at x: CGFloat, width: CGFloat) -> Int? {
-    guard width > 0 else { return nil }
-    let count = WeatherRadarLoop.maxFrames
+  static func index(at x: CGFloat, width: CGFloat, count: Int) -> Int? {
+    guard width > 0, count > 0 else { return nil }
     return min(max(Int(x / width * CGFloat(count)), 0), count - 1)
   }
 }

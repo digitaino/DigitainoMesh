@@ -10215,16 +10215,18 @@ public enum L10n {
         public static func backTo(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.backTo", String(describing: p1), fallback: "Back to %@")
         }
-        /// Location: WeatherCopy.swift - In the frame on the map, over a picture with nothing on it, %@ is the picture's clock time
-        public static func clearAt(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.radar.clearAt", String(describing: p1), fallback: "No precipitation at %@")
+        /// Location: WeatherCopy.swift - Under the large button after an answer. %@ is the weather radio's name
+        public static func behind(_ p1: Any) -> String {
+          return L10n.tr("Weather", "weather.radar.behind", String(describing: p1), fallback: "%@ sent an older picture than the one shown.")
         }
-        /// Location: WeatherCopy.swift - VoiceOver action that shows a smaller area on the map. It asks for nothing
+        /// Location: WeatherRadarPanel.swift - VoiceOver action that zooms the map in to half as much ground. It asks for nothing
         public static let closer = L10n.tr("Weather", "weather.radar.closer", fallback: "See closer")
-        /// Location: WeatherCopy.swift - In the frame on the map: the picture is empty and no town is near, so the radar may not see this far
+        /// Location: WeatherCopy.swift - The line under the title, or what the pictures say: a weather radar may not see the ground on screen
         public static let farOut = L10n.tr("Weather", "weather.radar.farOut", fallback: "Radar may not reach this far")
-        /// Location: WeatherCopy.swift - VoiceOver action that shows a bigger area on the map. It asks for nothing
+        /// Location: WeatherRadarPanel.swift - VoiceOver action that zooms the map out to twice as much ground. It asks for nothing
         public static let further = L10n.tr("Weather", "weather.radar.further", fallback: "See further out")
+        /// Location: WeatherCopy.swift - The line under the panel's title while the middle of the screen has no radar picture: what the gray on the map means
+        public static let gray = L10n.tr("Weather", "weather.radar.gray", fallback: "Gray means no radar picture yet.")
         /// Location: WeatherRadarSection.swift - When the last radar picture was taken. %@ is a time
         public static func last(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.last", String(describing: p1), fallback: "Last %@")
@@ -10233,9 +10235,7 @@ public enum L10n {
         public static func mosaic(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.mosaic", String(describing: p1), fallback: "Cut from the %@ mosaic.")
         }
-        /// Location: WeatherCopy.swift - The line under the title without a picture, and under the large button with one: moving the map changes the area in the frame. It asks for nothing
-        public static let moveHint = L10n.tr("Weather", "weather.radar.moveHint", fallback: "Move the map to choose the area.")
-        /// Location: WeatherCopy.swift - Radar page: the title of the panel, %@ is the selected place or the largest town in the area
+        /// Location: WeatherCopy.swift - Radar page: the title of the panel. %@ is the largest town on screen, or the selected place
         public static func near(_ p1: Any) -> String {
           return L10n.tr("Weather", "weather.radar.near", String(describing: p1), fallback: "Radar near %@")
         }
@@ -10253,23 +10253,17 @@ public enum L10n {
         }
         /// Location: WeatherCopy.swift - Nothing at all on this picture
         public static let `none` = L10n.tr("Weather", "weather.radar.none", fallback: "No precipitation on this picture.")
-        /// Location: WeatherCopy.swift - Radar page: no picture is held for the area. It stands in the frame on the map, and VoiceOver reads it with the title
+        /// Location: WeatherCopy.swift - VoiceOver only, for the line under the title: the middle of the screen has no radar picture
         public static let noneHere = L10n.tr("Weather", "weather.radar.noneHere", fallback: "No radar picture here")
-        /// Location: WeatherCopy.swift - In the frame on the map, over the part of the area the picture does not reach
-        public static let nonePart = L10n.tr("Weather", "weather.radar.nonePart", fallback: "No picture for this part")
         /// Location: WeatherRadarSection.swift - On Now only: the radar row when no recent picture is held
         public static let noneRecent = L10n.tr("Weather", "weather.radar.noneRecent", fallback: "No recent radar")
         /// Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow
         public static let nothing = L10n.tr("Weather", "weather.radar.nothing", fallback: "Nothing on radar")
-        /// Location: WeatherRadarPanel.swift - Some cells are outside the radar picture and are drawn gray, never as dry
-        public static let partial = L10n.tr("Weather", "weather.radar.partial", fallback: "Part of this area is outside the radar picture.")
-        /// Location: WeatherCopy.swift - The line under the title: the picture on the map covers only part of the area in the frame. %@ is its clock time
-        public static func partOnly(_ p1: Any) -> String {
-          return L10n.tr("Weather", "weather.radar.partOnly", String(describing: p1), fallback: "Only part of this area · %@")
-        }
-        /// Location: WeatherCopy.swift - Under the large button, after zooming in past the smallest area there is radar for. The map goes back out by itself
-        public static let smallest = L10n.tr("Weather", "weather.radar.smallest", fallback: "Smallest radar area. Close radar to zoom in further.")
-        /// Location: WeatherCopy.swift - Radar page: the title of the panel when no town is in the area
+        /// Location: WeatherCopy.swift - VoiceOver only, after what the pictures say of the ground on screen
+        public static let someGray = L10n.tr("Weather", "weather.radar.someGray", fallback: "Part of this area has no radar picture.")
+        /// Location: WeatherCopy.swift - Under the large button and in the details: part of what is on screen is drawn from old pictures
+        public static let someOld = L10n.tr("Weather", "weather.radar.someOld", fallback: "Some of this radar is over 30 minutes old.")
+        /// Location: WeatherCopy.swift - Radar page: the title of the panel when no town is on screen
         public static let thisArea = L10n.tr("Weather", "weather.radar.thisArea", fallback: "Radar for this area")
         /// Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time
         public static func time(_ p1: Any) -> String {
@@ -10277,22 +10271,26 @@ public enum L10n {
         }
         /// Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar page and button on the map
         public static let title = L10n.tr("Weather", "weather.radar.title", fallback: "Radar")
+        /// Location: WeatherCopy.swift - Under the large button: a picture somebody else asked for covers more ground, in larger cells
+        public static let wider = L10n.tr("Weather", "weather.radar.wider", fallback: "A newer, wider picture arrived.")
         public enum Area {
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen
           public static let heavy = L10n.tr("Weather", "weather.radar.area.heavy", fallback: "Heavy precipitation in this area.")
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame: heavy on under a twentieth of it
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen: heavy on under a twentieth of it
           public static let heavySpot = L10n.tr("Weather", "weather.radar.area.heavySpot", fallback: "Heavy precipitation in a small part of this area.")
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen
           public static let light = L10n.tr("Weather", "weather.radar.area.light", fallback: "Light precipitation in this area.")
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame: precipitation on under a twentieth of it
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen: precipitation on under a twentieth of it
           public static let little = L10n.tr("Weather", "weather.radar.area.little", fallback: "A little precipitation in this area.")
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen
           public static let moderate = L10n.tr("Weather", "weather.radar.area.moderate", fallback: "Moderate precipitation in this area.")
-          /// Location: WeatherCopy.swift - What the radar picture says of the area in the frame: nothing on it
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen: nothing on it
           public static let `none` = L10n.tr("Weather", "weather.radar.area.none", fallback: "No precipitation in this area.")
+          /// Location: WeatherCopy.swift - What the pictures say of the ground on screen when part of it has no picture
+          public static let noneKnown = L10n.tr("Weather", "weather.radar.area.noneKnown", fallback: "No precipitation where there is a picture.")
         }
         public enum Ask {
-          /// Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made
+          /// Location: WeatherRadarPanel.swift, WeatherCopy.swift - In the radar page's details, or under the large button while they are shown: how often new radar pictures are made
           public static let footnote = L10n.tr("Weather", "weather.radar.ask.footnote", fallback: "Pictures are made about every 15 minutes.")
         }
         public enum Asked {
@@ -10324,16 +10322,20 @@ public enum L10n {
           }
         }
         public enum Get {
-          /// Location: WeatherCopy.swift - The large button: asks the weather radio for a radar picture of the area in the frame
+          /// Location: WeatherCopy.swift - The large button: asks the weather radio for a radar picture of ground on screen without one. Also spoken for the round refresh button
           public static let here = L10n.tr("Weather", "weather.radar.get.here", fallback: "Get radar here")
-          /// Location: WeatherCopy.swift - The large button, with a picture of the area on screen
+          /// Location: WeatherCopy.swift - The large button, with a picture on screen that is not new any more. Also spoken for the round refresh button
           public static let newer = L10n.tr("Weather", "weather.radar.get.newer", fallback: "Get a newer picture")
-          /// Location: WeatherCopy.swift - The large button, with only a wider and coarser picture on screen
+          /// Location: WeatherCopy.swift - The large button, while the picture in the middle of the screen is coarser than one for this zoom would be. Also spoken for the round refresh button
           public static let sharper = L10n.tr("Weather", "weather.radar.get.sharper", fallback: "Get a sharper picture")
           /// Location: WeatherCopy.swift - Under the large button before anything was asked. %@ is the weather radio's name
           public static func tap(_ p1: Any) -> String {
             return L10n.tr("Weather", "weather.radar.get.tap", String(describing: p1), fallback: "Tap to ask %@. The answer can take a minute.")
           }
+          /// Location: WeatherCopy.swift - The large button, off, while there is nothing newer to get
+          public static let upToDate = L10n.tr("Weather", "weather.radar.get.upToDate", fallback: "Up to date")
+          /// Location: WeatherCopy.swift - The large button, off, while the map shows more ground than one radar picture can cover
+          public static let zoomIn = L10n.tr("Weather", "weather.radar.get.zoomIn", fallback: "Zoom in to get radar")
         }
         public enum Here {
           /// Location: WeatherCopy.swift - Nothing falling on the place, %@ is the place
@@ -10357,6 +10359,12 @@ public enum L10n {
             return L10n.tr("Weather", "weather.radar.here.outside", String(describing: p1), fallback: "This picture does not reach %@.")
           }
         }
+        public enum Key {
+          /// Location: WeatherCopy.swift - In the key to the colors, beside an empty box: a picture shows no precipitation there
+          public static let dry = L10n.tr("Weather", "weather.radar.key.dry", fallback: "Dry")
+          /// Location: WeatherCopy.swift - In the key to the colors, beside the gray of ground without a picture
+          public static let `none` = L10n.tr("Weather", "weather.radar.key.none", fallback: "No picture yet")
+        }
         public enum Level {
           /// Location: WeatherCopy.swift - Legend swatch, 50 dBZ and up
           public static let heavy = L10n.tr("Weather", "weather.radar.level.heavy", fallback: "Heavy")
@@ -10374,7 +10382,7 @@ public enum L10n {
           public static func cost(_ p1: Int) -> String {
             return L10n.tr("Weather", "weather.radar.loop.cost", p1, fallback: "Up to %lld packets")
           }
-          /// Location: WeatherCopy.swift - The line under Radar while the loop plays or is paused. %1$@ is a clock time, %2$lld the picture on screen, %3$lld how many pictures the loop has
+          /// Location: WeatherCopy.swift - The line under the title while the last hour plays or is paused. %1$@ is the time the map shows, %2$lld its place among the marks of the strip, %3$lld how many marks there are
           public static func frame(_ p1: Any, _ p2: Int, _ p3: Int) -> String {
             return L10n.tr("Weather", "weather.radar.loop.frame", String(describing: p1), p2, p3, fallback: "%1$@ · %2$lld of %3$lld")
           }
@@ -10384,19 +10392,21 @@ public enum L10n {
           public static let pause = L10n.tr("Weather", "weather.radar.loop.pause", fallback: "Pause")
           /// Location: WeatherRadarPanel.swift - Plays the last hour of radar pictures as a loop
           public static let play = L10n.tr("Weather", "weather.radar.loop.play", fallback: "Play")
+          /// Location: WeatherCopy.swift - Under the ask for the last hour: which ground it is for
+          public static let scope = L10n.tr("Weather", "weather.radar.loop.scope", fallback: "For the middle of the screen.")
           public enum Request {
-            /// Location: WeatherCopy.swift, WeatherRadarStripView.swift - What a loop request is called in a request row, and what VoiceOver calls the strip of five marks
+            /// Location: WeatherCopy.swift, WeatherRadarStripView.swift - What a loop request is called in a request row, the line under the large button while the last hour plays or is paused, and what VoiceOver calls the strip of marks
             public static let title = L10n.tr("Weather", "weather.radar.loop.request.title", fallback: "Radar, last hour")
           }
         }
         public enum Move {
-          /// Location: WeatherCopy.swift - VoiceOver action that moves the area half its size east. It asks for nothing
+          /// Location: WeatherCopy.swift - VoiceOver action that moves the map east by half the screen. It asks for nothing
           public static let east = L10n.tr("Weather", "weather.radar.move.east", fallback: "Move east")
-          /// Location: WeatherCopy.swift - VoiceOver action that moves the area half its size north. It asks for nothing
+          /// Location: WeatherCopy.swift - VoiceOver action that moves the map north by half the screen. It asks for nothing
           public static let north = L10n.tr("Weather", "weather.radar.move.north", fallback: "Move north")
-          /// Location: WeatherCopy.swift - VoiceOver action that moves the area half its size south. It asks for nothing
+          /// Location: WeatherCopy.swift - VoiceOver action that moves the map south by half the screen. It asks for nothing
           public static let south = L10n.tr("Weather", "weather.radar.move.south", fallback: "Move south")
-          /// Location: WeatherCopy.swift - VoiceOver action that moves the area half its size west. It asks for nothing
+          /// Location: WeatherCopy.swift - VoiceOver action that moves the map west by half the screen. It asks for nothing
           public static let west = L10n.tr("Weather", "weather.radar.move.west", fallback: "Move west")
         }
         public enum Refused {
