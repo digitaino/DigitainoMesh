@@ -118,7 +118,7 @@ struct WeatherRadarTests {
     #expect(Set(state.radarTiles.map(\.tile.zoom)) == [0, 2])
   }
 
-  /// Retention: nothing more than three hours behind the bot's own clock, and forty at most.
+  /// Retention: nothing more than three hours behind the bot's own clock, and eighty at most.
   /// "The bot's clock" is the newest `taken` this bot has sent, which is the only clock of the
   /// bot's a radar packet carries.
   @Test
@@ -140,10 +140,10 @@ struct WeatherRadarTests {
   }
 
   @Test
-  func `only forty frames are kept, the oldest picture dropped`() {
-    #expect(WeatherBotState.radarTileLimit == 40)
+  func `only eighty frames are kept, the oldest picture dropped`() {
+    #expect(WeatherBotState.radarTileLimit == 80)
     var state = WeatherBotState(botID: F.botID)
-    for step in 0..<45 {
+    for step in 0..<85 {
       _ = WeatherStateReducer.apply(
         F.radar(
           seq: UInt8(step + 1), takenMinutes: F.t0Minutes + UInt32(step),
@@ -151,12 +151,31 @@ struct WeatherRadarTests {
         to: &state, receivedAt: F.t0.addingTimeInterval(Double(step) * 60))
     }
     #expect(state.radarTiles.count == WeatherBotState.radarTileLimit)
-    #expect(state.radarTiles.first?.takenMinutes == F.t0Minutes + 44, "newest first")
+    #expect(state.radarTiles.first?.takenMinutes == F.t0Minutes + 84, "newest first")
     #expect(state.radarTiles.last?.takenMinutes == F.t0Minutes + 5)
     // A full list takes no frame older than everything in it.
     let changes = WeatherStateReducer.apply(
       F.radar(seq: 99, takenMinutes: F.t0Minutes + 1), to: &state, receivedAt: F.t0)
     #expect(changes.contains(.radarIgnoredOlder(tile: F.austinTile, takenMinutes: F.t0Minutes + 1)))
+  }
+
+  /// Asking for radar on other ground does not push the place's own picture out while it can be drawn,
+  /// up to sixteen full hours of it.
+  @Test
+  func `the place's picture is still there with 79 newer ones of other ground, and goes with the 80th`() {
+    var state = WeatherBotState(botID: F.botID)
+    _ = WeatherStateReducer.apply(F.radar(seq: 1), to: &state, receivedAt: F.t0)
+    func hear(_ step: Int) {
+      _ = WeatherStateReducer.apply(
+        F.radar(
+          seq: UInt8(step + 1), takenMinutes: F.t0Minutes + UInt32(step), south: Double(20 + step % 5), west: -90),
+        to: &state, receivedAt: F.t0.addingTimeInterval(Double(step) * 60))
+    }
+    for step in 1...79 { hear(step) }
+    #expect(state.radarTiles.contains { $0.tile == F.austinTile })
+    hear(80)
+    #expect(!state.radarTiles.contains { $0.tile == F.austinTile })
+    #expect(state.radarTiles.count == 80)
   }
 
   /// A stored state written before revision 13 has whole numbers where the edges are now

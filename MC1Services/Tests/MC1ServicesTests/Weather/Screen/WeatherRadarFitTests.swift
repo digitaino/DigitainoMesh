@@ -10,12 +10,10 @@ struct WeatherRadarFitTests {
 
   /// A phone with the panel at half and folded, a phone on its side, and an iPad.
   static let sizes: [(width: Double, height: Double)] = [(357, 243), (357, 487), (388, 209), (938, 820)]
-  static let half = sizes[0]
-  static let austin = F.place()
+  /// Austin, Anchorage and Utqiagvik.
   static let places = [
-    austin,
-    F.place(MeshWXCoordinate(latitude: 61.22, longitude: -149.90), label: "Anchorage, AK"),
-    F.place(MeshWXCoordinate(latitude: 71.29, longitude: -156.79), label: "Utqiagvik, AK")
+    F.austin, MeshWXCoordinate(latitude: 61.22, longitude: -149.90),
+    MeshWXCoordinate(latitude: 71.29, longitude: -156.79)
   ]
 
   static func room(
@@ -24,22 +22,22 @@ struct WeatherRadarFitTests {
     WeatherRadarRoom(width: size.width, height: size.height, pointsPerDegree: pointsPerDegree, middle: middle)
   }
 
-  /// The scale at which the place's square of one size takes this much of the room.
+  /// The scale at which the square of one size takes this much of the room.
   static func scale(
-    _ fill: Double, zoom: Int, place: WeatherPlace, size: (width: Double, height: Double)
+    _ fill: Double, zoom: Int, place: MeshWXCoordinate, size: (width: Double, height: Double)
   ) throws -> Double {
-    let one = try #require(WeatherRadarFit.fill(zoom: zoom, place: place, room: room(size, 1, at: place.coordinate)))
+    let one = try #require(WeatherRadarFit.fill(zoom: zoom, room: room(size, 1, at: place)))
     return fill / one
   }
 
   /// The size after a zoom that ended with the square of `current` taking `fill` of the room, centered on
-  /// the place.
+  /// a point.
   static func size(
-    from current: Int, fill: Double, isZoomIn: Bool, place: WeatherPlace, size: (width: Double, height: Double)
+    from current: Int, fill: Double, isZoomIn: Bool, place: MeshWXCoordinate, size: (width: Double, height: Double)
   ) throws -> Int {
     let scale = try scale(fill, zoom: current, place: place, size: size)
     return WeatherRadarFit.size(
-      current: current, place: place, room: room(size, scale, at: place.coordinate), isZoomIn: isZoomIn
+      current: current, room: room(size, scale, at: place), isZoomIn: isZoomIn
     )
   }
 
@@ -77,10 +75,10 @@ struct WeatherRadarFitTests {
       let steps: [(from: Int, to: Int, fill: Double)] = [(0, 1, 0.599), (1, 2, 0.599), (2, 1, 1.601), (1, 0, 1.601)]
       for step in steps {
         let room = Self.room(
-          size, try Self.scale(step.fill, zoom: step.from, place: place, size: size), at: place.coordinate
+          size, try Self.scale(step.fill, zoom: step.from, place: place, size: size), at: place
         )
         for isZoomIn in [false, true] {
-          #expect(WeatherRadarFit.size(current: step.to, place: place, room: room, isZoomIn: isZoomIn) == step.to)
+          #expect(WeatherRadarFit.size(current: step.to, room: room, isZoomIn: isZoomIn) == step.to)
         }
       }
     }
@@ -88,12 +86,12 @@ struct WeatherRadarFitTests {
 
   /// Else a size could be too small and the next too big at one scale.
   @Test
-  func `neighboring sizes are closer than the two limits, wherever the place is`() throws {
+  func `neighboring sizes are closer than the two limits, wherever the map is`() throws {
     for size in Self.sizes {
       for latitude in stride(from: -15.0, through: 76, by: 0.25) {
-        let place = F.place(MeshWXCoordinate(latitude: latitude, longitude: -97.7), label: "")
-        let room = Self.room(size, 100, at: place.coordinate)
-        let fills = try (0...2).map { try #require(WeatherRadarFit.fill(zoom: $0, place: place, room: room)) }
+        let place = MeshWXCoordinate(latitude: latitude, longitude: -97.7)
+        let room = Self.room(size, 100, at: place)
+        let fills = try (0...2).map { try #require(WeatherRadarFit.fill(zoom: $0, room: room)) }
         #expect(fills[1] / fills[0] < WeatherRadarFit.stepIn / WeatherRadarFit.stepOut, "\(latitude)")
         #expect(fills[2] / fills[1] < WeatherRadarFit.stepIn / WeatherRadarFit.stepOut, "\(latitude)")
       }
@@ -103,10 +101,10 @@ struct WeatherRadarFitTests {
   @Test
   func `one zoom can cross two sizes`() throws {
     for (place, size) in Self.everywhere {
-      let out = Self.room(size, try Self.scale(0.5, zoom: 1, place: place, size: size), at: place.coordinate)
-      #expect(WeatherRadarFit.size(current: 0, place: place, room: out, isZoomIn: false) == 2)
-      let inwards = Self.room(size, try Self.scale(1.7, zoom: 1, place: place, size: size), at: place.coordinate)
-      #expect(WeatherRadarFit.size(current: 2, place: place, room: inwards, isZoomIn: true) == 0)
+      let out = Self.room(size, try Self.scale(0.5, zoom: 1, place: place, size: size), at: place)
+      #expect(WeatherRadarFit.size(current: 0, room: out, isZoomIn: false) == 2)
+      let inwards = Self.room(size, try Self.scale(1.7, zoom: 1, place: place, size: size), at: place)
+      #expect(WeatherRadarFit.size(current: 2, room: inwards, isZoomIn: true) == 0)
     }
   }
 
@@ -133,79 +131,53 @@ struct WeatherRadarFitTests {
     }
   }
 
-  // MARK: - Away from the place
+  // MARK: - Where the map stands
 
-  /// The size after a zoom in from the widest square at Austin, in the half room.
-  private func fromWidest(_ pointsPerDegree: Double, _ latitude: Double, _ longitude: Double) -> Int {
-    WeatherRadarFit.size(
-      current: 2, place: Self.austin,
-      room: Self.room(
-        Self.half, pointsPerDegree, at: MeshWXCoordinate(latitude: latitude, longitude: longitude)
-      ),
-      isZoomIn: true
-    )
+  @Test
+  func `a zoom in steps in wherever the map is`() {
+    for middle in [F.austin, MeshWXCoordinate(latitude: 34.5, longitude: -95), MeshWXCoordinate(latitude: 45, longitude: 7)] {
+      let room = Self.room(Self.sizes[0], 200, at: middle)
+      #expect(WeatherRadarFit.size(current: 2, room: room, isZoomIn: true) == 0)
+      #expect(WeatherRadarFit.size(current: 0, room: Self.room(Self.sizes[0], 5, at: middle), isZoomIn: false) == 2)
+    }
   }
 
   @Test
-  func `zooming in away from the place keeps the wide square until a third of a smaller one is in view`() {
-    #expect(fromWidest(60, 34.5, -95) == 2)
-    #expect(fromWidest(90, 34.5, -95) == 2)
-    let austin = Self.austin.coordinate
-    #expect(fromWidest(60, austin.latitude, austin.longitude) == 1)
-    #expect(fromWidest(90, austin.latitude, austin.longitude) == 0)
-    // The middle of the framed widest square, which is the corner of the middle one.
-    #expect(fromWidest(60, 32, -96) == 1)
-    #expect(fromWidest(105, 32, -96) == 1)
-  }
-
-  @Test
-  func `zooming out does not ask where the map stands`() {
-    let far = Self.room(Self.half, 50, at: MeshWXCoordinate(latitude: 45, longitude: -70))
-    #expect(WeatherRadarFit.size(current: 0, place: Self.austin, room: far, isZoomIn: false) == 1)
-  }
-
-  @Test
-  func `a map a whole turn away is the same map`() {
+  func `a map a whole turn away is the same map`() throws {
     for place in Self.places {
       for turn in [-360.0, 360, 720] {
-        for offset in [0.0, 1.3] {
-          var here = Self.room(Self.half, 60, at: place.coordinate)
-          here.middle.longitude += offset
-          var away = here
-          away.middle.longitude += turn
-          for zoom in 0...2 {
-            let near = WeatherRadarFit.inView(zoom: zoom, place: place, room: here)
-            #expect(abs(near - WeatherRadarFit.inView(zoom: zoom, place: place, room: away)) < 1e-9)
-          }
-          #expect(WeatherRadarFit.size(current: 2, place: place, room: here, isZoomIn: true)
-            == WeatherRadarFit.size(current: 2, place: place, room: away, isZoomIn: true))
+        let here = Self.room(Self.sizes[0], 60, at: place)
+        var away = here
+        away.middle.longitude += turn
+        for zoom in 0...2 {
+          let near = try #require(WeatherRadarFit.fill(zoom: zoom, room: here))
+          let far = try #require(WeatherRadarFit.fill(zoom: zoom, room: away))
+          #expect(abs(near - far) < 1e-9)
         }
+        #expect(WeatherRadarFit.size(current: 2, room: here, isZoomIn: true)
+          == WeatherRadarFit.size(current: 2, room: away, isZoomIn: true))
       }
     }
   }
 
   @Test
   func `a room that cannot be measured keeps the size`() {
-    let middle = Self.austin.coordinate
-    for bad in [0, -1, Double.nan, .infinity] {
-      let rooms = [
-        WeatherRadarRoom(width: bad, height: 243, pointsPerDegree: 90, middle: middle),
-        WeatherRadarRoom(width: 357, height: bad, pointsPerDegree: 90, middle: middle),
-        WeatherRadarRoom(width: 357, height: 243, pointsPerDegree: bad, middle: middle)
+    var rooms = [0, -1, Double.nan, .infinity].flatMap { bad in
+      [
+        WeatherRadarRoom(width: bad, height: 243, pointsPerDegree: 90, middle: F.austin),
+        WeatherRadarRoom(width: 357, height: bad, pointsPerDegree: 90, middle: F.austin),
+        WeatherRadarRoom(width: 357, height: 243, pointsPerDegree: bad, middle: F.austin)
       ]
-      for room in rooms {
-        #expect(WeatherRadarFit.fill(zoom: 1, place: Self.austin, room: room) == nil)
-        #expect(WeatherRadarFit.inView(zoom: 1, place: Self.austin, room: room) == 0)
-        for isZoomIn in [false, true] {
-          #expect(WeatherRadarFit.size(current: 1, place: Self.austin, room: room, isZoomIn: isZoomIn) == 1)
-        }
-      }
     }
-    for nowhere in [
+    rooms += [
       MeshWXCoordinate(latitude: .nan, longitude: -97), MeshWXCoordinate(latitude: 30, longitude: .infinity),
       MeshWXCoordinate(latitude: 86, longitude: -97)
-    ] {
-      #expect(fromWidest(90, nowhere.latitude, nowhere.longitude) == 2)
+    ].map { Self.room(Self.sizes[0], 90, at: $0) }
+    for room in rooms {
+      #expect(WeatherRadarFit.fill(zoom: 1, room: room) == nil)
+      for isZoomIn in [false, true] {
+        #expect(WeatherRadarFit.size(current: 1, room: room, isZoomIn: isZoomIn) == 1)
+      }
     }
   }
 }

@@ -664,9 +664,10 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   /// that the oldest is not on screen anywhere.
   public static let areaSweepLimit = 8
   /// The most radar frames kept per bot (spec revision 13, "State"), the oldest `taken` dropped.
-  /// Forty is eight loops of five frames: the three sizes the Map's radar page offers, for two
-  /// places, with room to spare.
-  public static let radarTileLimit = 40
+  /// Eighty is sixteen loops of five frames: the Map's radar page asks for whatever ground the map is
+  /// on, so pictures of many squares are held at once. Not more, because the whole state is written
+  /// after messages arrive and each frame is about 2 KB in it.
+  public static let radarTileLimit = 80
   /// How far behind the bot's own clock a held tile may be. Three hours is well past the two the
   /// screens will draw one for (``WeatherRadarPick``): this is the rule that keeps the file from
   /// growing, not the rule that decides what is shown.

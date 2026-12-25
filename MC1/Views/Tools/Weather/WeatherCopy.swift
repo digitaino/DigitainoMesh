@@ -394,11 +394,13 @@ enum WeatherCopy {
   /// - Parameters:
   ///   - request: what was asked, for naming the content time of an answer already received.
   ///   - answer: for an answered request, whether it changed what the phone holds.
+  ///   - holdsPicture: for radar, `radarRefusal(_:source:holdsPicture:)`.
   static func requestStatus(
     _ status: WeatherRequestStatus,
     source: String,
     request: WeatherRequest? = nil,
     answer: WeatherAnswerNote? = nil,
+    holdsPicture: Bool = true,
     now: Date,
     calendar: Calendar,
     locale: Locale
@@ -458,7 +460,7 @@ enum WeatherCopy {
         // again for ever.
         switch request {
         case .radar?, .radarLoop?:
-          return radarRefusal(WeatherRadarRefusal(reason: reason), source: source)
+          return radarRefusal(WeatherRadarRefusal(reason: reason), source: source, holdsPicture: holdsPicture)
         default:
           break
         }
@@ -1032,30 +1034,46 @@ enum WeatherCopy {
   /// and never from when the packet arrived: a tile drained from the radio's queue an hour late is
   /// an hour older than it looks. Under a minute the age is left off rather than shown as "0 s
   /// old", which reads as a stopwatch and not as a picture.
+  ///
+  /// - Parameter isSpoken: with the minutes written out, "12 minutes old".
   static func radarTime(
-    _ picture: WeatherRadarPicture, now: Date, calendar: Calendar, locale: Locale
+    _ picture: WeatherRadarPicture, isSpoken: Bool = false, now: Date, calendar: Calendar, locale: Locale
   ) -> String {
     var parts = [L10n.Weather.Weather.Radar.time(WeatherFormatting.clockTime(
       picture.stored.takenAt, now: now, calendar: calendar, locale: locale))]
     if picture.age.minutes >= 1 {
+      let minutes = Measurement(value: Double(picture.age.minutes), unit: UnitDuration.minutes)
       parts.append(L10n.Weather.Weather.Time.old(
-        WeatherFormatting.duration(seconds: Double(picture.age.minutes) * 60)))
+        isSpoken
+          ? minutes.formatted(.measurement(width: .wide, usage: .asProvided).locale(locale))
+          : WeatherFormatting.duration(seconds: Double(picture.age.minutes) * 60)))
     }
     return parts.joined(separator: " · ")
   }
 
-  /// The line under "Radar" in the map's panel, at every height: which picture is on the map and how
-  /// old it is, in the caution tone from half an hour. Nothing about a request goes here.
+  /// The title of the map's panel on the radar page: the ground the page is about. "Radar" alone while the
+  /// page of a place is being built.
+  static func radarTitle(_ page: WeatherRadarPage?) -> String {
+    guard let page else { return L10n.Weather.Weather.Radar.title }
+    return page.title.map { L10n.Weather.Weather.Radar.near($0.name) } ?? L10n.Weather.Weather.Radar.thisArea
+  }
+
+  /// The line under the title in the map's panel, at every height: which picture is on the map and how
+  /// old it is, in the caution tone from half an hour, or that there is none. A picture of only part of the
+  /// square says that in place of its age. Empty without a page.
   ///
   /// While the loop plays, or is paused on an older picture, that picture's time and its place among the
   /// ones held: "6:08 PM · 2 of 4".
   ///
-  /// - Parameter shown: `WeatherRadarPlayer.position(in:)`.
+  /// - Parameters:
+  ///   - shown: `WeatherRadarPlayer.position(in:)`.
+  ///   - isSpoken: as in `radarTime(_:isSpoken:now:calendar:locale:)`.
   static func radarHeader(
-    page: WeatherRadarPage?, shown: UInt32? = nil, isPlaying: Bool = false, now: Date, calendar: Calendar,
-    locale: Locale
+    page: WeatherRadarPage?, shown: UInt32? = nil, isPlaying: Bool = false, isSpoken: Bool = false, now: Date,
+    calendar: Calendar, locale: Locale
   ) -> (text: String, isCaution: Bool) {
-    guard let page, let picture = page.picture else { return (L10n.Weather.Weather.Radar.noneRecent, false) }
+    guard let page else { return ("", false) }
+    guard let picture = page.picture else { return (L10n.Weather.Weather.Radar.noneHere, false) }
     let frames = page.loop.frames
     if let index = frames.firstIndex(where: { $0.takenMinutes == shown }), isPlaying || index < frames.count - 1 {
       let time = WeatherFormatting.clockTime(frames[index].takenAt, now: now, calendar: calendar, locale: locale)
@@ -1064,17 +1082,131 @@ enum WeatherCopy {
         WeatherRadarAge.make(takenMinutes: frames[index].takenMinutes, now: now).isOld
       )
     }
-    return (radarTime(picture, now: now, calendar: calendar, locale: locale), picture.age.isOld)
+    guard page.reach != .part else {
+      let time = WeatherFormatting.clockTime(picture.stored.takenAt, now: now, calendar: calendar, locale: locale)
+      return (L10n.Weather.Weather.Radar.partOnly(time), true)
+    }
+    return (
+      radarTime(picture, isSpoken: isSpoken, now: now, calendar: calendar, locale: locale), picture.age.isOld
+    )
   }
 
-  /// What VoiceOver says once an action has changed the size of the square: which picture is on the map
-  /// and, when it is not of that square, that its own can be asked for.
-  static func radarSizeSpoken(
-    page: WeatherRadarPage?, now: Date, calendar: Calendar, locale: Locale
+  /// What the picture says, measured from the town in the title: nil for a picture of only part of the square,
+  /// which may not have looked there, and when there is nothing to say without a town
+  /// (docs/MESHWX_UI.md §18.2).
+  static func radarSentence(_ page: WeatherRadarPage) -> (text: String, isCaution: Bool)? {
+    guard let picture = page.picture, page.reach != .part else { return nil }
+    // No precipitation there may be no radar there.
+    if page.isFarOut { return (L10n.Weather.Weather.Radar.farOut, true) }
+    if let town = page.title, picture.summary.here != nil {
+      return (radarSummary(picture.summary, placeName: town.name).joined(separator: " "), false)
+    }
+    return picture.summary.hasPrecipitation ? nil : (L10n.Weather.Weather.Radar.none, false)
+  }
+
+  /// The panel's title, the line under it and what the picture says, as VoiceOver reads them: "Radar near
+  /// Houston. Picture from 3:29 PM, 6 minutes old. No precipitation on this picture." Where the panel has no
+  /// sentence for a dry square, the words standing in the box on the map are read.
+  ///
+  /// - Parameters:
+  ///   - shown: `WeatherRadarPlayer.position(in:)`.
+  ///   - namesButton: for the announcement of another square: with what the Get button brings, unless the
+  ///     square's own picture is up.
+  static func radarSpoken(
+    page: WeatherRadarPage?, shown: UInt32? = nil, isPlaying: Bool = false, namesButton: Bool = false, now: Date,
+    calendar: Calendar, locale: Locale
   ) -> String {
-    let header = radarHeader(page: page, now: now, calendar: calendar, locale: locale).text
-    guard let page, !page.isOfSquare else { return header }
-    return "\(header). \(L10n.Weather.Weather.Radar.askShort)"
+    var parts = [radarTitle(page)]
+    if let page {
+      let header = radarHeader(
+        page: page, shown: shown, isPlaying: isPlaying, isSpoken: true, now: now, calendar: calendar, locale: locale)
+      parts.append(header.text.replacingOccurrences(of: " · ", with: ", "))
+      if let sentence = radarSentence(page) {
+        parts.append(sentence.text)
+      } else if case .clear? = page.emptyLabel, let label = page.emptyLabel {
+        parts.append(radarEmptyLabel(label, now: now, calendar: calendar, locale: locale))
+      }
+      if namesButton, page.reach != .own { parts.append(radarGetTitle(page.button)) }
+    }
+    guard parts.count > 1 else { return parts[0] }
+    return parts.map { part in part.last.map { ".。?!…".contains($0) } == true ? part : part + "." }
+      .joined(separator: " ")
+  }
+
+  /// What the Get button says: what a tap brings.
+  static func radarGetTitle(_ button: WeatherRadarPage.Button) -> String {
+    switch button {
+    case .here: L10n.Weather.Weather.Radar.Get.here
+    case .newer: L10n.Weather.Weather.Radar.Get.newer
+    case .sharper: L10n.Weather.Weather.Radar.Get.sharper
+    }
+  }
+
+  /// The line under the Get button, in words, and whether it is a caution.
+  ///
+  /// - Parameters:
+  ///   - request: the square's own ask, the one an outcome is about.
+  ///   - answer: as in `requestStatus`, for that request.
+  ///   - holdsPicture: a picture of the square is on the phone.
+  static func radarAskLine(
+    _ line: WeatherRadarAskLine, source: String, request: WeatherRequest, answer: WeatherAnswerNote? = nil,
+    holdsPicture: Bool, now: Date, calendar: Calendar, locale: Locale
+  ) -> (text: String, isCaution: Bool) {
+    typealias Radar = L10n.Weather.Weather.Radar
+    switch line {
+    case let .own(status):
+      let text = requestStatus(
+        status, source: source, request: request, answer: answer, holdsPicture: holdsPicture, now: now,
+        calendar: calendar, locale: locale)
+      return (text ?? "", false)
+    case .lastHour: return (Radar.Loop.arriving, false)
+    case let .blocked(block): return (requestBlocked(block, source: source), false)
+    case let .elsewherePending(name): return (Radar.Elsewhere.pending(name), false)
+    case .waiting: return (L10n.Weather.Weather.Request.waiting, false)
+    case .tooSoon: return (L10n.Weather.Weather.Request.rateLimited, false)
+    case let .elsewhereArrived(name): return (radarElsewhere(isArrived: true, name: name), false)
+    case let .elsewhereMissing(name): return (radarElsewhere(isArrived: false, name: name), false)
+    case let .quiet(since):
+      return (quietCaption(source: source, since: since, now: now, calendar: calendar, locale: locale), true)
+    case .boxOnly: return (Radar.Get.boxOnly, false)
+    case .moveMap: return (Radar.moveHint, false)
+    case .tapToAsk: return (Radar.Get.tap(source), false)
+    }
+  }
+
+  /// VoiceOver's name for moving the square one step.
+  static func radarMove(_ direction: WeatherRadarLook.Direction) -> String {
+    switch direction {
+    case .north: L10n.Weather.Weather.Radar.Move.north
+    case .south: L10n.Weather.Weather.Radar.Move.south
+    case .east: L10n.Weather.Weather.Radar.Move.east
+    case .west: L10n.Weather.Weather.Radar.Move.west
+    }
+  }
+
+  /// What stands in the box on the map while there is nothing in it to see: that no picture is held, that a
+  /// recent one is empty, or that the radar may not see this far (docs/MESHWX_UI.md §18.2).
+  static func radarEmptyLabel(
+    _ label: WeatherRadarPage.EmptyLabel, now: Date, calendar: Calendar, locale: Locale
+  ) -> String {
+    switch label {
+    case .noPicture: L10n.Weather.Weather.Radar.noneHere
+    case let .clear(takenAt):
+      L10n.Weather.Weather.Radar.clearAt(
+        WeatherFormatting.clockTime(takenAt, now: now, calendar: calendar, locale: locale))
+    case .farOut: L10n.Weather.Weather.Radar.farOut
+    }
+  }
+
+  /// What became of a radar ask for ground the map has left.
+  ///
+  /// - Parameter name: the town that ground is called by; nil when it has none, or the one in the title.
+  static func radarElsewhere(isArrived: Bool, name: String?) -> String {
+    guard let name else {
+      return isArrived ? L10n.Weather.Weather.Radar.Asked.arrived : L10n.Weather.Weather.Radar.Asked.missing
+    }
+    return isArrived
+      ? L10n.Weather.Weather.Radar.Elsewhere.arrived(name) : L10n.Weather.Weather.Radar.Elsewhere.missing(name)
   }
 
   /// "Up to 4 packets", or "1 packet" when only one can be missing. The figure is
@@ -1159,12 +1291,17 @@ enum WeatherCopy {
   /// Radar is the request whose refusal carries most of the information: "no recent picture for
   /// this area" and "this radio has no dish at all" ask the reader to do entirely different
   /// things, and one "not available" for both would leave them tapping for ever.
-  static func radarRefusal(_ refusal: WeatherRadarRefusal, source: String) -> String {
+  ///
+  /// - Parameter holdsPicture: a picture of the square asked for is on the phone. Without one, "nothing newer
+  ///   than what was just sent" is about a picture that did not arrive.
+  static func radarRefusal(_ refusal: WeatherRadarRefusal, source: String, holdsPicture: Bool = true) -> String {
     let start = WeatherFormatting.sentenceStart(source)
     switch refusal {
     case .noPicture: return L10n.Weather.Weather.Radar.Refused.noPicture(start)
     case .unsupported: return L10n.Weather.Weather.Radar.Refused.unsupported(start)
-    case .sentRecently: return L10n.Weather.Weather.Radar.Refused.recent(start)
+    case .sentRecently:
+      return holdsPicture
+        ? L10n.Weather.Weather.Radar.Refused.recent(start) : L10n.Weather.Weather.Radar.Refused.missed(start)
     // The place did not resolve: the forecast's sentence, because it is the same fact and this
     // app sends a coordinate, so it means the radio could not place it at all.
     case .unknownPlace: return L10n.Weather.Weather.Request.NotAvailable.unknownPlace(start)

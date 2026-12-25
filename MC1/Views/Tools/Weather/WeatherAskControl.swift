@@ -36,6 +36,9 @@ struct WeatherAskButton: View {
   /// and METAR and TAF printed the same sentence twice more under it (docs/MESHWX_UI.md §3.1
   /// U-24). The button then stays, disabled, which is the same fact without the third telling.
   var showsBlockReason = true
+  /// False where another line on the screen says what became of the ask. The button then says nothing under it,
+  /// and nothing to VoiceOver either.
+  var showsStatus = true
   /// Disables the button although its request could be asked.
   var hold: WeatherAskHold?
   /// Sends the request in place of `WeatherToolModel.send`.
@@ -52,7 +55,7 @@ struct WeatherAskButton: View {
     case .waiting: L10n.Weather.Weather.Request.waiting
     case nil: model.statusText(for: request, source: source)
     }
-    let saysBlock = isBlocked(status) && showsBlockReason
+    let saysBlock = isBlocked(status) && showsBlockReason && showsStatus
     VStack(alignment: .leading, spacing: 4) {
       if saysBlock {
         Text(text ?? "")
@@ -75,17 +78,22 @@ struct WeatherAskButton: View {
             if isPending(status) || hold == .busy {
               ProgressView()
             }
-            Text(title)
+            if showsStatus {
+              Text(title)
+            } else {
+              // A button centers a title that wraps. This one is a row of its own, and reads as the rows round it.
+              Text(title).multilineTextAlignment(.leading)
+            }
           }
         }
         .buttonStyle(.borderless)
         .disabled(isDisabled(status) || hold != nil)
-        .accessibilityValue(text ?? "")
+        .accessibilityValue(showsStatus ? text ?? "" : "")
 
         // The blocked text is the screen's, not this row's, whenever the screen says it itself:
         // the button's accessibility value still carries it, so VoiceOver is not left guessing
         // why the button is disabled.
-        if let text, !isBlocked(status) {
+        if let text, showsStatus, !isBlocked(status) {
           Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)

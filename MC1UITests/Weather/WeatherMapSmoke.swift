@@ -70,9 +70,9 @@ final class WeatherMapSmoke: XCTestCase {
     }
   }
 
-  /// Zooming the map by hand, with the panel folded: at half its edge is at the middle of the screen, where
-  /// the pinch lands. The round button is there only after a gesture. The size is not checked, since the
-  /// phone may already be on the widest.
+  /// Zooming and moving the map by hand, with the panel folded: at half its edge is at the middle of the
+  /// screen, where the gestures land. The way back to the place is there after a gesture. The size is not
+  /// checked, since the phone may already be on the widest. The Get button is only looked for: it sends.
   private func pinchTheRadar(_ driver: WeatherDriver) {
     let handle = driver.element(WeatherID.mapHandle)
     guard handle.exists else { return }
@@ -82,7 +82,14 @@ final class WeatherMapSmoke: XCTestCase {
     driver.settle(1)
     XCTAssertTrue(driver.element(WeatherID.mapRecenter).exists, "the map did not take the pinch")
     XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "zooming the map closed the radar page")
+    XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "the folded panel has no Get button")
     driver.snap("radar-zoomed-out")
+    driver.element(WeatherID.map).swipeLeft()
+    driver.settle(1)
+    XCTAssertTrue(driver.element(WeatherID.mapRecenter).exists, "a moved map has no way back to the place")
+    XCTAssertTrue(driver.element(WeatherID.radarAsk).exists, "moving the map took the Get button away")
+    XCTAssertTrue(driver.element(WeatherID.mapBack).exists, "moving the map closed the radar page")
+    driver.snap("radar-moved")
     handle.tap()
     driver.settle(1)
   }

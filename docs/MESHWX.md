@@ -169,7 +169,7 @@ One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced 
   forecast nobody here asked for is held under `"?"` (`unbundledAskKey`), one slot, for Cached only
   and never as a place's forecast; the service moves it under its coordinate when it settles this
   phone's ask.
-- Radar frames: `radarTiles`, one per `(tile, taken)`, newest first, at most 40
+- Radar frames: `radarTiles`, one per `(tile, taken)`, newest first, at most 80
   (`radarTileLimit`), dropped 3 h (`radarTileRetentionMinutes`) behind the newest `taken` that bot
   sent. The same `taken` replaces the frame, except that coarse never replaces fine. A frame not
   on the wire lattice (`isOnWireLattice`) is dropped on read and by retention.

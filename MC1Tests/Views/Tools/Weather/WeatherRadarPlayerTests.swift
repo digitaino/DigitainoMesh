@@ -194,8 +194,10 @@ struct WeatherRadarLoopAskTests {
   static let request = WeatherRequest.radarLoop(latitude: 30, longitude: -98, zoom: 0, held: [])
   static let ask = WeatherRadarLoopAsk(square: R.closest, request: request, sentAt: now)
 
-  private func loop(_ minutesOld: [UInt32]) -> WeatherRadarLoop {
-    R.page(R.closest, minutesOld.map { R.picture(minutesOld: $0) }).loop
+  private func loop(_ minutesOld: [UInt32], receivedAfter seconds: [TimeInterval] = []) -> WeatherRadarLoop {
+    R.page(R.closest, minutesOld.enumerated().map { index, age in
+      R.picture(minutesOld: age, receivedAt: Self.now.addingTimeInterval(index < seconds.count ? seconds[index] : 0))
+    }).loop
   }
 
   @Test
@@ -203,9 +205,20 @@ struct WeatherRadarLoopAskTests {
     #expect(Self.ask.isArriving(loop: .empty, now: Self.now))
     // The first answer has come.
     #expect(Self.ask.isArriving(loop: loop([60]), now: Self.now.addingTimeInterval(12)))
-    #expect(Self.ask.isArriving(loop: loop([60, 45]), now: Self.now.addingTimeInterval(59)))
-    #expect(!Self.ask.isArriving(loop: loop([60, 45]), now: Self.now.addingTimeInterval(60)))
+    let late = loop([60, 45], receivedAfter: [12, 50])
+    #expect(Self.ask.isArriving(loop: late, now: Self.now.addingTimeInterval(59)))
+    #expect(!Self.ask.isArriving(loop: late, now: Self.now.addingTimeInterval(60)))
     #expect(!Self.ask.isArriving(loop: loop([60, 45, 30, 15, 0]), now: Self.now))
+  }
+
+  @Test
+  func `three pictures and then silence: it ends 15 seconds after the last`() {
+    let three = loop([45, 30, 15], receivedAfter: [10, 14, 18])
+    #expect(Self.ask.isArriving(loop: three, now: Self.now.addingTimeInterval(32)))
+    #expect(!Self.ask.isArriving(loop: three, now: Self.now.addingTimeInterval(33)))
+    // Pictures held from before the ask say nothing of it.
+    let before = loop([45, 30, 15], receivedAfter: [-300, -200, -100])
+    #expect(Self.ask.isArriving(loop: before, now: Self.now.addingTimeInterval(59)))
   }
 
   @Test

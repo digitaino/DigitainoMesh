@@ -1391,23 +1391,59 @@
 /* Location: WeatherRadarSection.swift - The Radar section of a place page, and the radar page and button on the map */
 "weather.radar.title" = "Radar";
 
-/* Location: WeatherRadarSection.swift - The ask once a picture is already on screen */
+/* Location: WeatherCopy.swift - Radar page: the title of the panel, %@ is the town nearest the middle of the map */
+"weather.radar.near" = "Radar bij %@";
+
+/* Location: WeatherCopy.swift - Radar page: the title of the panel when no town is near */
+"weather.radar.thisArea" = "Radar van dit gebied";
+
+/* Location: WeatherCopy.swift - The large button: asks the weather radio for a radar picture of the box on the map */
+"weather.radar.get.here" = "Radarbeeld hier ophalen";
+
+/* Location: WeatherCopy.swift - The large button, with a picture of the box on screen */
+"weather.radar.get.newer" = "Nieuwer beeld ophalen";
+
+/* Location: WeatherCopy.swift - The large button, with only a wider and coarser picture on screen */
+"weather.radar.get.sharper" = "Scherper beeld ophalen";
+
+/* Location: WeatherCopy.swift - Under the large button before anything was asked. %@ is the weather radio's name */
+"weather.radar.get.tap" = "Tik om %@ te vragen. Het antwoord kan een minuut duren.";
+
+/* Location: WeatherCopy.swift - Under the large button, with the map zoomed so far out that the box is small on it */
+"weather.radar.get.boxOnly" = "Radar geldt alleen voor het kader. Zoom in om het gebied te kiezen.";
+
+/* Location: WeatherCopy.swift, WeatherRadarPanel.swift - Moving the map changes the box. It asks for nothing */
+"weather.radar.moveHint" = "Verschuif de kaart om radar van een ander gebied op te halen.";
+
+/* Location: WeatherRadarSection.swift - On Now only: the ask once a picture is already on screen */
 "weather.radar.askNewer" = "Nieuwer beeld opvragen";
 
 /* Location: WeatherRadarSection.swift - Under the ask: how often new radar pictures are made */
 "weather.radar.ask.footnote" = "Beelden worden ongeveer elke 15 minuten gemaakt.";
 
-/* Location: WeatherRadarPanel.swift - Zooming the map out changes the radar to a bigger square. It asks for nothing */
-"weather.radar.zoomHint" = "Zoom de kaart uit om een groter gebied te zien.";
-
-/* Location: WeatherRadarPanel.swift - VoiceOver action that shows a bigger square of the map. It asks for nothing */
+/* Location: WeatherCopy.swift - VoiceOver action that shows a bigger box on the map. It asks for nothing */
 "weather.radar.further" = "Verder weg kijken";
 
-/* Location: WeatherRadarPanel.swift - VoiceOver action that shows a smaller square of the map. It asks for nothing */
+/* Location: WeatherCopy.swift - VoiceOver action that shows a smaller box on the map. It asks for nothing */
 "weather.radar.closer" = "Dichterbij kijken";
+
+/* Location: WeatherCopy.swift - VoiceOver action that moves the box half its size north. It asks for nothing */
+"weather.radar.move.north" = "Naar het noorden";
+
+/* Location: WeatherCopy.swift - VoiceOver action that moves the box half its size south. It asks for nothing */
+"weather.radar.move.south" = "Naar het zuiden";
+
+/* Location: WeatherCopy.swift - VoiceOver action that moves the box half its size east. It asks for nothing */
+"weather.radar.move.east" = "Naar het oosten";
+
+/* Location: WeatherCopy.swift - VoiceOver action that moves the box half its size west. It asks for nothing */
+"weather.radar.move.west" = "Naar het westen";
 
 /* Location: WeatherCopy.swift - When the picture was taken, %@ is a clock time */
 "weather.radar.time" = "Beeld van %@";
+
+/* Location: WeatherCopy.swift - The line under the title: the picture on the map covers only part of the box. %@ is its clock time */
+"weather.radar.partOnly" = "Alleen deel van dit gebied · %@";
 
 /* Location: WeatherRadarPanel.swift - A line of its own once the picture is half an hour old */
 "weather.radar.moved" = "De neerslag is sindsdien verplaatst.";
@@ -1457,6 +1493,30 @@
 /* Location: WeatherRadarPanel.swift - Some cells are outside the radar picture and are drawn gray, never as dry */
 "weather.radar.partial" = "Een deel van dit gebied valt buiten het radarbeeld.";
 
+/* Location: WeatherCopy.swift - Radar page: no picture is held for the box, or for this part of it. It stands in the box on the map */
+"weather.radar.noneHere" = "Hier geen radarbeeld";
+
+/* Location: WeatherCopy.swift - In the box on the map, over a recent picture with nothing on it, %@ is the picture's clock time */
+"weather.radar.clearAt" = "Geen neerslag om %@";
+
+/* Location: WeatherCopy.swift - In the box on the map: the picture is empty and no town is near, so the radar may not see this far */
+"weather.radar.farOut" = "Radar reikt mogelijk niet tot hier";
+
+/* Location: WeatherCopy.swift - A radar picture is on its way while the map is somewhere else, %@ is a town */
+"weather.radar.elsewhere.pending" = "Radarbeeld bij %@ komt nog…";
+
+/* Location: WeatherCopy.swift - The radar asked for came while the map is somewhere else, %@ is a town */
+"weather.radar.elsewhere.arrived" = "Radarbeeld bij %@ is binnen";
+
+/* Location: WeatherCopy.swift - The radar asked for did not come and the map is somewhere else, %@ is a town */
+"weather.radar.elsewhere.missing" = "Geen radarbeeld ontvangen voor %@";
+
+/* Location: WeatherCopy.swift - The same as elsewhere.arrived, for ground without a name */
+"weather.radar.asked.arrived" = "Het gevraagde radarbeeld is binnen";
+
+/* Location: WeatherCopy.swift - The same as elsewhere.missing, for ground without a name */
+"weather.radar.asked.missing" = "Het gevraagde radarbeeld kwam niet";
+
 /* Location: WeatherCopy.swift - Which of the Weather Service mosaics the tile was cut from, %@ is its name */
 "weather.radar.mosaic" = "Uitgesneden uit het mozaïek %@.";
 
@@ -1468,6 +1528,9 @@
 
 /* Location: WeatherCopy.swift - Refusal reason 4: the same picture went out minutes ago */
 "weather.radar.refused.recent" = "%@ heeft dit beeld een paar minuten geleden verstuurd en heeft nog niets nieuwers.";
+
+/* Location: WeatherCopy.swift - Refusal reason 4 when no picture of the box is on the phone, %@ is the weather radio's name */
+"weather.radar.refused.missed" = "%@ heeft dit pas verzonden, maar het kwam hier niet aan. Probeer het over 5 minuten opnieuw.";
 
 /* Location: WeatherCopy.swift - The group of stored radar tiles on the Cached screen */
 "weather.radar.cached.title" = "Radarbeelden";
@@ -1490,7 +1553,10 @@
 "weather.radar.loop.pause" = "Pauze";
 
 /* Location: WeatherRadarPanel.swift - Asks the radio for the radar pictures of the last hour */
-"weather.radar.loop.ask" = "Laatste uur opvragen";
+"weather.radar.loop.ask" = "Beelden van het laatste uur ophalen";
+
+/* Location: WeatherCopy.swift - Under the large button while the pictures of the last hour arrive one after another */
+"weather.radar.loop.arriving" = "Beelden van het laatste uur komen binnen…";
 
 /* Location: WeatherCopy.swift - Beside the loop ask, %lld is about how many packets can come, two or more */
 "weather.radar.loop.cost" = "Tot %lld pakketten";
@@ -1507,10 +1573,7 @@
 /* Location: WeatherCopy.swift - On the Cached screen, how many pictures of one square are held, %lld is two or more */
 "weather.radar.cached.frames" = "%lld beelden";
 
-/* Location: WeatherRadarPanel.swift - The radar ask, for a square with no picture yet */
-"weather.radar.askShort" = "Radar opvragen";
-
-/* Location: WeatherAskBar.swift - The capsule over the bottom bar: scrolls back up to where a screen's answer landed */
+/* Location: WeatherAskBar.swift, WeatherRadarPanel.swift - The capsule over the bottom bar: scrolls back up to where a screen's answer landed. Also under the radar button: moves the map to the box that was asked for */
 "weather.askBar.show" = "Toon";
 
 /* Location: WeatherAskBar.swift - VoiceOver hint for the Show button in the capsule over the bottom bar */
@@ -1594,7 +1657,7 @@
 /* Location: WeatherPlacePageView.swift - Beside "No alerts here": how many alerts are nearby or in the wider area */
 "weather.alertsLine.nearby" = "%lld in de buurt";
 
-/* Location: WeatherRadarSection.swift - The radar row when no recent picture is held */
+/* Location: WeatherRadarSection.swift - On Now only: the radar row when no recent picture is held */
 "weather.radar.noneRecent" = "Geen recente radar";
 
 /* Location: WeatherRadarSection.swift - The radar row when a recent picture shows no rain or snow */
@@ -1702,7 +1765,7 @@
 /* Location: WeatherMapPanel.swift - Accessibility label of the panel's handle, which is dragged up or down */
 "weather.map.panel" = "Grootte van het paneel";
 
-/* Location: WeatherMapView.swift - Accessibility label of the round button that frames the map again. %@ is what it frames: a town, states or an alert */
+/* Location: WeatherMapView.swift, WeatherRadarPanel.swift - Goes back to what the panel is about. %@ is a town, states or an alert. The visible words of the button over the radar map, the spoken name of the round button elsewhere, and of Show under the radar button */
 "weather.map.show" = "%@ tonen";
 
 /* Location: WeatherRadioView.swift - Title of the weather radio's own page */

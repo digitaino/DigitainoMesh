@@ -81,7 +81,7 @@ enum WeatherRadarDrawing {
     // answer, and the place sits at least a quarter of the span inside it by the lattice rule.
     let tile = key.tile
     return WeatherMapDrawing(
-      overlays: (key.radar.map(cellOverlays(radar:)) ?? []) + [outlineOverlay(tile)],
+      overlays: (key.radar.map(cellOverlays(radar:)) ?? []) + [lineOverlay(id: "radar-outline", around: rectangle(tile), thinLine)],
       points: points,
       bounds: WeatherMapBounds(
         minLatitude: tile.south, maxLatitude: tile.north,
@@ -115,39 +115,51 @@ enum WeatherRadarDrawing {
   /// The radar layer of the tool's one map: always the same six overlays in the same order, empty where
   /// there is nothing to draw.
   ///
-  /// The map stacks overlays in the order they are first created. A level that only came with a later
-  /// picture would be created last, over the alert outlines.
+  /// The map stacks overlays in the order they are first created, and makes one again, on top, when its paint
+  /// changes. A level that only came with a later picture would lie over the alert outlines, and so would a
+  /// line that changed its color: each id has one paint. The page's square is `radar-outline`, and the edge of
+  /// a picture `radar-edge`.
   static func mapOverlays(_ layer: WeatherMapRadarLayer?) -> [MapOverlay] {
     let cells = layer?.picture.map(cellOverlays(radar:)) ?? []
+    let unknown = layer?.showsUnknown == true ? cells.first { $0.id == "radar-unknown" } : nil
+    let edge = layer.flatMap { $0.isBox ? $0.edge : rectangle($0.outline) }
     func level(_ level: MeshWXRadarLevel) -> MapOverlay {
       let id = "radar-\(level.rawValue)"
       return cells.first { $0.id == id } ?? overlay(
         id: id, rectangles: [], color: WeatherRadarPalette.uiColor(for: level), opacity: WeatherRadarPalette.fillOpacity)
     }
-    func gray(_ id: String, _ rectangles: [WeatherRadarRectangle]) -> MapOverlay {
-      overlay(
-        id: id, rectangles: rectangles, color: WeatherRadarPalette.unknown, opacity: WeatherRadarPalette.unknownOpacity)
-    }
     return [
-      gray("radar-empty", layer?.empty ?? []),
-      cells.first { $0.id == "radar-unknown" } ?? gray("radar-unknown", []),
+      unknown ?? overlay(
+        id: "radar-unknown", rectangles: [], color: WeatherRadarPalette.unknown,
+        opacity: WeatherRadarPalette.unknownOpacity),
       level(.light), level(.moderate), level(.heavy),
-      outlineOverlay(layer?.outline)
+      lineOverlay(id: "radar-edge", around: edge, thinLine),
+      lineOverlay(id: "radar-outline", around: layer.flatMap { $0.isBox ? rectangle($0.outline) : nil }, boxLine)
     ]
   }
 
-  /// The edge of a square, thin and gray: inside it clear ground is dry.
-  private static func outlineOverlay(_ square: MeshWXRadarTile?) -> MapOverlay {
+  /// Where a picture stops: inside it clear ground is dry.
+  private static let thinLine = MapOverlay.WeightedLine(
+    color: WeatherRadarPalette.unknown, width: 1.5...1.5, opacity: 1...1)
+  /// The square the radar page is about. Black, which no alert uses, with a white edge that shows it on dark
+  /// maps and on imagery.
+  private static let boxLine = MapOverlay.WeightedLine(
+    color: .black, width: 2...2, opacity: 1...1, casing: MapOverlay.Casing(extraWidth: 2, opacity: 0.8))
+
+  private static func rectangle(_ square: MeshWXRadarTile) -> WeatherRadarRectangle {
+    WeatherRadarRectangle(
+      level: .none, south: square.south, west: square.west, north: square.north, east: square.east)
+  }
+
+  private static func lineOverlay(
+    id: String, around box: WeatherRadarRectangle?, _ line: MapOverlay.WeightedLine
+  ) -> MapOverlay {
     MapOverlay(
-      id: "radar-outline",
-      features: square.map { square in
-        let corners = ring(WeatherRadarRectangle(
-          level: .none, south: square.south, west: square.west, north: square.north, east: square.east))
-        return [MapOverlay.Feature(
-          id: "radar-outline-0", geometry: .polyline(MapOverlay.closedRing(corners)), weight: 1)]
+      id: id,
+      features: box.map {
+        [MapOverlay.Feature(id: "\(id)-0", geometry: .polyline(MapOverlay.closedRing(ring($0))), weight: 1)]
       } ?? [],
-      paint: .weightedLine(MapOverlay.WeightedLine(
-        color: WeatherRadarPalette.unknown, width: 1.5...1.5, opacity: 1...1)))
+      paint: .weightedLine(line))
   }
 
   private static func overlay(

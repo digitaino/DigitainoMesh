@@ -8,7 +8,8 @@ import SwiftUI
 ///
 /// A place with no coordinate has no section at all, because a tile is decided by a coordinate and
 /// by nothing else. The map here is a **still**: the whole row opens the Map's radar page on the same
-/// picture, where it zooms and carries the alert outlines. The ask renews the square in the still.
+/// square, where it moves, zooms and carries the alert outlines. The ask is for that square, the place's own,
+/// whatever ground the picture in the still was made for.
 struct WeatherRadarSection: View {
   @Environment(\.appTheme) private var theme
 
@@ -117,8 +118,12 @@ struct WeatherRadarSection: View {
 
       // One line under the button at most: a weather radio that has been quiet is said in orange, and how
       // often pictures are made is on the Map's radar page (docs/MESHWX_UI.md §3.1 U-56, U-57).
-      WeatherRadarAskRow(
-        screen: screen, title: L10n.Weather.Weather.Radar.askNewer, request: picture.ask.request, showsFootnotes: true)
+      if let place = screen.place {
+        let home = WeatherRadarSquare.opening(place: place, tiles: screen.context.radarTiles, now: screen.now)
+        WeatherRadarAskRow(
+          screen: screen, title: L10n.Weather.Weather.Radar.askNewer, request: WeatherRadarCard.ask(square: home),
+          showsFootnotes: true)
+      }
     }
     .themedRowBackground(theme)
   }

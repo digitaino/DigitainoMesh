@@ -67,16 +67,23 @@ enum WeatherID {
   static let mapRadar = "weather.map.radar"
   static let mapRefresh = "weather.map.refresh"
   static let mapBell = "weather.map.bell"
-  /// Only while the map has been moved by hand.
+  /// While the map has been moved by hand; on the radar page also while the box is not the place's own.
   static let mapRecenter = "weather.map.recenter"
+  /// The Get button in the panel's header, at every height. It sends; no test taps it.
   static let radarAsk = "weather.radar.ask"
-  /// "Ask for the last hour", the five marks and Play. Only the first sends.
+  /// The line under it, which is hidden from accessibility: the button's value says the same.
+  static let radarAskLine = "weather.radar.ask.line"
+  /// Goes to the box that was asked for, while the map is somewhere else. Sends nothing.
+  static let radarAskShow = "weather.radar.ask.show"
+  /// "Get the last hour of pictures", the five marks and Play. Only the first sends.
   static let radarLoopAsk = "weather.radar.loop.ask"
   static let radarStrip = "weather.radar.strip"
   static let radarPlay = "weather.radar.loop.play"
   static let radarWarning = "weather.radar.warning"
-  /// "Zoom the map out for a wider picture.", while there is a wider size.
-  static let radarZoomHint = "weather.radar.zoomHint"
+  /// "Move the map to get radar somewhere else.", unless the box's own picture is up.
+  static let radarMoveHint = "weather.radar.moveHint"
+  /// The words in the box on the map, hidden from accessibility: the panel's title says the same.
+  static let radarLabel = "weather.radar.label"
 
   // The radio page and Advanced (WeatherRadioView.swift, WeatherRadioAdvancedView.swift)
   static let radioStatus = "weather.radio.status"

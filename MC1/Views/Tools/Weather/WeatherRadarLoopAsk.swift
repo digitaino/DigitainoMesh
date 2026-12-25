@@ -9,6 +9,10 @@ import MeshWX
 struct WeatherRadarLoopAsk: Equatable {
   /// How long after the ask its pictures may still be coming.
   static let arrival: TimeInterval = 60
+  /// How long after the last picture that came another one may still be coming. The weather radio starts a
+  /// packet two seconds after the one before has ended, so an hour with gaps in it is over well before the
+  /// minute is.
+  static let silence: TimeInterval = 15
 
   var square: MeshWXRadarTile
   var request: WeatherRequest
@@ -16,7 +20,16 @@ struct WeatherRadarLoopAsk: Equatable {
 
   /// - Parameter loop: the last hour held of `square`.
   func isArriving(loop: WeatherRadarLoop, now: Date) -> Bool {
-    now.timeIntervalSince(sentAt) < Self.arrival && !loop.isFull
+    now < end(loop: loop) && !loop.isFull
+  }
+
+  /// When nothing more of it is expected.
+  ///
+  /// - Parameter loop: as in `isArriving(loop:now:)`.
+  func end(loop: WeatherRadarLoop) -> Date {
+    let latest = sentAt.addingTimeInterval(Self.arrival)
+    guard let last = loop.frames.map(\.receivedAt).filter({ $0 > sentAt }).max() else { return latest }
+    return min(latest, last.addingTimeInterval(Self.silence))
   }
 
   /// The ask once its request has settled, or nil when nothing more is coming.

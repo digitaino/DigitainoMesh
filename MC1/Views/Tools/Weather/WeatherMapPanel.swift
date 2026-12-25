@@ -6,6 +6,7 @@ import SwiftUI
 /// (docs/MESHWX_UI.md §23).
 struct WeatherMapPanel: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   let screen: WeatherPageScreen
   let list: WeatherMapList
@@ -13,22 +14,33 @@ struct WeatherMapPanel: View {
   /// Down to the title and the count: a sliver of the list under them reads as something broken.
   let isFolded: Bool
   let onOpenNotifications: () -> Void
+  /// How high the header is, with the handle.
+  let onHeaderHeight: (CGFloat) -> Void
   let onDrag: (CGFloat) -> Void
   let onRelease: (CGFloat) -> Void
+  /// Show, under the radar page's Get button.
+  let onShowRadar: () -> Void
+
+  @State private var touch = WeatherPanelTouch()
+  /// A drag is under way. SwiftUI takes it back also when the system ends the drag, which `onEnded` never hears
+  /// of.
+  @GestureState private var isDragging = false
 
   private var model: WeatherToolModel { screen.model }
+  private var isRadarPage: Bool { model.mapFocus == .radar }
 
   var body: some View {
     VStack(spacing: 0) {
       header
         .contentShape(.rect)
-        // Only the header drags the panel: the list under it scrolls.
-        .gesture(
-          DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .onChanged { onDrag(-$0.translation.height) }
-            .onEnded { onRelease(-$0.predictedEndTranslation.height) },
-          isEnabled: !isWide
-        )
+        // Only the header drags the panel: the list under it scrolls. On the radar page the header holds a
+        // button as wide as itself, and a button goes before a plain gesture: a short swipe on it would ask.
+        .highPriorityGesture(dragging, isEnabled: !isWide && isRadarPage)
+        .gesture(dragging, isEnabled: !isWide && !isRadarPage)
+        .onChange(of: isDragging) { _, isDragging in
+          if !isDragging { endTouch() }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeaderHeight($0) }
       content
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -43,6 +55,24 @@ struct WeatherMapPanel: View {
     .accessibilityIdentifier("weather.map.panel")
   }
 
+  private var dragging: some Gesture {
+    DragGesture(minimumDistance: 4, coordinateSpace: .global)
+      .updating($isDragging) { _, isDragging, _ in isDragging = true }
+      .onChanged {
+        touch.moved()
+        onDrag(-$0.translation.height)
+      }
+      .onEnded {
+        onRelease(-$0.predictedEndTranslation.height)
+        endTouch()
+      }
+  }
+
+  /// After a button under the finger has had its say.
+  private func endTouch() {
+    DispatchQueue.main.async { touch.ended() }
+  }
+
   // MARK: - Header
 
   private var header: some View {
@@ -52,6 +82,9 @@ struct WeatherMapPanel: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(title)
             .font(.title3.bold())
+            // The name of a town keeps to one line: the header has the height it was given.
+            .lineLimit(isRadarPage && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
+            .minimumScaleFactor(isRadarPage ? 0.8 : 1)
             .accessibilityAddTraits(.isHeader)
           switch model.mapFocus {
           case .list:
@@ -67,7 +100,8 @@ struct WeatherMapPanel: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-        .modifier(WeatherRadarSizeActions(screen: screen))
+        .modifier(WeatherRadarMoveActions(screen: screen))
+        .modifier(WeatherRadarDimmed(motion: model.radarMotion))
         Spacer(minLength: 0)
         if model.mapFocus == .radar { WeatherRadarPlayButton(screen: screen) }
         if model.mapFocus != .list {
@@ -81,6 +115,7 @@ struct WeatherMapPanel: View {
           .accessibilityIdentifier("weather.map.back")
         }
       }
+      if isRadarPage { WeatherRadarGetControl(screen: screen, touch: $touch, onShow: onShowRadar) }
     }
     .padding(.horizontal, 20)
     .padding(.top, isWide ? 18 : 8)
@@ -119,7 +154,7 @@ struct WeatherMapPanel: View {
   private var title: String {
     switch model.mapFocus {
     case .states: L10n.Weather.Weather.Map.choose
-    case .radar: L10n.Weather.Weather.Radar.title
+    case .radar: WeatherCopy.radarTitle(screen.radarPage)
     case let .alert(identity): WeatherFormatting.eventName(identity.event, tables: .shared)
     case let .mapOnly(event, _): WeatherFormatting.eventName(event, tables: .shared)
     case .list: listTitle

@@ -258,6 +258,44 @@ struct WeatherRadarScreenTests {
     #expect(picture.summary.here == MeshWXRadarLevel.none)
   }
 
+  // MARK: - Now, and pictures of other ground
+
+  private static let houstonMiddle = MeshWXRadarTile(south: 28, west: -98, zoom: 1)
+
+  @Test
+  func `the still keeps the place's own picture when a newer one of other ground contains the place`() {
+    let now = Self.taken.addingTimeInterval(120)
+    // A square whose western edge runs just west of the place.
+    let place = Self.place(MeshWXCoordinate(latitude: 30.27, longitude: -97.5), label: "East Austin, TX")
+    #expect(Self.houstonMiddle.contains(latitude: 30.27, longitude: -97.5))
+    let own = WeatherRadarCard.tile(for: place)
+    let held = Self.tile(south: own.south, west: own.west, takenMinutes: Self.takenMinutes - 20)
+    let newer = Self.tile(south: 28, west: -98, zoom: 1, wet: [(4, 4, 2)])
+    let card = WeatherRadarCard.make(place: place, tiles: [newer, held], now: now)
+    #expect(card.picture?.stored == held)
+  }
+
+  @Test
+  func `a wide picture of other ground serves while it covers the home square`() {
+    let now = Self.taken.addingTimeInterval(120)
+    // Houston's widest, 24 to 32 north and 100 to 92 west, covers all of Austin's closest.
+    let wide = Self.tile(south: 24, west: -100, zoom: 2)
+    #expect(WeatherRadarCard.make(place: Self.place(), tiles: [wide], now: now).picture?.stored == wide)
+    // A picture of only part of the square is never the still, rain or no rain.
+    let part = Self.tile(south: 30, west: -99, wet: [(20, 20, 2)])
+    #expect(WeatherRadarPick.reaches(part, coordinate: Self.austin))
+    #expect(WeatherRadarCard.make(place: Self.place(), tiles: [part], now: now) == .missing)
+  }
+
+  @Test
+  func `the ask is for the home square, whatever the still is`() {
+    let now = Self.taken.addingTimeInterval(120)
+    let wide = Self.tile(south: 24, west: -100, zoom: 2)
+    #expect(WeatherRadarCard.make(place: Self.place(), tiles: [wide], now: now).picture?.stored.tile == wide.tile)
+    let home = WeatherRadarSquare.opening(place: Self.place(), tiles: [wide], now: now)
+    #expect(WeatherRadarCard.ask(square: home).wireText == ">radar 30,-98")
+  }
+
   /// The ask is the middle of the square and never the place: the lattice turns the middle back into
   /// the same square, and the channel does not hear where the phone is.
   @Test

@@ -215,7 +215,7 @@ private struct WeatherToolScreen: View {
     case .now:
       pager
     case .map:
-      if let screen {
+      if let screen = model.screen ?? model.waitingRadarScreen {
         WeatherMapView(screen: screen) { pushed = .notifications(pageID: screen.pageID) }
       } else {
         waiting
@@ -251,11 +251,16 @@ private struct WeatherToolScreen: View {
       set: { model.showPage($0) })
   }
 
+  /// The same for the title's menu, where the page on screen can be picked again.
+  private var menuSelection: Binding<String> {
+    Binding(get: { selection.wrappedValue }, set: { model.pickPage($0) })
+  }
+
   /// The title's menu: every page, the one on screen ticked, the way into Places, and then the
   /// stations and what the phone will tell you about without the tool open.
   @ViewBuilder
   private var titleMenu: some View {
-    Picker(L10n.Weather.Weather.Place.places, selection: selection) {
+    Picker(L10n.Weather.Weather.Place.places, selection: menuSelection) {
       ForEach(model.pages) { page in
         if page.id == WeatherPage.myLocationID {
           Label(L10n.Weather.Weather.Picker.yourLocation, systemImage: "location.fill")
