@@ -105,6 +105,9 @@ public enum WeatherRequestError: Error, Sendable, Hashable {
   /// Spec §19: at most one request every five seconds.
   case rateLimited(retryAfter: TimeInterval)
   case transport(String)
+  /// The bot has not said that it can answer this request, a 1° radar tile (spec §13.6). Nothing
+  /// was sent, and the radio is not at fault.
+  case notOffered
 }
 
 /// What the service knows about the current radio session, for the claims a screen may make:

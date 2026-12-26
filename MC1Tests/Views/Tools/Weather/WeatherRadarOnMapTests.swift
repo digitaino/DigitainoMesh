@@ -185,6 +185,31 @@ struct WeatherRadarOnMapTests {
   }
 
   @Test
+  func `from home to where the 1 degree patch is on offer and back, no camera moves and nothing is sent`() async throws {
+    let model = R.model(tiles: Self.held, offersFine: true)
+    model.openMap(.radar)
+    let phone = try await Phone(model)
+    defer { phone.close() }
+    try await waitUntil("home") { phone.isHome() }
+    try await Task.sleep(for: .milliseconds(700))
+    let home = try #require(phone.ground).width
+    for (width, isFine) in [(0.7, true), (home, false)] {
+      let scale = Double(phone.map.bounds.width) / width
+      try await phone.gesture(.gesturePinch) { map in
+        map.setZoomLevel(map.zoomLevel + log2(scale / WeatherAlertMapView.pointsPerDegree(of: map)), animated: false)
+      }
+      let left = phone.stand
+      for _ in 0..<4 {
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(phone.isSame(phone.stand, left), "at \(width) degrees the map moved by itself")
+      }
+      #expect(model.mapTrip == nil && !model.isRadarMoving)
+      #expect((model.radarPage?.aim.tile?.zoom == -1) == isFine, "at \(width) degrees")
+    }
+    #expect(phone.sent == 0)
+  }
+
+  @Test
   func `an arrival, opened details, Play and closing leave the map where a gesture left it`() async throws {
     let model = R.model(tiles: Self.held)
     model.openMap(.radar)

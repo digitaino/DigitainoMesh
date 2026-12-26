@@ -536,16 +536,20 @@ public struct WeatherStoredRadarTile: Sendable, Hashable, Codable {
   /// When the picture was taken, on the bot's clock.
   public var takenAt: Date { Date(unixMinutes: radar.takenMinutes) }
 
-  /// Whether the frame is a tile the wire can carry: zoom 0 to ``MeshWXWire/maxRadarZoom`` and
-  /// whole-degree edges.
+  /// Whether the frame is a tile the wire can carry: zoom 0 to ``MeshWXWire/maxRadarZoom`` with
+  /// whole-degree edges and a western edge of -180 to 179, or a tile of 1° on half degrees that lies on
+  /// the map (spec §13.6).
   ///
-  /// False only for a frame saved by the first build of revision 13, which had a detail level at
-  /// zoom −1 with half-degree edges (docs/MESHWX_UI.md §3.1 U-61). Such a frame is dropped when the
-  /// state is read and by retention, so nothing that draws, pairs or asks ever sees one.
+  /// A frame that is not one is dropped when the state is read and by retention, so nothing that
+  /// draws, pairs or asks ever sees it.
   public var isOnWireLattice: Bool {
-    (0...MeshWXWire.maxRadarZoom).contains(tile.zoom)
-      && tile.south.rounded() == tile.south && tile.west.rounded() == tile.west
-      && radar.tile == tile
+    func isWhole(_ value: Double) -> Bool { value.rounded() == value }
+    guard radar.tile == tile else { return false }
+    if tile.zoom == MeshWXRadarTile.finestZoom {
+      return isWhole(tile.south * 2) && isWhole(tile.west * 2) && tile.isOnMap
+    }
+    return (0...MeshWXWire.maxRadarZoom).contains(tile.zoom) && isWhole(tile.south) && isWhole(tile.west)
+      && (-180...179).contains(tile.west)
   }
 
   /// The picture's own time, which is what every rule about a tile is written in terms of.
@@ -657,6 +661,9 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   /// One entry per **frame**, `(tile, taken)`, since revision 13: a picture of the same square at
   /// another time is another frame, older or newer, and the loop plays them. A zoom 1 tile of the
   /// same centre is a different square.
+  ///
+  /// One list for every size. In the file the 1° tiles go under a key of their own
+  /// (``encode(to:)``).
   public var radarTiles: [WeatherStoredRadarTile]
 
   /// The most sweeps kept per bot. Eight because the picker offers fifteen states at a time and
@@ -705,7 +712,7 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
   private enum CodingKeys: String, CodingKey {
     case botID, lastSeq, recentMessages, lastHeardAt, lastLiveHeardAt, numbering, needsDigest, gapDetectedAt,
       warnings, pendingUpgrades, recentCancels, endings, digest, missingFromDigest, observations, forecasts,
-      unbundledForecasts, texts, coverage, areaSweeps, radarTiles
+      unbundledForecasts, texts, coverage, areaSweeps, radarTiles, fineRadarTiles
   }
 
   private enum LegacyCodingKeys: String, CodingKey {
@@ -771,12 +778,48 @@ public struct WeatherBotState: Sendable, Hashable, Codable {
         .map { [$0] } ?? []
     }
     // Revision 11, §13. Absent is empty, which is exactly right for a file written before radar:
-    // nobody had asked for a tile, so there is nothing to lift. A frame off the wire's lattice —
-    // zoom −1, saved by the build that had a detail level — is dropped here and the rest kept.
-    radarTiles = (try container.decodeIfPresent([WeatherStoredRadarTile].self, forKey: .radarTiles) ?? [])
-      .filter(\.isOnWireLattice)
+    // nobody had asked for a tile, so there is nothing to lift. A frame off the wire's lattice is
+    // dropped here and the rest kept, and so is one of zoom −1, which belongs under the other key.
+    let tiles = (try container.decodeIfPresent([WeatherStoredRadarTile].self, forKey: .radarTiles) ?? [])
+      .filter { $0.tile.zoom >= 0 }
+    // Unreadable is none: these pictures never cost the rest of the file.
+    let fine = ((try? container.decodeIfPresent([WeatherStoredRadarTile].self, forKey: .fineRadarTiles)) ?? [])
+      .filter { $0.tile.zoom == MeshWXRadarTile.finestZoom }
+    radarTiles = (tiles + fine).filter(\.isOnWireLattice).sorted(by: WeatherStateReducer.isNewerTile)
     updateNumberingMirrors()
   }
+
+  /// Every field under its own key, but for ``radarTiles``, which is written in two parts: the 1°
+  /// tiles under `fineRadarTiles`, the others under `radarTiles`. Some older builds cannot read an
+  /// edge on a half degree, and one such edge under a key they know would cost them the whole file.
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(botID, forKey: .botID)
+    try container.encodeIfPresent(lastSeq, forKey: .lastSeq)
+    try container.encode(recentMessages, forKey: .recentMessages)
+    try container.encodeIfPresent(lastHeardAt, forKey: .lastHeardAt)
+    try container.encodeIfPresent(lastLiveHeardAt, forKey: .lastLiveHeardAt)
+    try container.encode(numbering, forKey: .numbering)
+    try container.encode(needsDigest, forKey: .needsDigest)
+    try container.encodeIfPresent(gapDetectedAt, forKey: .gapDetectedAt)
+    try container.encode(warnings, forKey: .warnings)
+    try container.encode(pendingUpgrades, forKey: .pendingUpgrades)
+    try container.encode(recentCancels, forKey: .recentCancels)
+    try container.encode(endings, forKey: .endings)
+    try container.encodeIfPresent(digest, forKey: .digest)
+    try container.encode(missingFromDigest, forKey: .missingFromDigest)
+    try container.encode(observations, forKey: .observations)
+    try container.encode(forecasts, forKey: .forecasts)
+    try container.encode(unbundledForecasts, forKey: .unbundledForecasts)
+    try container.encode(texts, forKey: .texts)
+    try container.encodeIfPresent(coverage, forKey: .coverage)
+    try container.encode(areaSweeps, forKey: .areaSweeps)
+    try container.encode(radarTiles.filter { $0.tile.zoom >= 0 }, forKey: .radarTiles)
+    try container.encode(radarTiles.filter { $0.tile.zoom < 0 }, forKey: .fineRadarTiles)
+  }
+
+  /// The bot's last statement of its area says that it answers `>radar … z-1` (spec §10, §13.6).
+  public var offersFineRadar: Bool { coverage?.coverage.offersFineRadar ?? false }
 
   /// The newest sweep held, whatever its scope. What a caller wants when it needs one sweep and
   /// not a map: the age line on a row, the packet-count estimate, the "has anybody asked?" check.

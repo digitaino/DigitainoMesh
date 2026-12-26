@@ -453,6 +453,15 @@ struct WeatherRadarCopyTests {
       == "24.000,-104.000")
   }
 
+  @Test
+  func `the 1 degree patch has no size name, and both lists show its middle`() {
+    let fine = MeshWXRadarTile(south: 30, west: -98, zoom: -1)
+    #expect(WeatherCopy.radarWidthName(-1) == nil)
+    #expect(WeatherCopy.channelSubject(.radar(tile: fine, frames: 1)) == "Radar picture · 30.500,-97.500")
+    let summary = WeatherTrafficSummary(title: .radar, detail: [.tile(south: 30, west: -98, zoom: -1), .wetCells(155)])
+    #expect(WeatherTrafficCopy.details(summary, tables: .shared) == ["30.500,-97.500", "155 cells with precipitation"])
+  }
+
   // MARK: - The mosaic line (§12.1)
 
   @Test

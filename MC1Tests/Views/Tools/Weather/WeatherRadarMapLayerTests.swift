@@ -283,6 +283,30 @@ struct WeatherRadarMapLayerTests {
   }
 
   @Test
+  func `a 1 degree patch in a 2 degree one is drawn on 1/32 degree, in at most seven features`() throws {
+    let fine = MeshWXRadarTile(south: 30, west: -98, zoom: -1)
+    let all = Self.shapes([
+      R.picture(MeshWXRadarTile(south: 30, west: -98, zoom: 0), minutesOld: 40, wet: [.light, .moderate, .heavy], column: 20),
+      R.picture(fine, minutesOld: 3, wet: [.light, .moderate, .heavy], column: 1)
+    ])
+    #expect(all.shape.shapes.count == 7)
+    let corners = all.blocks.flatMap { [$0.box.south, $0.box.west, $0.box.north, $0.box.east] }
+    // But for the ends of the map.
+    #expect(corners.filter { abs($0) < 85 }.allSatisfy { ($0 * 32).rounded() == $0 * 32 })
+    // Cells of 1/32 degree, whose edges no larger patch has.
+    let small = all.blocks.filter { $0.kind != .veil && !$0.isFaint }
+    #expect(small.count == 3 && small.allSatisfy { $0.box.east - $0.box.west == 1.0 / 32 && $0.box.north == 31 })
+    #expect(small.contains { ($0.box.west * 16).rounded() != $0.box.west * 16 })
+    // The map gets them as they are.
+    let rings = all.shape.shapes.compactMap { $0 as? MLNMultiPolygonFeature }.flatMap(\.polygons)
+    #expect(rings.count == all.blocks.count)
+    let drawn = rings.flatMap { ring in
+      (0..<Int(ring.pointCount)).flatMap { [ring.coordinates[$0].latitude, ring.coordinates[$0].longitude] }
+    }
+    #expect(Set(drawn) == Set(corners))
+  }
+
+  @Test
   func `a picture is set while the map moves`() async throws {
     let stage = try await Stage(.light)
     defer { stage.close() }

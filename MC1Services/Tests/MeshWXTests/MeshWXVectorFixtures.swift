@@ -154,7 +154,7 @@ enum MeshWXVectors {
     // first, which is how the bot's decoder prints a grid — so a Swift cell array is compared
     // against the publisher's own characters rather than against another array this file built.
     let takenMin: UInt32?
-    /// Whole degrees, read as the `Double` ``MeshWXRadar`` keeps them in.
+    /// Whole or half degrees, read as the `Double` ``MeshWXRadar`` keeps them in.
     let south: Double?
     let west: Double?
     let zoom: Int?
@@ -173,6 +173,8 @@ enum MeshWXVectors {
     let offices: [UInt8]?
     let zonesCut: Bool?
     let officesCut: Bool?
+    /// The byte after the last run; no key when the packet has none.
+    let abilities: UInt8?
 
     /// `stations` in two shapes, told apart by what the JSON holds rather than by the vector's
     /// name, so a mis-typed field surfaces as a decode failure rather than a silent nil.

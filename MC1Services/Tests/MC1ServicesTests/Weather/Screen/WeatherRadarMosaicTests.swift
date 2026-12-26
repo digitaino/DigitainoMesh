@@ -42,6 +42,23 @@ struct WeatherRadarMosaicTests {
     mosaic.blocks.first { $0.box.holds(point) }?.kind
   }
 
+  @Test
+  func `a picture whose western edge is off the map is not kept and not drawn`() {
+    for zoom in 0...3 {
+      for (west, isKept) in [(-181.0, false), (-180, true), (179, true), (180, false), (-32768, false), (32767, false)] {
+        let stored = Self.picture(MeshWXRadarTile(south: 50, west: west, zoom: zoom), 16, level: 1)
+        #expect(WeatherStateReducer.retainedRadarTiles([stored]) == (isKept ? [stored] : []), "\(west) z\(zoom)")
+        #expect(Self.mosaic([stored]).blocks.contains { $0.kind == .light } == isKept, "\(west) z\(zoom)")
+      }
+      // An edge past a pole is as far as the wire's byte goes.
+      for south in [-128.0, -91, 89, 127] {
+        let stored = Self.picture(MeshWXRadarTile(south: south, west: 10, zoom: zoom), 16, level: 1)
+        #expect(WeatherStateReducer.retainedRadarTiles([stored]) == [stored])
+        _ = Self.mosaic([stored])
+      }
+    }
+  }
+
   /// Pictures of all sizes and ages round Texas, whole and partial, with random cells.
   static func randomTiles(_ count: Int, using random: inout SeededRandom, zooms: ClosedRange<Int> = 0...3) -> [WeatherStoredRadarTile] {
     (0..<count).map { _ in
@@ -183,7 +200,7 @@ struct WeatherRadarMosaicTests {
   }
 
   /// The rule worked out point by point, without the squares the merge works by.
-  private static func expected(_ point: MeshWXCoordinate, _ tiles: [WeatherStoredRadarTile]) -> WeatherStoredRadarTile? {
+  static func expected(_ point: MeshWXCoordinate, _ tiles: [WeatherStoredRadarTile]) -> WeatherStoredRadarTile? {
     let usable = tiles.filter { $0.takenMinutes + 116 >= quarterPast && $0.knownGround.holds(point) }
     let newest = Dictionary(grouping: usable, by: \.tile).values.compactMap { patch in
       patch.max { ($0.takenMinutes, $0.radar.size, $0.receivedAt) < ($1.takenMinutes, $1.radar.size, $1.receivedAt) }

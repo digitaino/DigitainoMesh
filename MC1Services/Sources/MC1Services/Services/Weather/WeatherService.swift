@@ -1036,11 +1036,16 @@ public actor WeatherService {
   ///   in the last five minutes and asking again would only spend airtime (a
   ///   `requestSettled(_, .alreadyReceived)` event is emitted).
   /// - Throws: `WeatherRequestError.rateLimited` inside the five-second spacing;
-  ///   `.transport` when the radio refuses the send.
+  ///   `.transport` when the radio refuses the send; `.notOffered` for a 1° radar tile from a bot that
+  ///   has not said it can send one, with nothing sent and the spacing untouched.
   @discardableResult
   public func send(_ request: WeatherRequest, to bot: WeatherBot) async throws -> WeatherPendingRequest? {
     await loadIfNeeded()
     let sentAt = now()
+
+    if request.asksFineRadar, states[bot.botID]?.offersFineRadar != true {
+      throw WeatherRequestError.notOffered
+    }
 
     // The newest of the slots that would answer this: one for everything but `>w <area>`, which
     // the bot's list can answer as well as the area's own slot.
@@ -1510,6 +1515,11 @@ public actor WeatherService {
       if let match = waiting.first(where: {
         $0.botID == botID && $0.request.requestLetter == notAvailable.requestLetter
       }) {
+        // A bot that does not know the 1° tile takes `z-1` for a part of the place. It has gone back on
+        // what it announced, which stands no more until its next Coverage.
+        if match.request.asksFineRadar, notAvailable.reason == .unknownLocation {
+          states[botID]?.coverage?.coverage.abilities? &= ~MeshWXWire.coverageAbilityRadarFine
+        }
         settle(id: match.id, outcome: .notAvailable(notAvailable.reason))
       }
       return []
@@ -1733,13 +1743,16 @@ public actor WeatherService {
       return fromAddressedBot && sweep.group == group
     case let (.parts(group), .text(chunk)):
       return fromAddressedBot && chunk.group == group
-    case let (.radar(tile), .radar(radar)):
+    case let (.radar(tile, fallback), .radar(radar)):
       // The square of earth and nothing else (spec revision 11, §13). Not the `taken`: whatever
       // the bot has is the answer to "show me the radar here", and a phone that held out for a
       // newer picture would time out on the only one there is. Not the bot either — the lattice
       // is fixed so that a tile is a tile, and another bot answering somebody else's `>radar` for
       // the same square settles this one for free.
-      return radar.tile == tile
+      if radar.tile == tile { return true }
+      // The zoom 0 tile in place of a 1° one: only from the bot asked, since another bot's says
+      // nothing about what this one has.
+      return fromAddressedBot && radar.tile == fallback
     default:
       return false
     }

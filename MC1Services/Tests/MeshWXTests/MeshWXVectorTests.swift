@@ -41,6 +41,13 @@ struct MeshWXVectorTests {
     #expect(MeshWXVectors.all.contains { $0.name == "warning_upcoming_watch" })
     // Revision 13's one: the request for the last hour of a tile.
     #expect(MeshWXVectors.all.contains { $0.name == "request_radar_loop" })
+    // The 1° radar tile: five tiles, the Coverage that announces it, and its two requests.
+    for name in [
+      "radar_fine_tile", "radar_fine_austin", "radar_fine_coarse_partial", "radar_fine_dry", "radar_fine_range",
+      "coverage_wx_aus_abilities", "request_radar_fine", "request_radar_fine_loop"
+    ] {
+      #expect(MeshWXVectors.all.contains { $0.name == name }, "\(name)")
+    }
     // Packed text: the flag that asks for it, a whole reply, and the ways a body can end.
     #expect(MeshWXVectors.all.contains { $0.name == "request_reads_packed_text" })
     #expect(MeshWXVectors.all.filter { $0.decoded.type == 13 }.count == 9)
@@ -192,7 +199,9 @@ struct MeshWXVectorTests {
       ("request_parts", ">part 212 1,4,6"),
       ("request_forecast_at", ">f 35.687,-105.938"),
       ("request_radar", ">radar 32.780,-96.800"),
-      ("request_radar_loop", ">radar 30.270,-97.740 loop 2353 2338")
+      ("request_radar_loop", ">radar 30.270,-97.740 loop 2353 2338"),
+      ("request_radar_fine", ">radar 30.5,-97.5 z-1"),
+      ("request_radar_fine_loop", ">radar 30.5,-97.5 z-1 loop 2353 2338")
     ] {
       let vector = try #require(MeshWXVectors.all.first { $0.name == name })
       let want = try #require(Data(meshWXHex: vector.hex))
@@ -250,7 +259,7 @@ struct MeshWXVectorTests {
       #expect(want.name == "area_sweep")
       try expectAreaSweep(sweep, matches: want)
     case .radar(let radar):
-      #expect(want.name == "radar")
+      #expect(want.name == (radar.zoom < 0 ? "radar_fine" : "radar"))
       try expectRadar(radar, matches: want)
     case .unreadableText, .unknown:
       Issue.record("vector \(vector.name) decoded as an unknown type")
@@ -642,6 +651,7 @@ struct MeshWXVectorTests {
     #expect(coverage.officeIndices == want.offices)
     #expect(coverage.areasCut == want.zonesCut)
     #expect(coverage.officesCut == want.officesCut)
+    #expect(coverage.abilities == want.abilities)
 
     let wantAreas = try #require(want.areas)
     #expect(coverage.areas.count == wantAreas.count)

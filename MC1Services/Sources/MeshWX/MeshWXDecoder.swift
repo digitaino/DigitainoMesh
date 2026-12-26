@@ -23,6 +23,8 @@ public enum MeshWXDecodeError: Error, Sendable, Hashable {
   /// the bounds are what says which cells are unknown, and a guess there paints unknown ground
   /// dry or dry ground unknown.
   case radarBoundsOutsideGrid(row0: UInt8, row1: UInt8, col0: UInt8, col1: UInt8, size: Int)
+  /// A Radar fine tile that would leave the map (spec §13.6).
+  case radarFineOffMap(south: Double, west: Double)
 }
 
 /// Decodes one v5 datagram (spec §3-§8).
@@ -64,6 +66,7 @@ public enum MeshWXDecoder {
       case .areaSweep: .areaSweep(try decodeAreaSweep(bytes, header: header))
       case .radar: .radar(try decodeRadar(bytes, header: header))
       case .packedText: try decodePackedText(bytes, header: header, tables: textTables)
+      case .radarFine: try decodeRadarFine(bytes, header: header)
       case nil: .unknown
       }
     return MeshWXMessage(header: header, payload: payload)
@@ -408,6 +411,8 @@ public enum MeshWXDecoder {
     // that a coverage message may legitimately carry none, which `decodeAreas` already allows.
     var offset = officesEnd
     let areas = try decodeAreas(bytes, at: &offset)
+    // The abilities byte is found by length. Bytes after it are left alone.
+    let abilities = offset < bytes.count ? bytes[offset] : nil
     return MeshWXCoverage(
       latitude: Double(i24(bytes, 4)) / 10000,
       longitude: Double(i24(bytes, 7)) / 10000,
@@ -416,7 +421,8 @@ public enum MeshWXDecoder {
       officeIndices: Array(bytes[MeshWXWire.coverageFixedSize..<officesEnd]),
       areas: areas,
       areasCut: header.flags & MeshWXWire.flagCoverageZonesCut != 0,
-      officesCut: header.flags & MeshWXWire.flagCoverageOfficesCut != 0
+      officesCut: header.flags & MeshWXWire.flagCoverageOfficesCut != 0,
+      abilities: abilities
     )
   }
 
@@ -522,10 +528,39 @@ public enum MeshWXDecoder {
   /// with a hole in it, it is a picture that says the rain stopped.
   static func decodeRadar(_ bytes: [UInt8], header: MeshWXHeader) throws -> MeshWXRadar {
     try need(bytes, MeshWXWire.radarFixedSize + 1, "radar")
+    let shape = bytes[11]
+    return try decodeRadarBody(
+      bytes, header: header, south: Double(Int8(bitPattern: bytes[8])), west: Double(i16(bytes, 9)),
+      zoom: Int(shape & MeshWXWire.radarZoomMask), product: shape >> MeshWXWire.radarProductShift)
+  }
+
+  /// One tile of 1° (type 14, spec §13.6): the body of type 11 with half degrees in the shape byte.
+  ///
+  /// With the reserved bit of that byte set the packet is a message of an unknown type and not a
+  /// broken one, so that its number counts. The bit is looked at before anything else.
+  static func decodeRadarFine(_ bytes: [UInt8], header: MeshWXHeader) throws -> MeshWXPayload {
+    try need(bytes, MeshWXWire.radarFixedSize, "radar fine")
+    let shape = bytes[11]
+    guard shape & MeshWXWire.radarFineReservedBit == 0 else { return .unknown }
+    try need(bytes, MeshWXWire.radarFixedSize + 1, "radar fine")
+    // The half is always added, also in the west: 97.5 W is −98 and a half.
+    let south = Double(Int8(bitPattern: bytes[8])) + (shape & MeshWXWire.radarFineHalfSouth != 0 ? 0.5 : 0)
+    let west = Double(i16(bytes, 9)) + (shape & MeshWXWire.radarFineHalfWest != 0 ? 0.5 : 0)
+    guard MeshWXRadarTile(south: south, west: west, zoom: MeshWXWire.radarFineZoom).isOnMap else {
+      throw MeshWXDecodeError.radarFineOffMap(south: south, west: west)
+    }
+    return .radar(try decodeRadarBody(
+      bytes, header: header, south: south, west: west, zoom: MeshWXWire.radarFineZoom,
+      product: (shape >> MeshWXWire.radarProductShift) & MeshWXWire.radarFineProductMask))
+  }
+
+  /// What both radar types have after the shape byte: the bounds of a partial tile, and the tree.
+  private static func decodeRadarBody(
+    _ bytes: [UInt8], header: MeshWXHeader, south: Double, west: Double, zoom: Int, product: UInt8
+  ) throws -> MeshWXRadar {
     let isCoarse = header.flags & MeshWXWire.radarCoarseBit != 0
     let isPartial = header.flags & MeshWXWire.radarPartialBit != 0
     let size = isCoarse ? MeshWXWire.radarCoarseGrid : MeshWXWire.radarGrid
-    let shape = bytes[11]
 
     var offset = MeshWXWire.radarFixedSize
     var bounds: MeshWXRadarBounds?
@@ -544,10 +579,10 @@ public enum MeshWXDecoder {
 
     return MeshWXRadar(
       takenMinutes: u32(bytes, 4),
-      south: Double(Int8(bitPattern: bytes[8])),
-      west: Double(i16(bytes, 9)),
-      zoom: Int(shape & MeshWXWire.radarZoomMask),
-      product: shape >> MeshWXWire.radarProductShift,
+      south: south,
+      west: west,
+      zoom: zoom,
+      product: product,
       isCoarse: isCoarse,
       bounds: bounds,
       cells: try unpackRadarCells(bytes, from: offset, size: size)

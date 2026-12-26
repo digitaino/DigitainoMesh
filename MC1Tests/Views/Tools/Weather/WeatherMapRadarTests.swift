@@ -30,10 +30,11 @@ enum WeatherRadarFixture {
 
   /// - Parameters:
   ///   - wet: the cells of the northern row, every third one from `column` on.
+  ///   - product: the mosaic it was cut from.
   ///   - now: what the picture's age is counted from, and when it came unless `receivedAt` says.
   static func picture(
     _ square: MeshWXRadarTile = closest, minutesOld: UInt32 = 12, wet: [MeshWXRadarLevel] = [.moderate],
-    column: Int = 0, bounds: MeshWXRadarBounds? = nil, now: Date = F.now, receivedAt: Date? = nil
+    column: Int = 0, bounds: MeshWXRadarBounds? = nil, product: UInt8 = 1, now: Date = F.now, receivedAt: Date? = nil
   ) -> WeatherStoredRadarTile {
     var cells = [UInt8](repeating: 0, count: 1024)
     for (index, level) in wet.enumerated() { cells[column + index * 3] = level.rawValue }
@@ -41,7 +42,7 @@ enum WeatherRadarFixture {
       tile: square,
       radar: MeshWXRadar(
         takenMinutes: MeshWXPresentation.unixMinutes(for: now) - minutesOld, south: square.south, west: square.west,
-        zoom: square.zoom, product: 1, isCoarse: false, bounds: bounds, cells: cells
+        zoom: square.zoom, product: product, isCoarse: false, bounds: bounds, cells: cells
       ),
       receivedAt: receivedAt ?? now, source: .goesSatellite
     )
@@ -82,9 +83,17 @@ enum WeatherRadarFixture {
     ).first)
   }
 
+  /// What a weather radio near Austin says of its area.
+  static func coverage(offersFine: Bool) -> MeshWXCoverage {
+    MeshWXCoverage(
+      latitude: 30.27, longitude: -97.74, radiusKilometres: 100, stationCap: 5, officeIndices: [1], areas: [],
+      areasCut: false, officesCut: false, abilities: offersFine ? MeshWXWire.coverageAbilityRadarFine : nil)
+  }
+
+  /// - Parameter offersFine: the weather radio has said that it can send the 1 degree patch.
   static func build(
     place: WeatherPlace? = austin, tiles: [WeatherStoredRadarTile] = [], alert: WeatherAlertItem? = nil,
-    pageID: String = WeatherPage.myLocationID, now: Date = F.now, isRadioConnected: Bool = true
+    pageID: String = WeatherPage.myLocationID, now: Date = F.now, isRadioConnected: Bool = true, offersFine: Bool = false
   ) -> WeatherPageBuild {
     let bot = WeatherBot(
       publicKey: Data([0x1D, 0x04]) + Data(repeating: 0x55, count: 30), name: "WX-AUS", latitude: 30.2672,
@@ -92,6 +101,7 @@ enum WeatherRadarFixture {
     )
     var state = WeatherBotState(botID: botID)
     state.radarTiles = tiles
+    if offersFine { state.coverage = WeatherStoredCoverage(coverage: coverage(offersFine: true), receivedAt: F.now) }
     let snapshot = WeatherScreenSnapshot.make(
       WeatherScreenSnapshot.Inputs(
         states: [botID: state], bots: [bot], pick: nil, place: place, pageID: pageID, isRadioConnected: isRadioConnected,
@@ -102,16 +112,18 @@ enum WeatherRadarFixture {
     )
     var context = WeatherScreenContext()
     context.radarTiles = tiles
+    context.sourceState = snapshot.source == nil ? nil : state
     context.banner = alert.map { WeatherWarningBanner(item: $0, more: 0) }
     return WeatherPageBuild(snapshot: snapshot, context: context)
   }
 
   static func model(
     place: WeatherPlace? = austin, tiles: [WeatherStoredRadarTile] = [], alert: WeatherAlertItem? = nil,
-    isRadioConnected: Bool = true
+    isRadioConnected: Bool = true, offersFine: Bool = false
   ) -> WeatherToolModel {
     let model = WeatherToolModel()
-    model.open(on: build(place: place, tiles: tiles, alert: alert, isRadioConnected: isRadioConnected))
+    model.open(on: build(
+      place: place, tiles: tiles, alert: alert, isRadioConnected: isRadioConnected, offersFine: offersFine))
     return model
   }
 }

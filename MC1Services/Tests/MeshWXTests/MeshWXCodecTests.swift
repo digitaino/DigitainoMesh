@@ -21,19 +21,19 @@ struct MeshWXCodecTests {
   }
 
   @Test func unknownTypeKeepsTheHeaderAndDropsTheBody() throws {
-    // Nibble 14 is in the third-party experimental range (spec §2.2): the bot never
+    // Nibble 15 is in the third-party experimental range (spec §2.2): the bot never
     // sends it, so it must be ignored — but `(bot, seq)` tracking still needs it, which
     // is why this is a decode, not an error.
-    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xE3, 0xAA, 0xBB]))
+    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xF3, 0xAA, 0xBB]))
     #expect(message.header.seq == 5)
-    #expect(message.header.rawType == 14)
+    #expect(message.header.rawType == 15)
     #expect(message.header.type == nil)
     #expect(message.header.flags == 3)
     #expect(message.payload == .unknown)
   }
 
   @Test func unknownTypeHasNoEncoding() throws {
-    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xE3]))
+    let message = try MeshWXDecoder.decode(Data([0x05, 0x7A, 0x4C, 0xF3]))
     #expect(throws: MeshWXEncodeError.self) {
       _ = try MeshWXEncoder.encode(message)
     }

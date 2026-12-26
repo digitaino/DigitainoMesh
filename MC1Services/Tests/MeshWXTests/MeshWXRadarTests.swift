@@ -58,11 +58,11 @@ struct MeshWXRadarTests {
 
   /// The lattice is not a request, so a zoom off the end is clamped rather than refused: every
   /// caller here wants a tile back, and the encoder is where an out-of-range zoom is a failure.
-  @Test func `a zoom past the ceiling clamps to the widest tile`() {
+  @Test func `a zoom past either end clamps to the widest or the finest tile`() {
     #expect(MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: 4)
       == MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: 3))
-    #expect(MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: -1)
-      == MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: 0))
+    #expect(MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: -2)
+      == MeshWXRadarTile.containing(latitude: 30.27, longitude: -97.74, zoom: -1))
   }
 
   /// Row 0 is the **northern** row and column 0 the western one, which is the picture's order
@@ -314,7 +314,7 @@ struct MeshWXRadarTests {
         product: product, cells: cells)
     }
     #expect(throws: MeshWXEncodeError.outOfRange(field: "radar zoom", value: 4)) { try encode(zoom: 4) }
-    #expect(throws: MeshWXEncodeError.outOfRange(field: "radar zoom", value: -1)) { try encode(zoom: -1) }
+    #expect(throws: MeshWXEncodeError.outOfRange(field: "radar zoom", value: -2)) { try encode(zoom: -2) }
     #expect(throws: MeshWXEncodeError.outOfRange(field: "radar product", value: 64)) { try encode(product: 64) }
     #expect(throws: MeshWXEncodeError.outOfRange(field: "radar west", value: 180)) { try encode(west: 180) }
     #expect(throws: MeshWXEncodeError.outOfRange(field: "radar level", value: 4)) {

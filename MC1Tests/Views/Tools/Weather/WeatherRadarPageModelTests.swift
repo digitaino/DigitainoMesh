@@ -40,9 +40,12 @@ struct WeatherRadarPageModelTests {
     var spoken: [String] = []
     /// Why the next request does not go out.
     var refusal: WeatherRequestError?
+    /// What the weather radio has said of the 1 degree patch by the next build.
+    var offersFine: Bool
 
     init(_ model: WeatherToolModel) {
       self.model = model
+      offersFine = model.offersFineRadar
       model.clock = { [unowned self] in now }
       model.announceProbe = { [unowned self] in spoken.append(F.plain($0)) }
       model.sendStandIn = { [unowned self] request, bot in
@@ -62,7 +65,7 @@ struct WeatherRadarPageModelTests {
     /// The page is built again with these pictures, `seconds` later.
     func land(_ tiles: [WeatherStoredRadarTile], after seconds: TimeInterval = 0) async {
       now.addTimeInterval(seconds)
-      model.land(R.build(tiles: tiles, now: now), isSelected: true)
+      model.land(R.build(tiles: tiles, now: now, offersFine: offersFine), isSelected: true)
       await model.radarRefreshed()
     }
   }
@@ -1181,17 +1184,17 @@ struct WeatherRadarPageModelTests {
     var state = WeatherBotState(botID: 7)
     state.lastHeardAt = F.now
     state.lastLiveHeardAt = F.now
-    let circle = MeshWXCoverage(
-      latitude: 30.27, longitude: -97.74, radiusKilometres: 100, stationCap: 5, officeIndices: [1], areas: [],
-      areasCut: false, officesCut: false)
-    return (7, state, WeatherCoverage.Stated(botID: 7, coverage: circle, receivedAt: F.now))
+    return (7, state, WeatherCoverage.Stated(botID: 7, coverage: R.coverage(offersFine: false), receivedAt: F.now))
   }()
 
-  private func withSecondRadio(_ name: String) async -> WeatherToolModel {
+  /// - Parameter offersFine: the first one has said that it can send the 1 degree patch.
+  private func withSecondRadio(
+    _ name: String, tiles: [WeatherStoredRadarTile] = [], offersFine: Bool = false
+  ) async -> WeatherToolModel {
     let model = WeatherToolModel(savedPlacesStore: WeatherPlaceSearchTests.emptyStore(name))
     // The model holds it weakly: it goes again, and with it every rebuild.
     await model.attach(appState: AppState())
-    var build = R.build()
+    var build = R.build(tiles: tiles, offersFine: offersFine)
     build.snapshot.coverage = WeatherCoverage(stations: [], stated: [Self.second.id: Self.second.stated])
     model.open(on: build)
     return model
@@ -1458,5 +1461,411 @@ struct WeatherRadarPageModelTests {
     model.endRequest(request)
     try await askHour(model)
     #expect(probe.sent == [request])
+  }
+
+  // MARK: - The 1 degree patch
+
+  /// Round Austin, by the middle of the view, and what the weather radio sends in its place.
+  private static let fine = MeshWXRadarTile(south: 30, west: -98, zoom: -1)
+  private static let fallback = MeshWXRadarTile(south: 30, west: -98, zoom: 0)
+  private static let fineAsk = WeatherRequest.radar(latitude: 30.5, longitude: -97.5, zoom: -1)
+
+  /// The page open and zoomed in to 0.7 degrees, where the 1 degree patch is on offer.
+  private func close(_ model: WeatherToolModel) async -> Hand {
+    let hand = await Hand.open(model)
+    await hand.zoom(to: 0.7)
+    return hand
+  }
+
+  private func states(_ tiles: [WeatherStoredRadarTile], from botID: UInt16 = R.botID) -> [UInt16: WeatherBotState] {
+    var state = WeatherBotState(botID: botID)
+    state.radarTiles = tiles
+    return [botID: state]
+  }
+
+  @Test
+  func `zoomed in, the tap asks once for the 1 degree patch of a radio that has announced it, and of no other`() async throws {
+    #expect(WeatherRadarCard.ask(square: Self.fine) == Self.fineAsk)
+    for offersFine in [true, false] {
+      for tiles in [[], [R.picture(minutesOld: 3)]] {
+        let model = R.model(tiles: tiles, offersFine: offersFine)
+        let air = Air(model)
+        let hand = await close(model)
+        try await ask(model)
+        try await ask(model)
+        if offersFine {
+          #expect(air.sent.map(\.request) == [Self.fineAsk] && model.radarAsked?.fallback == Self.fallback)
+        } else if tiles.isEmpty {
+          #expect(air.sent.map(\.request) == [WeatherRadarCard.ask(square: R.closest)])
+        } else {
+          #expect(air.sent.isEmpty && hand.page?.aim.button == .upToDate)
+        }
+      }
+    }
+  }
+
+  @Test
+  func `the 1 degree picture comes and is drawn, and neither home nor Now ever asks for one`() async throws {
+    let model = R.model(offersFine: true)
+    let air = Air(model)
+    let hand = await Hand.open(model)
+    #expect(hand.page?.aim.tile == R.closest && hand.page?.aim.button == .here)
+    await hand.zoom(to: 0.7)
+    try await ask(model)
+    try await air.settle(.answered)
+    let sharp = R.picture(Self.fine, minutesOld: 2, receivedAt: air.now)
+    // The north of the view is over ground of its own.
+    await hand.pan(to: MeshWXCoordinate(latitude: 30.5, longitude: -97.5))
+    await air.land([sharp])
+    #expect(hand.page?.picture?.stored == sharp && model.radarMosaic?.picture(at: R.austin.coordinate) == sharp)
+    #expect(hand.page?.aim.button == .upToDate && hand.line == .idle && model.radarAnswers.map(\.isNoPicture) == [false])
+    #expect(hand.page?.hourTile == Self.fine)
+
+    model.showRadarHome()
+    await hand.update()
+    let page = try #require(hand.page)
+    #expect(page.aim.tile?.zoom == 0 && page.hourTile != Self.fine)
+    // Now asks for the place's own patch, by the best picture held of it.
+    let own = WeatherRadarSquare.opening(place: R.austin, tiles: [sharp], now: air.now)
+    #expect(own == R.closest && !WeatherRadarCard.ask(square: own).asksFineRadar)
+    // Twenty minutes on, with the picture getting old.
+    for seconds in [0.0, 1200] {
+      await air.land([sharp], after: seconds)
+      #expect((hand.page?.aim.tile?.zoom ?? 0) == 0 && (hand.page?.hourTile?.zoom ?? 0) == 0)
+    }
+    try await ask(model)
+    #expect(air.sent.count == 2 && air.sent.last?.request.asksFineRadar == false)
+  }
+
+  @Test
+  func `a 2 degree picture in its place changes the words once, and the patch rests for 15 minutes`() async throws {
+    let model = R.model(offersFine: true)
+    let air = Air(model)
+    let hand = await close(model)
+    try await ask(model)
+    let asking = try words(model)
+    try await air.settle(.answered)
+    #expect(try words(model) == asking && asking[3] == "Asking WX-AUS…")
+    let came = R.picture(Self.fallback, minutesOld: 2, product: 1, receivedAt: air.now)
+    // What of the view the patch leaves gray is there already.
+    let rest = R.picture(R.closest, minutesOld: 2)
+    model.land(R.build(tiles: [came, rest], now: air.now, offersFine: true), isSelected: true)
+    while hand.page?.picture == nil {
+      #expect(try words(model) == asking)
+      await Task.yield()
+    }
+    #expect(hand.page?.aim.button == .upToDate && hand.line == .idle)
+    #expect(model.radarAnswers == [.init(tile: Self.fine, at: F.now, isNoPicture: true)])
+    for _ in 0..<14 {
+      await air.land([came, rest], after: 60)
+      #expect((hand.page?.aim.tile?.zoom ?? 0) == 0)
+      #expect(model.radarAnswers.map(\.at) == [F.now], "noted once")
+    }
+    await air.land([came, rest], after: 60)
+    #expect(hand.page?.aim.tile == Self.fine && hand.page?.aim.button == .sharper)
+
+    // The patch itself after all.
+    let other = R.model(offersFine: true)
+    let late = Air(other)
+    _ = await close(other)
+    try await ask(other)
+    try await late.settle(.answered)
+    await late.land([came])
+    #expect(other.radarAnswers.map(\.isNoPicture) == [true])
+    late.now.addTimeInterval(3)
+    await late.land([came, R.picture(Self.fine, minutesOld: 1, receivedAt: late.now)])
+    #expect(other.radarAnswers == [.init(tile: Self.fine, at: late.now, isNoPicture: false)])
+  }
+
+  /// Another radio's copy of the 2 degree patch is in a build that was asked for before the answer. The answer is the
+  /// 1 degree picture, which came before the ask was settled.
+  @Test
+  func `a build older than the answer does not take another radio's 2 degree picture for it`() async throws {
+    for isLoop in [false, true] {
+      let held = R.picture(Self.fine, minutesOld: 20, receivedAt: F.now.addingTimeInterval(-900))
+      let model = R.model(tiles: isLoop ? [held] : [], offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      if isLoop { try await askHour(model) } else { try await ask(model) }
+      #expect(air.sent.last?.request.asksFineRadar == true)
+      let before = isLoop ? [held] : []
+      let foreign = R.picture(Self.fallback, minutesOld: 4, receivedAt: air.now.addingTimeInterval(2))
+      let sharp = R.picture(Self.fine, minutesOld: 2, receivedAt: air.now.addingTimeInterval(4))
+      let stale = R.build(tiles: before + [foreign], now: air.now.addingTimeInterval(3), offersFine: true)
+      air.now.addTimeInterval(5)
+      try await air.settle(.answered)
+      model.land(stale, isSelected: true)
+      await model.radarRefreshed()
+      #expect(model.radarAnswers.allSatisfy { !$0.isNoPicture })
+      #expect((model.radarLoopAsk != nil) == isLoop)
+
+      await air.land(before + [foreign, sharp], after: 1)
+      #expect(model.radarAnswers.allSatisfy { !$0.isNoPicture })
+      #expect((model.radarLoopAsk != nil) == isLoop)
+      #expect(hand.page?.hourTile == Self.fine && hand.page?.picture?.stored == sharp)
+    }
+  }
+
+  @Test
+  func `the same 2 degree picture again says nothing new, also when the store did not take it`() async throws {
+    let held = R.picture(Self.fallback, minutesOld: 20, receivedAt: F.now.addingTimeInterval(-900))
+    for isStored in [true, false] {
+      let model = R.model(tiles: [held], offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      try await ask(model)
+      #expect(air.sent.map(\.request) == [Self.fineAsk])
+      let before = try #require(WeatherToolModel.fingerprint(Self.fineAsk, sourceBotID: R.botID, states: states([held])))
+      model.recordFingerprint(.init(token: UUID(), value: before.value, kind: before.kind), for: Self.fineAsk)
+      try await air.settle(.answered, states: states([held]))
+      // The build that was made before the answer says nothing of it.
+      if !isStored {
+        model.land(R.build(tiles: [held], now: air.now.addingTimeInterval(-1), offersFine: true), isSelected: true)
+        #expect(model.radarAnswers.map(\.isNoPicture) == [false])
+      }
+      var again = held
+      if isStored { again.receivedAt = air.now }
+      await air.land([again], after: 1)
+      #expect(try words(model)[3].hasSuffix("nothing new"))
+      #expect(model.radarAnswers == [.init(tile: Self.fine, at: F.now, isNoPicture: true)])
+      // There is gray beside it, whose own patch may be there.
+      #expect(hand.page?.aim.button == .here && hand.page?.aim.tile != Self.fine)
+    }
+    // A 2 degree picture of the same minute as the 1 degree one held is news.
+    let fine = R.picture(Self.fine, minutesOld: 20)
+    let one = WeatherToolModel.fingerprint(Self.fineAsk, sourceBotID: R.botID, states: states([fine]))
+    let both = WeatherToolModel.fingerprint(Self.fineAsk, sourceBotID: R.botID, states: states([fine, held]))
+    #expect(one?.value != both?.value)
+  }
+
+  @Test
+  func `a 2 degree picture after a time-out is an answer, and after a refusal it is not`() async throws {
+    for (outcome, isAnswer) in [(WeatherRequestOutcome.timedOut(botWasHeard: false), true), (.notAvailable(.noData), false)] {
+      let model = R.model(offersFine: true)
+      let air = Air(model)
+      _ = await close(model)
+      try await ask(model)
+      air.now.addTimeInterval(20)
+      try await air.settle(outcome)
+      air.now.addTimeInterval(5)
+      let came = R.picture(Self.fallback, minutesOld: 1, receivedAt: air.now)
+      await air.land([came])
+      #expect(model.status(for: Self.fineAsk) == .settled(isAnswer ? .answered : outcome, at: air.now.addingTimeInterval(isAnswer ? 0 : -5)))
+      #expect(model.radarAnswers.map(\.isNoPicture) == [true])
+      // The patch itself beats both.
+      await air.land([came, R.picture(Self.fine, minutesOld: 1, receivedAt: air.now.addingTimeInterval(1))], after: 1)
+      #expect(model.radarAnswers.map(\.isNoPicture) == [false])
+      if case .settled(.answered, _) = model.status(for: Self.fineAsk) {} else { Issue.record("it has come") }
+    }
+  }
+
+  @Test
+  func `a radio that does not know the patch is not asked for it again until its next statement, without a word`() async throws {
+    let model = R.model(offersFine: true)
+    let air = Air(model)
+    let hand = await close(model)
+    try await ask(model)
+    air.now.addTimeInterval(5)
+    try await air.settle(.notAvailable(.unknownLocation))
+    #expect(try words(model)[3] == Self.tap)
+    #expect(hand.line == .gray && air.spoken.isEmpty)
+    #expect(air.sent.count == 1 && !model.offersFineRadar)
+    // The page is still built from the old statement. A tap asks for the size the radio knows.
+    try await ask(model)
+    #expect(air.sent.map(\.request) == [Self.fineAsk, WeatherRadarCard.ask(square: R.closest)])
+    try await air.settle(.notAvailable(.noData))
+    air.offersFine = false
+    await air.land([], after: 60)
+    #expect(hand.page?.aim.tile?.zoom == 0)
+    air.offersFine = true
+    await air.land([], after: 60)
+    #expect(model.offersFineRadar && hand.page?.aim.tile == Self.fine)
+
+    // From other ground it is said like any other.
+    await hand.pan(to: R.houston)
+    air.now.addTimeInterval(60)
+    try await ask(model)
+    #expect(air.sent.last?.request.asksFineRadar == true)
+    await hand.pan(to: R.dallas)
+    try await air.settle(.notAvailable(.unknownLocation))
+    #expect(hand.line == .elsewhereMissing(name: "Houston") && air.spoken.last == "No radar came for Houston")
+  }
+
+  @Test
+  func `a tap after the statement went and before the build sends nothing and blames no radio`() async throws {
+    let model = R.model(offersFine: true)
+    let air = Air(model)
+    let hand = await close(model)
+    air.refusal = .notOffered
+    try await ask(model)
+    #expect(air.sent.isEmpty && model.radarAsked == nil && hand.line == .gray && air.spoken.isEmpty)
+    #expect(model.status(for: Self.fineAsk) == .idle && model.screen?.canGetRadar == true)
+    air.refusal = nil
+    air.offersFine = false
+    await air.land([])
+    try await ask(model)
+    #expect(air.sent.map(\.request) == [WeatherRadarCard.ask(square: R.closest)])
+  }
+
+  @Test
+  func `sent recently is about the 2 degree picture only where that stands for a missing 1 degree one`() async throws {
+    let newer = R.picture(R.middle, minutesOld: 1)
+    let partial = MeshWXRadarBounds(row0: 0, row1: 31, col0: 0, col1: 30)
+    func picture(_ product: UInt8, bounds: MeshWXRadarBounds? = nil, minutesAgo: Double = 2) -> WeatherStoredRadarTile {
+      R.picture(
+        Self.fallback, minutesOld: 14, bounds: bounds, product: product,
+        receivedAt: F.now.addingTimeInterval(-minutesAgo * 60))
+    }
+    let cases: [(held: WeatherStoredRadarTile, botID: UInt16, isFallback: Bool)] = [
+      (picture(0), R.botID, true), (picture(11), R.botID, true), (picture(1, bounds: partial), R.botID, true),
+      (picture(1), R.botID, false), (picture(0), 7, false), (picture(0, minutesAgo: 7), R.botID, false)
+    ]
+    for (held, botID, isFallback) in cases {
+      let model = R.model(tiles: [held, newer], offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      #expect(hand.page?.aim.button == .sharper)
+      try await ask(model)
+      #expect(air.sent.map(\.request) == [Self.fineAsk])
+      try await air.settle(.notAvailable(.rateLimited), states: states([held], from: botID))
+      let text = isFallback
+        ? "WX-AUS sent this picture a few minutes ago and has nothing newer yet."
+        : "WX-AUS sent this recently, but it did not arrive here. Try again in 5 minutes."
+      #expect(try words(model)[3] == text && air.spoken == [text])
+      #expect(model.radarAnswers.map(\.isNoPicture) == [isFallback])
+      #expect((hand.page?.aim.tile == Self.fine) == !isFallback)
+      await air.land([held, newer], after: 14 * 60)
+      #expect((hand.page?.aim.tile == Self.fine) == !isFallback)
+      await air.land([held, newer], after: 60)
+      #expect(hand.page?.aim.tile == Self.fine)
+    }
+  }
+
+  @Test
+  func `a second radio is asked for the size it has announced, and the page says Asking throughout`() async throws {
+    for offersFine in [true, false] {
+      let model = await withSecondRadio("\(#function)\(offersFine)", offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      try await ask(model)
+      var second = Self.second.state
+      second.coverage = WeatherStoredCoverage(coverage: R.coverage(offersFine: offersFine), receivedAt: F.now)
+      air.now.addTimeInterval(20)
+      try await air.settle(.timedOut(botWasHeard: false), states: [Self.second.id: second])
+      #expect(hand.line?.isBusy == true && model.radarOnAir == [Self.fine])
+      for _ in 0..<200 where air.sent.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+      let request = offersFine ? Self.fineAsk : WeatherRadarCard.ask(square: Self.fallback)
+      #expect(air.sent.map(\.request) == [Self.fineAsk, request] && air.sent.last?.botID == Self.second.id)
+      #expect(model.radarAsked?.tile == Self.fine && model.radarAsked?.request == request)
+      #expect(hand.line?.isBusy == true && air.spoken.isEmpty)
+
+      air.now.addTimeInterval(5)
+      try await air.settle(.answered)
+      #expect(hand.line?.isBusy == true)
+      await air.land([R.picture(offersFine ? Self.fine : Self.fallback, minutesOld: 1, receivedAt: air.now)])
+      #expect(hand.line == .idle && hand.page?.picture != nil)
+      #expect(air.spoken.count == 1 && air.spoken[0].hasPrefix("Picture from"))
+      // What the second one sent says nothing of the first one's 1 degree patch.
+      #expect(model.radarAnswers.allSatisfy { !$0.isNoPicture })
+      if !offersFine {
+        #expect(model.radarAnswers.map(\.tile) == [Self.fallback])
+        #expect(hand.page?.aim.button == .sharper && hand.page?.aim.tile == Self.fine)
+      }
+    }
+  }
+
+  @Test
+  func `a second radio's silence, or one that could not be asked, is said once`() async throws {
+    for isSent in [true, false] {
+      let model = await withSecondRadio("\(#function)\(isSent)", offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      try await ask(model)
+      if !isSent { air.refusal = .transport("no route") }
+      air.now.addTimeInterval(20)
+      try await air.settle(.timedOut(botWasHeard: false), states: [Self.second.id: Self.second.state])
+      if isSent {
+        for _ in 0..<200 where air.sent.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(air.spoken.isEmpty)
+        air.now.addTimeInterval(20)
+        try await air.settle(.timedOut(botWasHeard: false), states: [Self.second.id: Self.second.state])
+      } else {
+        for _ in 0..<200 where air.spoken.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+      }
+      #expect(air.spoken.count == 1 && hand.line?.isBusy == false && hand.line?.canAsk == true)
+      #expect(model.radarAsked?.reaskedAt == nil && air.sent.count == (isSent ? 2 : 1))
+    }
+  }
+
+  @Test
+  func `a last hour of the 1 degree patch is not passed on to a radio that has not announced it`() async throws {
+    let held = R.picture(Self.fine, minutesOld: 3)
+    let model = await withSecondRadio(#function, tiles: [held], offersFine: true)
+    let air = Air(model)
+    let hand = await close(model)
+    try await askHour(model)
+    #expect(model.radarLoopAsk?.square == Self.fine && air.sent.last?.request.asksFineRadar == true)
+    let silence = WeatherRequestOutcome.timedOut(botWasHeard: false)
+    air.now.addTimeInterval(20)
+    try await air.settle(silence, states: [Self.second.id: Self.second.state])
+    #expect(model.radarLoopAsk == nil && hand.line == .own(.settled(silence, at: air.now)))
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(air.sent.count == 1 && air.spoken.count == 1)
+  }
+
+  @Test
+  func `the last hour of a 1 degree patch, and one that brings a 2 degree picture instead`() async throws {
+    let held = R.picture(Self.fine, minutesOld: 3, receivedAt: F.now.addingTimeInterval(-100))
+    for fallsBack in [false, true] {
+      let model = R.model(tiles: [held], offersFine: true)
+      let air = Air(model)
+      let hand = await close(model)
+      #expect(hand.page?.hourTile == Self.fine)
+      try await askHour(model)
+      guard case .radarLoop(30.5, -97.5, -1, _)? = air.sent.last?.request else {
+        Issue.record("\(String(describing: air.sent.last?.request))")
+        return
+      }
+      air.now.addTimeInterval(5)
+      try await air.settle(.answered)
+      #expect(hand.line == .lastHour && model.screen?.canGetRadar == false)
+      let came = R.picture(fallsBack ? Self.fallback : Self.fine, minutesOld: 18, receivedAt: air.now)
+      await air.land([held, came])
+      if fallsBack {
+        #expect(model.radarLoopAsk == nil && hand.line?.canAsk == true && model.screen?.isMapRefreshBusy == false)
+        #expect(hand.page?.hourTile == R.closest, "of the 2 degree patch round the middle")
+        #expect(model.radarAnswers.map(\.isNoPicture) == [true])
+        try await askHour(model)
+        #expect(air.sent.count == 2 && air.sent.last?.request.asksFineRadar == false)
+      } else {
+        #expect(model.radarLoopAsk != nil && hand.line == .lastHour && model.radarAnswers.isEmpty)
+      }
+    }
+  }
+
+  @Test
+  func `a last hour refused as sent recently, with a 1 degree picture held, stays on offer`() async throws {
+    let sharp = R.picture(Self.fine, minutesOld: 8)
+    let sent = R.picture(Self.fallback, minutesOld: 14, product: 0, receivedAt: F.now.addingTimeInterval(-60))
+    let model = R.model(tiles: [sharp, sent], offersFine: true)
+    let air = Air(model)
+    let hand = await close(model)
+    try await askHour(model)
+    try await air.settle(.notAvailable(.rateLimited), states: states([sharp, sent]))
+    #expect(model.radarAnswers.isEmpty && model.radarLoopAsk == nil && hand.page?.hourTile == Self.fine)
+    #expect(try words(model)[3] == "WX-AUS sent this picture a few minutes ago and has nothing newer yet.")
+  }
+
+  @Test
+  func `a statement that arrives with the page open turns Up to date into Get a sharper picture`() async throws {
+    let tiles = [R.picture(minutesOld: 3)]
+    let model = R.model(tiles: tiles)
+    let air = Air(model)
+    let hand = await close(model)
+    #expect(hand.page?.aim.button == .upToDate)
+    air.offersFine = true
+    await air.land(tiles, after: 1)
+    #expect(hand.page?.aim.button == .sharper && hand.page?.aim.tile == Self.fine)
+    #expect(air.sent.isEmpty)
   }
 }

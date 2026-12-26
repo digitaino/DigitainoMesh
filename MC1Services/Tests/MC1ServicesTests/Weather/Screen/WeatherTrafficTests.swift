@@ -149,10 +149,26 @@ struct WeatherTrafficTests {
   /// A reserved or third-party nibble (spec §2.2) shows as itself rather than as nothing.
   @Test
   func `an unknown type shows its own nibble`() {
-    // Type 14, flags 0, four bytes: a header and nothing this build knows behind it.
+    // Type 15, flags 0, four bytes: a header and nothing this build knows behind it.
     let row = WeatherTrafficEntry(
-      at: F.t0, direction: .received, channelIndex: 3, length: 4, hex: "017a4ce0")
-    #expect(WeatherTrafficSummary.make(entry: row, tables: tables).title == .unknownType(rawType: 14))
+      at: F.t0, direction: .received, channelIndex: 3, length: 4, hex: "017a4cf0")
+    #expect(WeatherTrafficSummary.make(entry: row, tables: tables).title == .unknownType(rawType: 15))
+  }
+
+  @Test
+  func `a 1 degree tile is a radar row, and one in a coding this build lacks an unknown one`() {
+    func summary(_ hex: String) -> WeatherTrafficSummary {
+      .make(
+        entry: WeatherTrafficEntry(
+          at: F.t0, direction: .received, channelIndex: 3, length: hex.count / 2, hex: hex), tables: tables)
+    }
+    // The vector `radar_fine_tile`.
+    let tile = summary(
+      "2b7a4ce40a35c701209eff07c40111b1bf11150000e205025588d40dffdcebbc40a20e4084829683400750a801a000060305889c08"
+        + "2c160082931102030518a92600888888f0582924c9bbf7f804e2a4924e4d9b3335a2b66cce994aacd0727344d18a12")
+    #expect(tile.title == .radar)
+    #expect(tile.detail == [.tile(south: 32.5, west: -97.5, zoom: -1), .wetCells(439)])
+    #expect(summary("2e7a4ce40a35c7011561ffb200").title == .unknownType(rawType: 14))
   }
 
   /// A Packed text is a text on this screen, and one in a table the app lacks still says its part.

@@ -4,11 +4,19 @@ import MeshWX
 
 /// The lattice's squares, and what a request says of one (docs/MESHWX_UI.md §18).
 public enum WeatherRadarSquare {
-  /// The closest square offered.
+  /// The smallest square, 1 degree a side. Asked for only on the Map, close in, of a weather radio that has said
+  /// it can send one (``WeatherRadarAim/isFineOpen(for:offersFine:)``).
+  public static let finest = MeshWXRadarTile.finestZoom
+  /// The closest square every weather radio can send: the size of the home view and of Now.
   public static let closest = 0
   /// The widest square asked for. Zoom 3 is on the wire and never asked for: older builds put a newer picture
   /// of that size in place of a sharp one.
   public static let widest = 2
+  /// The mosaics too coarse for the finest square, by their place in `protocol.json` `v5.radar.products`: the
+  /// United States and Alaska.
+  public static let nationalProduct: UInt8 = 0
+  public static let alaskaProduct: UInt8 = 11
+  public static let coarseProducts: Set<UInt8> = [nationalProduct, alaskaProduct]
 
   /// The place's own square at one zoom.
   public static func own(_ place: WeatherPlace, zoom: Int) -> MeshWXRadarTile {
@@ -25,7 +33,7 @@ public enum WeatherRadarSquare {
     return WeatherRadarPick.best(for: place.coordinate, tiles: own, now: now)?.tile ?? squares[0]
   }
 
-  /// The middle, which is whole degrees on every square of the lattice. A request carries this and
+  /// The middle, which is whole degrees on every square of the lattice, and half degrees on the finest. A request carries this and
   /// not the place: the same square comes back, and the channel does not hear where the phone is.
   public static func middle(_ square: MeshWXRadarTile) -> MeshWXCoordinate {
     MeshWXCoordinate(
@@ -33,12 +41,20 @@ public enum WeatherRadarSquare {
     )
   }
 
+  /// What a weather radio sends in place of the finest square when it has no picture fine enough: the closest one
+  /// round its middle (spec §13.6). Nil for any other size.
+  public static func fallback(of square: MeshWXRadarTile) -> MeshWXRadarTile? {
+    guard square.zoom == finest else { return nil }
+    let middle = middle(square)
+    return .containing(latitude: middle.latitude, longitude: middle.longitude, zoom: closest)
+  }
+
   /// The lattice's own square round a point, the nearest one wholly inside the range that can be asked for.
   /// Nil for a point that is not finite or is past 85 degrees, where the map ends, and for a size that is not
   /// asked for.
   public static func round(_ point: MeshWXCoordinate, zoom: Int) -> MeshWXRadarTile? {
     guard point.latitude.isFinite, point.longitude.isFinite, abs(point.latitude) <= WeatherRadarMercator.limit,
-          (closest...widest).contains(zoom) else { return nil }
+          (finest...widest).contains(zoom) else { return nil }
     var square = MeshWXRadarTile.containing(
       latitude: point.latitude, longitude: WeatherRadarMercator.longitude(point.longitude), zoom: zoom)
     // All four limits are on the lattice, or beyond what a point can reach, at every size asked for.
@@ -49,7 +65,7 @@ public enum WeatherRadarSquare {
 
   /// The lattice's squares over a point that can be asked for: four, and fewer at the ends of the range.
   static func all(over point: MeshWXCoordinate, zoom: Int) -> [MeshWXRadarTile] {
-    let step = Double(1 << zoom)
+    let step = MeshWXRadarTile.step(zoom: zoom)
     func origins(_ value: Double) -> [Double] {
       let line = (value / step).rounded(.down) * step
       return [line - step, line]
@@ -148,20 +164,22 @@ public struct WeatherRadarPage: Sendable, Hashable {
   ///   - place: the selected one.
   ///   - spot: what the title names.
   ///   - hasUSPlace: what the search said of this view; nil while it has not answered, or was not needed.
-  ///   - pending: see ``WeatherRadarAim/make(ground:mosaic:tiles:pending:answers:now:)``.
+  ///   - pending, answers, offersFine: see
+  ///     ``WeatherRadarAim/make(ground:mosaic:tiles:pending:answers:offersFine:now:)``.
   public static func make(
     ground: WeatherRadarGround, mosaic: WeatherRadarMosaic, tiles: [WeatherStoredRadarTile], place: WeatherPlace?,
     spot: WeatherRadarSpot?, hasUSPlace: Bool?, pending: [MeshWXRadarTile] = [],
-    answers: [WeatherRadarAim.Answer] = [], now: Date
+    answers: [WeatherRadarAim.Answer] = [], offersFine: Bool = false, now: Date
   ) -> WeatherRadarPage {
     let aim = WeatherRadarAim.make(
-      ground: ground, mosaic: mosaic, tiles: tiles, pending: pending, answers: answers, now: now)
+      ground: ground, mosaic: mosaic, tiles: tiles, pending: pending, answers: answers,
+      offersFine: offersFine, now: now)
     let picture = mosaic.picture(at: ground.middle).map {
       WeatherRadarPicture.make($0, coordinate: ground.middle, now: now)
     }
     let gray = ground.share { mosaic.picture(at: $0) == nil }
     let isTooWide = WeatherRadarAim.size(for: ground) == nil
-    let hour = hour(on: ground, mosaic: mosaic, tiles: tiles, now: now)
+    let hour = hour(on: ground, mosaic: mosaic, tiles: tiles, answers: answers, offersFine: offersFine, now: now)
     let home = place.map { WeatherRadarGround.Spot.home(for: $0.coordinate, size: ground.size) }
     var page = WeatherRadarPage(
       ground: ground,
@@ -179,11 +197,22 @@ public struct WeatherRadarPage: Sendable, Hashable {
 
   /// The patch whose last hour a tap on this ground would ask for, that of the picture in the middle, with what is
   /// held of the hour. Nil when none is offered.
+  ///
+  /// Where the finest patch is in the middle and cannot be asked for, or the weather radio has just had no
+  /// picture of it, it is the hour of the closest patch round the middle, held or not.
   public static func hour(
-    on ground: WeatherRadarGround, mosaic: WeatherRadarMosaic, tiles: [WeatherStoredRadarTile], now: Date
+    on ground: WeatherRadarGround, mosaic: WeatherRadarMosaic, tiles: [WeatherStoredRadarTile],
+    answers: [WeatherRadarAim.Answer] = [], offersFine: Bool = false, now: Date
   ) -> (tile: MeshWXRadarTile, loop: WeatherRadarLoop)? {
-    guard let tile = mosaic.picture(at: ground.middle)?.tile, tile.zoom <= WeatherRadarSquare.widest,
-          ground.share(of: tile) >= hourShare else { return nil }
+    guard var tile = mosaic.picture(at: ground.middle)?.tile, tile.zoom <= WeatherRadarSquare.widest
+    else { return nil }
+    if tile.zoom < WeatherRadarSquare.closest,
+       !WeatherRadarAim.isFineOpen(for: ground, offersFine: offersFine)
+       || WeatherRadarAim.hasNoPicture(of: tile, answers: answers, now: now) {
+      guard let closest = WeatherRadarSquare.round(ground.middle, zoom: WeatherRadarSquare.closest) else { return nil }
+      tile = closest
+    }
+    guard ground.share(of: tile) >= hourShare else { return nil }
     let loop = WeatherRadarLoop.make(tile: tile, tiles: tiles, now: now)
     return loop.isFull ? nil : (tile, loop)
   }

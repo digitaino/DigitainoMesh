@@ -24,7 +24,8 @@ public struct WeatherRadarAim: Sendable, Hashable {
   public struct Answer: Sendable, Hashable {
     public var tile: MeshWXRadarTile
     public var at: Date
-    /// It refused because it has no picture there (reason 0).
+    /// It has no picture there: it refused for that (reason 0), or answered for the finest patch with the
+    /// closest one (``WeatherRadarSquare/fallback(of:)``).
     public var isNoPicture: Bool
 
     public init(tile: MeshWXRadarTile, at: Date, isNoPicture: Bool) {
@@ -37,6 +38,9 @@ public struct WeatherRadarAim: Sendable, Hashable {
   /// The part of a patch's span the side of the view may take before the next size is asked for, and past the
   /// largest size none.
   public static let reach = 0.8
+  /// The longer side a view may have, in degrees, for the finest patch to be asked for. The home view, whose
+  /// longer side is never under 0.89, goes by the closest one.
+  public static let fineLongest = 0.88
   /// The part of the view a smaller patch has to cover to be asked for again as it is.
   public static let keepsDetail = 0.75
   /// The part of the view that has to be gray before the tap goes there.
@@ -80,38 +84,79 @@ public struct WeatherRadarAim: Sendable, Hashable {
     }
   }
 
+  /// Whether the finest patch, or its last hour, may be asked for at all: the weather radio has said it can send
+  /// one, and the view is small enough.
+  static func isFineOpen(for ground: WeatherRadarGround, offersFine: Bool) -> Bool {
+    offersFine
+      && ground.side <= reach * MeshWXRadarTile(south: 0, west: 0, zoom: WeatherRadarSquare.finest).spanDegrees
+      && max(ground.width, ground.height) <= fineLongest
+  }
+
+  /// The same with the finest patch, which is the size where it may be asked for, unless the picture drawn in the
+  /// middle says that the weather radio has none: one of the closest size cut from a coarse mosaic.
+  ///
+  /// Alaska has no finer mosaic at any time. A national picture can stand where a regional one was missing for a
+  /// while, so an old one says nothing.
+  static func size(
+    for ground: WeatherRadarGround, offersFine: Bool, middle: WeatherStoredRadarTile?, now: Date
+  ) -> Int? {
+    guard isFineOpen(for: ground, offersFine: offersFine) else { return size(for: ground) }
+    if let middle, middle.tile.zoom == WeatherRadarSquare.closest,
+       WeatherRadarSquare.coarseProducts.contains(middle.radar.product),
+       middle.radar.product == WeatherRadarSquare.alaskaProduct || age(middle, now) < WeatherRadarAge.oldFromMinutes {
+      return size(for: ground)
+    }
+    return WeatherRadarSquare.finest
+  }
+
+  /// The weather radio had no picture of the patch a short while ago.
+  static func hasNoPicture(of patch: MeshWXRadarTile, answers: [Answer], now: Date) -> Bool {
+    answers.contains { $0.tile == patch && $0.isNoPicture && isRecent($0, refusedForMinutes, now) }
+  }
+
   /// - Parameters:
   ///   - tiles: all held pictures. The mosaic is made of the same ones.
   ///   - pending: the patches being asked for.
   ///   - answers: what became of this phone's asks in the last quarter of an hour.
+  ///   - offersFine: the weather radio the ask would go to has said it can send the finest patch
+  ///     (``WeatherBotState/offersFineRadar``).
   public static func make(
     ground: WeatherRadarGround, mosaic: WeatherRadarMosaic, tiles: [WeatherStoredRadarTile],
-    pending: [MeshWXRadarTile] = [], answers: [Answer] = [], now: Date
+    pending: [MeshWXRadarTile] = [], answers: [Answer] = [], offersFine: Bool = false, now: Date
   ) -> WeatherRadarAim {
-    let size = size(for: ground)
+    let size = size(for: ground, offersFine: offersFine, middle: mosaic.picture(at: ground.middle), now: now)
+    /// The smallest size any ask may have, whatever is drawn.
+    let smallest = isFineOpen(for: ground, offersFine: offersFine)
+      ? WeatherRadarSquare.finest : WeatherRadarSquare.closest
     let view = View(ground: ground, mosaic: mosaic, tiles: tiles, size: size, now: now)
     var aim = WeatherRadarAim(
       tile: nil, button: .zoomIn, isFilled: false, grayShare: view.share(.gray), oldShare: view.share(.old),
       isOutOfReach: view.middleBeyond != nil, isMiddleCoarse: false)
     guard let size, let own = WeatherRadarSquare.round(ground.middle, zoom: size) else { return aim }
+    // Where the radio has just had no picture of the finest patch, what it sent in its place is asked for.
+    let asked = hasNoPicture(of: own, answers: answers, now: now) ? WeatherRadarSquare.fallback(of: own) ?? own : own
 
     func isLeftOut(_ patch: MeshWXRadarTile) -> Bool {
       if pending.contains(patch) { return true }
-      if answers.contains(where: { $0.tile == patch && $0.isNoPicture && isRecent($0, refusedForMinutes, now) }) {
-        return true
-      }
+      if hasNoPicture(of: patch, answers: answers, now: now) { return true }
       return WeatherRadarPick.held(patch, tiles: tiles, now: now).map { age($0, now) < renewFromMinutes } ?? false
+    }
+    /// A radio without a picture of the finest patch has just sent the closest one in its place, or has none of
+    /// that either.
+    func isAbout(_ answer: Answer, _ patch: MeshWXRadarTile) -> Bool {
+      answer.tile == patch || (answer.isNoPicture && WeatherRadarSquare.fallback(of: answer.tile) == patch)
     }
     func take(_ patch: MeshWXRadarTile, _ button: Button, isFilled: Bool) -> WeatherRadarAim {
       aim.tile = patch
       aim.button = button
-      aim.isFilled = isFilled && !answers.contains { $0.tile == patch && isRecent($0, plainForMinutes, now) }
+      aim.isFilled = isFilled && !answers.contains { isAbout($0, patch) && isRecent($0, plainForMinutes, now) }
       return aim
     }
     /// The first size, from the smallest that has a recent picture on screen, whose patch leaves little of
     /// the view gray, or `old`; else the scale's own size.
     func filling(old: Bool = false, patch: (Int) -> MeshWXRadarTile?) -> MeshWXRadarTile? {
-      for smaller in (view.sharpest ?? size)..<max(size, view.sharpest ?? size) {
+      let first = max(view.sharpest ?? size, smallest)
+      for smaller in first..<max(size, first) {
         if let patch = patch(smaller), !isLeftOut(patch), view.share(old: old, outside: patch) <= muchGray {
           return patch
         }
@@ -137,19 +182,23 @@ public struct WeatherRadarAim: Sendable, Hashable {
     }
     /// The picture that has the middle, as it is: a smaller patch that covers most of the view stays.
     func again(_ picture: WeatherStoredRadarTile) -> MeshWXRadarTile {
-      picture.tile.zoom < size && ground.share(of: picture.tile) >= keepsDetail ? picture.tile : own
+      (smallest..<max(size, smallest)).contains(picture.tile.zoom)
+        && ground.share(of: picture.tile) >= keepsDetail ? picture.tile : asked
     }
     func hasArrived(_ picture: WeatherStoredRadarTile) -> Bool {
       now.timeIntervalSince(picture.receivedAt) >= Double(renewFromMinutes) * 60
     }
 
     guard let middle = view.middle ?? view.middleBeyond else {
-      let patch = filling { WeatherRadarSquare.round(ground.middle, zoom: $0) } ?? own
+      let patch = filling { $0 == size ? asked : WeatherRadarSquare.round(ground.middle, zoom: $0) } ?? asked
       return take(patch, .here, isFilled: true)
     }
     aim.isMiddleCoarse = view.middle.map { $0.tile.zoom > size } ?? false
-    if aim.isMiddleCoarse, !isLeftOut(own) { return take(own, .sharper, isFilled: true) }
     let minutes = age(middle, now)
+    // Over an old national picture the finest patch is asked for as a newer one: there may be nothing sharper.
+    let isOldNational = size == WeatherRadarSquare.finest && middle.tile.zoom == WeatherRadarSquare.closest
+      && middle.radar.product == WeatherRadarSquare.nationalProduct && minutes >= WeatherRadarAge.oldFromMinutes
+    if aim.isMiddleCoarse, !isOldNational, !isLeftOut(own) { return take(own, .sharper, isFilled: true) }
     if minutes >= WeatherRadarAge.oldFromMinutes {
       return take(again(middle), .newer, isFilled: hasArrived(middle))
     }
@@ -203,7 +252,9 @@ public struct WeatherRadarAim: Sendable, Hashable {
         WeatherRadarAge.make(takenMinutes: stored.takenMinutes, now: now).isOld
       }
       let drawable = mosaic.drawable.map { (isOld: isOld($0), zoom: $0.tile.zoom) }
-      let partial = tiles.filter { $0.radar.bounds != nil && $0.tile.zoom == size && !isOld($0) }
+      // Of the finest size there are none: the closest one, sent in its place, says how far the radar reaches.
+      let sizes = size == WeatherRadarSquare.finest ? [WeatherRadarSquare.finest, WeatherRadarSquare.closest] : [size]
+      let partial = tiles.filter { $0.radar.bounds != nil && sizes.contains($0.tile.zoom) && !isOld($0) }
         .sorted { WeatherRadarMosaic.isNewer($0, than: $1) }
       func beyond(_ point: MeshWXCoordinate) -> WeatherStoredRadarTile? {
         partial.first { $0.tile.holds(point) && !$0.knownGround.holds(point) }
@@ -239,15 +290,17 @@ public struct WeatherRadarAim: Sendable, Hashable {
     /// How many points of such ground lie in each mesh of the lattice, by the mesh's south-western corner. Every
     /// patch is made of whole meshes.
     func corners(of wanted: Ground, zoom: Int) -> [(corner: MeshWXCoordinate, count: Int)] {
-      let step = Double(1 << zoom)
+      let step = MeshWXRadarTile.step(zoom: zoom)
+      // More than there are columns at the smallest step.
+      let stride = 1000
       // From 92 south, a line of the lattice at every size.
       var counts: [Int: Int] = [:]
       for (point, what) in zip(ground.points, grounds) where what == wanted {
         let (row, column) = (Int((point.latitude + 92) / step), Int((point.longitude + 180) / step))
-        counts[row * 360 + column, default: 0] += 1
+        counts[row * stride + column, default: 0] += 1
       }
       return counts.map { key, count in
-        (MeshWXCoordinate(latitude: Double(key / 360) * step - 92, longitude: Double(key % 360) * step - 180), count)
+        (MeshWXCoordinate(latitude: Double(key / stride) * step - 92, longitude: Double(key % stride) * step - 180), count)
       }
     }
   }

@@ -172,7 +172,10 @@ One `WeatherBotState` per bot (`bot` = first two public-key bytes, LE), reduced 
 - Radar frames: `radarTiles`, one per `(tile, taken)`, newest first, at most 80
   (`radarTileLimit`), dropped 3 h (`radarTileRetentionMinutes`) behind the newest `taken` that bot
   sent. The same `taken` replaces the frame, except that coarse never replaces fine. A frame not
-  on the wire lattice (`isOnWireLattice`) is dropped on read and by retention.
+  on the wire lattice (`isOnWireLattice`) is dropped on read and by retention. In memory it is one
+  list for every size. In the file the 1° frames (zoom −1, spec §13.6) are under `fineRadarTiles`,
+  and `radarTiles` holds zoom 0 to 3 only: some older builds cannot read an edge on a half degree
+  and would lose the whole file. An unreadable `fineRadarTiles` costs those frames and nothing else.
 - Traffic log: `WeatherTrafficLog`, a ring of 300, persisted beside the state (docs/MESHWX_UI.md
   §12).
 - Retention: every answer on the channel reaches every phone, so a phone that never asks for
@@ -359,11 +362,16 @@ slot (it repairs an answer that slot would otherwise hold back) and is settled, 
 only (a `group` is one bot's counter), when **any** index it names arrives. `>f <lat>,<lon>` has
 no slot and is settled, by the bot asked only, by a `0xFFFF` forecast or a bundled point within
 80 km (`forecastSubstituteKilometres`) of the coordinate asked. `>radar` carries the middle of the
-square asked for, in whole degrees (`>radar 30,-98`), never the place. It is keyed by the tile
+square asked for, in whole or half degrees (`>radar 30,-98`, `>radar 30.5,-97.5 z-1`), never the
+place. It is keyed by the tile
 `MeshWXRadarTile.containing` the coordinate and settled by a Radar for that tile from **any**
 bot, whatever its `taken`; only the newest frame held of a square fills its slot, so an older
 frame off somebody's loop never answers for the five-minute rule. `>radar … loop` has no slot and
-is settled by its first frame. A `NotAvailable` carries the request's letter (spec §9): radar is
+is settled by its first frame. `>radar … z-1`, the 1° tile (spec §13.6), goes only to a bot whose
+Coverage announces it (`offersFineRadar`); `send` throws `notOffered` for any other. It is settled by
+that tile from any bot, and by the fallback, the zoom 0 tile of the same coordinate, from the bot asked
+only. The fallback fills the slot of the zoom 0 tile. A refusal with reason 1 clears the announcement
+until the bot's next Coverage. A `NotAvailable` carries the request's letter (spec §9): radar is
 refused under `x`, `>part` under `p`. Silence has three causes the app cannot tell apart: range, the bot's
 per-sender limit, and its hourly packet budget (spec §14, §9).
 

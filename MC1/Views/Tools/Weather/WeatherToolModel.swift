@@ -265,9 +265,10 @@ struct WeatherPageScreen {
       calendar: .autoupdatingCurrent, locale: .autoupdatingCurrent)
   }
 
-  /// A picture of the very patch asked for is on the phone, drawn or not.
+  /// A picture of the very patch asked for is on the phone, drawn or not, or the one the weather radio sent in its
+  /// place and has refused to send again so soon.
   func holdsRadar(of asked: WeatherRadarAsked) -> Bool {
-    WeatherRadarPick.held(asked.tile, tiles: model.heldRadar, now: now) != nil
+    WeatherRadarPick.held(asked.patchInForce, tiles: model.heldRadar, now: now) != nil || model.isFallbackRefused(asked)
   }
 
   /// How many packets the rest of an hour is likely to cost, from what this page's own radio sent.
@@ -329,6 +330,7 @@ struct WeatherRadarWording: Sendable {
   var places: [MeshWXPlace]
   var pending: [MeshWXRadarTile]
   var answers: [WeatherRadarAim.Answer]
+  var offersFine: Bool
 
   typealias Said = (page: WeatherRadarPage, name: (spot: WeatherRadarSpot, scale: Double)?, search: WeatherRadarSearch?)
 
@@ -350,9 +352,15 @@ struct WeatherRadarWording: Sendable {
     }
     let page = WeatherRadarPage.make(
       ground: ground, mosaic: mosaic, tiles: tiles, place: place, spot: name?.spot, hasUSPlace: found?.hasUSPlace,
-      pending: pending, answers: answers, now: now)
+      pending: pending, answers: answers, offersFine: offersFine, now: now)
     return (page, name, found)
   }
+}
+
+extension WeatherRadarAsked {
+  /// The patch its request names: the one tapped for, or the closest one, which a second weather radio is asked for
+  /// when it has not said that it can send the finest.
+  var patchInForce: MeshWXRadarTile { request.asksFineRadar ? tile : fallback ?? tile }
 }
 
 /// The Weather tool's model: gathers the inputs, builds one `WeatherScreenSnapshot` **per page**
@@ -438,6 +446,8 @@ final class WeatherToolModel {
   @ObservationIgnored var radarPictureWait: Duration = .seconds(5)
   /// What became of this phone's asks for one picture in the last quarter of an hour.
   @ObservationIgnored private(set) var radarAnswers: [WeatherRadarAim.Answer] = []
+  /// When a weather radio last refused the finest patch as something it does not know.
+  @ObservationIgnored private var fineRefusedAt: [UInt16: Date] = [:]
 
   /// Where the app takes the map, until that comes to rest.
   @ObservationIgnored private var radarDestination: WeatherRadarGround?
@@ -939,9 +949,13 @@ final class WeatherToolModel {
     pending stillPending: @MainActor () async -> [WeatherPendingRequest]
   ) async {
     // Read before anything is written, so that no screen says "No answer" of a request that goes to a second
-    // weather radio in the same turn.
-    var others: [UInt16: WeatherBotState] = [:]
-    if case .timedOut = outcome { others = await states() }
+    // weather radio in the same turn, nor that a picture did not arrive which is on the phone.
+    var held: [UInt16: WeatherBotState] = [:]
+    switch outcome {
+    case .timedOut: held = await states()
+    case .notAvailable(.rateLimited) where request.request.asksFineRadar: held = await states()
+    default: break
+    }
     now = clock()
     pending.removeAll { $0.id == request.id }
     outcomes[request.request] = WeatherSettledOutcome(outcome: outcome, at: now)
@@ -950,22 +964,29 @@ final class WeatherToolModel {
     // request goes once to another bot heard live that covers the place.
     let wasReask = reaskIDs.remove(request.id) != nil
     var reaskedAt: Date?
+    // What the ask goes on as: the request itself, or the one a second weather radio gets in its place.
+    var current = request.request
     switch outcome {
     case .timedOut:
       unansweredAt[request.botID] = now
-      if !wasReask, reaskElsewhere(request, states: others) { reaskedAt = clock() }
+      if !wasReask, let passedOn = reaskElsewhere(request, states: held) {
+        reaskedAt = clock()
+        current = passedOn
+      }
     case .answered:
       unansweredAt[request.botID] = nil
+    case .notAvailable(.unknownLocation) where request.request.asksFineRadar:
+      fineRefusedAt[request.botID] = now
     default:
       break
     }
     if let ask = radarLoopAsk, ask.request == request.request {
       holdRadarLoop(ask.settled(outcome, reaskedAt: reaskedAt))
     }
-    if radarAsked?.request == request.request { radarAsked?.reaskedAt = reaskedAt }
-    noteRadarAnswer(to: request.request, outcome: outcome)
+    if radarAsked?.request == current { radarAsked?.reaskedAt = reaskedAt }
+    noteRadarAnswer(to: current, outcome: outcome, from: held[request.botID])
     if case .answered = outcome { awaitRadarPicture(of: request.request) }
-    if radarAsked?.request == request.request {
+    if radarAsked?.request == current {
       answerLateRadar()
       noteRadarAnswerSeen()
     }
@@ -977,7 +998,7 @@ final class WeatherToolModel {
       if isUnchanged, radarAwaited?.request == request.request { radarAwaited = nil }
     }
     pending = await stillPending()
-    announce(request.request)
+    announce(current)
     refreshRadar()
     scheduleRebuild()
   }
@@ -988,8 +1009,11 @@ final class WeatherToolModel {
   /// WX-AUS it can still hear, instead of an "unanswered" and a page still pointed at WX-SAT.
   /// Never a third bot: the second request settles however it settles.
   ///
-  /// - Returns: whether another bot is being asked.
-  private func reaskElsewhere(_ request: WeatherPendingRequest, states: [UInt16: WeatherBotState]) -> Bool {
+  /// The finest radar patch is asked for only of a bot that has announced it. Any other gets the ask for the closest
+  /// patch in its place, and is not asked for a last hour.
+  ///
+  /// - Returns: what another bot is being asked, or nil when none is.
+  private func reaskElsewhere(_ request: WeatherPendingRequest, states: [UInt16: WeatherBotState]) -> WeatherRequest? {
     let candidates = [builds[selectedPageID]].compactMap { $0 } + Array(builds.values)
     guard let build = candidates.first(where: { $0.snapshot.source?.botID == request.botID }),
       let to = WeatherBotChoice.fallback(
@@ -997,18 +1021,30 @@ final class WeatherToolModel {
         coverage: build.snapshot.coverage, conflicts: build.snapshot.conflicts, unansweredAt: unansweredAt,
         now: clock()),
       let holder
-    else { return false }
-    holder.replace("reask", with: Task { [weak self] in
-      guard let self, await !sendPlanned(request.request, to: to, reask: true) else { return }
-      if radarLoopAsk?.request == request.request { holdRadarLoop(nil) }
+    else { return nil }
+    var passedOn = request.request
+    if passedOn.asksFineRadar, states[to]?.offersFineRadar != true {
+      guard case .radar = passedOn, let asked = radarAsked, asked.request == passedOn, let fallback = asked.fallback
+      else { return nil }
+      passedOn = WeatherRadarCard.ask(square: fallback)
+      radarAsked?.request = passedOn
+      earlierRadarAsks[passedOn] = nil
+      fingerprints[request.request] = nil
+      // Until it is sent, the ask is on the air like any other that is passed on.
+      outcomes[passedOn] = outcomes[request.request]
+      answerNotes[passedOn] = nil
+    }
+    holder.replace("reask", with: Task { [weak self, passedOn] in
+      guard let self, await !sendPlanned(passedOn, to: to, reask: true) else { return }
+      if radarLoopAsk?.request == passedOn { holdRadarLoop(nil) }
       // It never went out, so the first weather radio's silence is the outcome after all.
-      if radarAsked?.request == request.request, radarAsked?.reaskedAt != nil {
+      if radarAsked?.request == passedOn, radarAsked?.reaskedAt != nil {
         radarAsked?.reaskedAt = nil
         noteRadarAnswerSeen()
-        announce(request.request)
+        announce(passedOn)
       }
     })
-    return true
+    return passedOn
   }
 
   private func announce(_ request: WeatherRequest) {
@@ -1069,7 +1105,9 @@ final class WeatherToolModel {
   }
 
   /// What VoiceOver is told of a request that has ended. For the radar page's last ask it is nothing while a
-  /// second weather radio is being asked, and which ground it was for once the map is somewhere else.
+  /// second weather radio is being asked, and which ground it was for once the map is somewhere else. Nothing either
+  /// where the weather radio does not know the finest patch: it knows the place, and the button already asks for
+  /// another size.
   private func announcement(for request: WeatherRequest) -> String? {
     guard let asked = radarAsked, asked.request == request, let settled = outcomes[request] else {
       return statusText(for: request)
@@ -1079,6 +1117,7 @@ final class WeatherToolModel {
     // the Map.
     let isOnMap = asked.spot != nil || section == .map && mapFocus == .radar
     guard isOnMap, let ground = radarGround, !asked.isOnScreen(ground) else {
+      if request.asksFineRadar, case .notAvailable(.unknownLocation) = settled.outcome { return nil }
       return statusText(for: request, holdsPicture: isOnMap ? screen?.holdsRadar(of: asked) ?? true : true)
     }
     let isArrived = switch settled.outcome {
@@ -1273,7 +1312,9 @@ final class WeatherToolModel {
       let loop = WeatherRadarLoop.make(tile: ask.square, tiles: heldRadar, now: clock())
       if ask.isArriving(loop: loop, now: clock()) { endRadarLoop(ask, at: ask.end(loop: loop)) } else { holdRadarLoop(nil) }
     }
-    if answerLateRadar(), let asked = radarAsked { announce(asked.request) }
+    let isAnsweredLate = answerLateRadar()
+    noteRadarFallbacks()
+    if isAnsweredLate, let asked = radarAsked { announce(asked.request) }
     if isSelected { refreshRadar() }
   }
 
@@ -1770,6 +1811,10 @@ final class WeatherToolModel {
         outcomes[request] = WeatherSettledOutcome(outcome: .failed(message), at: now)
         // Nothing reached the air, but the user did ask: the log says the radio would not send it.
         recordRequest(id: UUID(), request: request, botID: bot.botID, at: now, outcome: .refused)
+      case .notOffered:
+        // The announcement went after the page was built. Nothing failed, and the next page asks for another size.
+        refreshRadar()
+        scheduleRebuild()
       }
     } catch {
       clearFingerprint(for: request, token: token)
@@ -1780,6 +1825,15 @@ final class WeatherToolModel {
     return isSent
   }
 
+  /// The weather radio of the page in front, which is the one `send` asks, says that it can send the finest radar patch.
+  /// A refusal later than the build counts at once: the build is of before it.
+  var offersFineRadar: Bool {
+    guard let build = builds[selectedPageID], let state = build.context.sourceState, state.offersFineRadar else {
+      return false
+    }
+    return fineRefusedAt[state.botID].map { $0 < build.snapshot.now } ?? true
+  }
+
   /// The radar page's one ask for a picture, for the Get button and the refresh button: worked out once more from the
   /// map as it is at the tap, also in the middle of a drag. A button that is off, and a map with nothing to get, send
   /// nothing.
@@ -1787,7 +1841,8 @@ final class WeatherToolModel {
     guard mapFocus == .radar, screen.radarPage?.aim.tile != nil, screen.liveRadarAskLine?.canAsk == true,
           let ground = radarGroundAtTap, let mosaic = radarMosaic else { return }
     let aim = WeatherRadarAim.make(
-      ground: ground, mosaic: mosaic, tiles: heldRadar, pending: radarOnAir, answers: radarAnswers, now: now)
+      ground: ground, mosaic: mosaic, tiles: heldRadar, pending: radarOnAir, answers: radarAnswers,
+      offersFine: offersFineRadar, now: now)
     guard let tile = aim.tile, let request = aim.request, status(for: request).isAskable else { return }
     radarPlayer.reset()
     await sendRadar(request, tile: tile, ground: ground, name: askedName(on: ground))
@@ -1804,7 +1859,8 @@ final class WeatherToolModel {
     // A second tap before the button is redrawn must not touch the hold of the first.
     guard mapFocus == .radar, radarPage != nil, screen.liveRadarAskLine?.canAsk == true, let ground = radarGroundAtTap,
           let mosaic = radarMosaic else { return }
-    let hour = WeatherRadarPage.hour(on: ground, mosaic: mosaic, tiles: heldRadar, now: now)
+    let hour = WeatherRadarPage.hour(
+      on: ground, mosaic: mosaic, tiles: heldRadar, answers: radarAnswers, offersFine: offersFineRadar, now: now)
     guard let hour, hour.tile == shown, screen.radarLoopCost(hour.tile, hour.loop) <= cost else {
       radarPage?.hourTile = hour?.tile
       radarPage?.hour = hour?.loop ?? .empty
@@ -1936,15 +1992,64 @@ final class WeatherToolModel {
 
   /// Keeps what the weather radio said to an ask for one picture. A silence says nothing, and a last hour is not for
   /// its newest picture alone.
-  private func noteRadarAnswer(to request: WeatherRequest, outcome: WeatherRequestOutcome) {
+  ///
+  /// - Parameter state: what is held of the weather radio asked, for a refusal of the finest patch as sent recently.
+  private func noteRadarAnswer(to request: WeatherRequest, outcome: WeatherRequestOutcome, from state: WeatherBotState?) {
     guard case .radar = request, let asked = radarAsk(for: request) else { return }
     let isNoPicture: Bool
     switch outcome {
     case .answered, .alreadyReceived: isNoPicture = false
+    case .notAvailable(.rateLimited) where wasFallbackSent(for: asked, from: state): isNoPicture = true
     case let .notAvailable(reason): isNoPicture = WeatherRadarRefusal(reason: reason) == .noPicture
     case .timedOut, .failed: return
     }
-    noteRadarAnswer(WeatherRadarAim.Answer(tile: asked.tile, at: clock(), isNoPicture: isNoPicture))
+    noteRadarAnswer(WeatherRadarAim.Answer(tile: asked.patchInForce, at: now, isNoPicture: isNoPicture))
+  }
+
+  /// A refusal of the finest patch as sent recently speaks of the closest one, which went out in its place. The refusal
+  /// does not say so. It was that one when the phone has it from that weather radio, from just before, and has none of
+  /// the patch itself, and when it is partial or cut from a mosaic too coarse for the finest: had a finer mosaic held
+  /// the whole of it, there would have been a finest patch too.
+  private func wasFallbackSent(for asked: WeatherRadarAsked, from state: WeatherBotState?) -> Bool {
+    guard asked.request.asksFineRadar, let fallback = asked.fallback, let state,
+          WeatherRadarPick.held(asked.tile, tiles: heldRadar + state.radarTiles, now: now) == nil else { return false }
+    let since = now.addingTimeInterval(-Double(WeatherRadarAsked.fallbackHeardMinutes) * 60)
+    return state.radarTiles.contains {
+      $0.tile == fallback && $0.receivedAt >= since
+        && ($0.radar.bounds != nil || WeatherRadarSquare.coarseProducts.contains($0.radar.product))
+    }
+  }
+
+  /// The ask was refused because what the weather radio sends in place of the finest patch went out shortly before, and
+  /// that is on the phone.
+  func isFallbackRefused(_ asked: WeatherRadarAsked) -> Bool {
+    guard asked.request.asksFineRadar, case .notAvailable(.rateLimited)? = outcomes[asked.request]?.outcome
+    else { return false }
+    return radarAnswers.contains { $0.tile == asked.tile && $0.isNoPicture && $0.at >= asked.sentAt }
+  }
+
+  /// Notes each ask for the finest patch that was answered with the closest one, so that neither the patch nor its last
+  /// hour is asked for again for a while. It is known only with the build that has the pictures, which comes a moment
+  /// after the answer. A build asked for before the answer can have the closest one and not yet the patch itself, so
+  /// it says nothing. A last hour that ends so is over: that one picture is all that comes.
+  private func noteRadarFallbacks() {
+    // The patch itself has come after all.
+    for answer in radarAnswers where answer.isNoPicture && answer.tile.zoom == WeatherRadarSquare.finest {
+      let came = heldRadar.filter { $0.tile == answer.tile && $0.receivedAt >= answer.at }.map(\.receivedAt).max()
+      if let came { noteRadarAnswer(WeatherRadarAim.Answer(tile: answer.tile, at: came, isNoPicture: false)) }
+    }
+    for asked in radarAsks where asked.request.asksFineRadar {
+      guard let settled = outcomes[asked.request], case .answered = settled.outcome, heldRadarAt >= settled.at
+      else { continue }
+      // A picture the store did not take, such as a coarse copy of one it has, shows only in that nothing changed.
+      let isUnchanged = if case .unchanged? = answerNotes[asked.request] { true } else { false }
+      let isAnswerSeen = heldRadar.contains { $0.tile == asked.tile && $0.receivedAt >= asked.sentAt }
+      guard asked.fellBack(in: heldRadar) || (isUnchanged && !isAnswerSeen) else { continue }
+      if radarLoopAsk?.request == asked.request { holdRadarLoop(nil) }
+      let note = WeatherRadarAim.Answer(tile: asked.tile, at: settled.at, isNoPicture: true)
+      // Once, and not over what a later ask came to.
+      if !radarAnswers.contains(where: { $0 == note || ($0.tile == note.tile && $0.at > note.at) }) { noteRadarAnswer(note) }
+    }
   }
 
   private func noteRadarAnswer(_ answer: WeatherRadarAim.Answer) {
@@ -1993,7 +2098,8 @@ final class WeatherToolModel {
 
   /// A picture beats a bad outcome: once one of the patch asked for has come after the ask went out, a
   /// time-out, a refusal or a failure of that ask turns into an answer, at the time the picture came. An
-  /// answer can come after the app gave up, and a refusal names no patch and can be somebody else's. The asks
+  /// answer can come after the app gave up, and a refusal names no patch and can be somebody else's. What is sent in
+  /// place of the finest patch beats a time-out alone: a refusal can be about that very picture. The asks
   /// before the last one are put right too, for when the map comes back to their ground.
   ///
   /// - Returns: Whether the outcome of the last ask was replaced.
@@ -2004,13 +2110,16 @@ final class WeatherToolModel {
       case nil, .answered, .alreadyReceived: return false
       case .notAvailable, .timedOut, .failed: break
       }
-      let arrivedAt = heldRadar
-        .filter { $0.tile == asked.tile && $0.receivedAt > asked.sentAt }
-        .map(\.receivedAt).max()
-      guard let arrivedAt else { return false }
-      outcomes[asked.request] = WeatherSettledOutcome(outcome: .answered, at: arrivedAt)
+      let isTimeOut = if case .timedOut? = settled?.outcome { true } else { false }
+      let came = heldRadar
+        .filter { $0.receivedAt > asked.sentAt }
+        .filter { $0.tile == asked.tile || $0.tile == asked.patchInForce || (isTimeOut && $0.tile == asked.fallback) }
+        .max { $0.receivedAt < $1.receivedAt }
+      guard let came else { return false }
+      outcomes[asked.request] = WeatherSettledOutcome(outcome: .answered, at: came.receivedAt)
       if case .radar = asked.request {
-        noteRadarAnswer(WeatherRadarAim.Answer(tile: asked.tile, at: arrivedAt, isNoPicture: false))
+        let patch = asked.request.asksFineRadar ? asked.tile : came.tile
+        noteRadarAnswer(WeatherRadarAim.Answer(tile: patch, at: came.receivedAt, isNoPicture: false))
       }
       return true
     }
@@ -2127,10 +2236,14 @@ final class WeatherToolModel {
       guard let index = MeshWXTables.shared.stationIndex(forICAO: station) else { return nil }
       return (states.values.compactMap { $0.observations[index]?.timestampMinutes }.max().map(Int.init), .readings)
     case let .radar(latitude, longitude, zoom):
-      // The pictures held of the patch asked for: the same ones after the answer mean that it brought nothing new.
+      // The pictures held of the patch asked for, and for the finest one of what may be sent in its place: the same
+      // ones after the answer mean that it brought nothing new.
+      let fallback = request.asksFineRadar
+        ? MeshWXRadarTile.containing(latitude: latitude, longitude: longitude, zoom: WeatherRadarSquare.closest) : nil
       let held = Set(states.values.flatMap(\.radarTiles).filter {
-        WeatherRadarCard.ask(square: $0.tile) == .radar(latitude: latitude, longitude: longitude, zoom: zoom)
-      }.map { [Int($0.takenMinutes), $0.radar.isCoarse ? 1 : 0] })
+        $0.tile == fallback
+          || WeatherRadarCard.ask(square: $0.tile) == .radar(latitude: latitude, longitude: longitude, zoom: zoom)
+      }.map { [$0.tile.zoom, Int($0.takenMinutes), $0.radar.isCoarse ? 1 : 0] })
       return held.isEmpty ? nil : (held.hashValue, .other)
     case .digest:
       return (states[sourceBotID]?.digest.map { Int($0.digest.nowMinutes) }, .other)
@@ -2685,7 +2798,7 @@ final class WeatherToolModel {
     if radarPage != nil, let before = radarMosaic, let ground = radarGround, let shown = drawn.mosaic.picture(at: ground.middle),
        !radarTiles.contains(shown) {
       let asks = [radarAsked].compactMap(\.self) + earlierRadarAsks.values
-      let isAnswer = asks.contains { $0.tile == shown.tile && shown.receivedAt >= $0.sentAt }
+      let isAnswer = asks.contains { $0.isAnswered(by: shown.tile) && shown.receivedAt >= $0.sentAt }
       if WeatherRadarAskLine.isWider(drawn.mosaic, than: before, at: ground.middle, isAnswer: isAnswer) {
         radarWider = shown
       }
@@ -2701,9 +2814,16 @@ final class WeatherToolModel {
     let kept = WeatherRadarSpot.keep(radarName?.spot, in: ground, scale: radarName?.scale, place: place)
     var places: [MeshWXPlace] = []
     if case .search = kept, radarSearch?.box != ground.box { places = radarPlaces() }
+    var onAir = radarOnAir
+    // An ask for the finest patch ends with what came in its place too, and these words are about that picture. The
+    // patch itself can then be asked for again.
+    if let awaited = radarAwaited, awaited.fallback != nil, awaited.hasCome(in: tiles) {
+      onAir.removeAll { $0 == awaited.tile }
+    }
     return WeatherRadarWording(
       ground: ground, tiles: tiles, place: place, kept: kept, scale: radarName?.scale, search: radarSearch, places: places,
-      pending: radarOnAir + [radarLoopAsk?.square].compactMap(\.self), answers: radarAnswers)
+      pending: onAir + [radarLoopAsk?.square].compactMap(\.self), answers: radarAnswers,
+      offersFine: offersFineRadar)
   }
 
   /// The round refresh button on the Map (`WeatherMapRefreshTap`): on the radar page the same as the Get button. It

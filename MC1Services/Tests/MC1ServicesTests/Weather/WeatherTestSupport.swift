@@ -300,7 +300,7 @@ enum WeatherFixture {
     let flags: UInt8 = (isCoarse ? MeshWXWire.radarCoarseBit : 0)
       | (bounds == nil ? 0 : MeshWXWire.radarPartialBit) | sourceBits(source)
     return MeshWXMessage(
-      header: header(seq: seq, type: .radar, flags: flags, bot: bot),
+      header: header(seq: seq, type: zoom < 0 ? .radarFine : .radar, flags: flags, bot: bot),
       payload: .radar(MeshWXRadar(
         takenMinutes: takenMinutes, south: south, west: west, zoom: zoom, product: product,
         isCoarse: isCoarse, bounds: bounds, cells: cells))

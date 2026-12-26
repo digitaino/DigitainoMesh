@@ -200,10 +200,9 @@ struct WeatherRadarTests {
     #expect(stored.source == .goesSatellite)
   }
 
-  /// A state saved by the first build of revision 13 may hold a detail frame: zoom −1, half-degree
-  /// edges. The detail level was removed the same day (docs/MESHWX_UI.md §3.1 U-61) and the owner's
-  /// phone has such a state, so it must still load: the detail frame is dropped when the state is
-  /// read, and every other frame is kept.
+  /// A state saved by the first build of revision 13 may hold a detail frame, zoom −1 with half-degree
+  /// edges, among the others. Pictures of that size have a key of their own, so the frame is dropped
+  /// when the state is read, and every other frame is kept.
   @Test
   func `a detail frame saved by the first revision 13 build is dropped and the rest kept`() throws {
     var state = WeatherBotState(botID: F.botID)
@@ -234,17 +233,10 @@ struct WeatherRadarTests {
     let lone = try JSONDecoder().decode(
       WeatherStoredRadarTile.self, from: JSONSerialization.data(withJSONObject: detail))
     #expect(lone.tile == MeshWXRadarTile(south: 30.5, west: -97.5, zoom: -1))
-    #expect(!lone.isOnWireLattice)
+    #expect(lone.isOnWireLattice)
 
     let loaded = try JSONDecoder().decode(WeatherBotState.self, from: saved)
     #expect(loaded.radarTiles == state.radarTiles, "the detail frame dropped, both others kept")
-    #expect(loaded.radarTiles.allSatisfy { $0.isOnWireLattice })
-
-    // Retention drops one too, before it can set the bot's clock: five hours newer than the rest,
-    // it would otherwise have aged both of them out.
-    var later = lone
-    later.radar.takenMinutes = F.t0Minutes + 300
-    #expect(WeatherStateReducer.retainedRadarTiles(state.radarTiles + [later]) == state.radarTiles)
   }
 
   /// A file written before revision 11 holds no tiles, which is exactly right: nobody had asked

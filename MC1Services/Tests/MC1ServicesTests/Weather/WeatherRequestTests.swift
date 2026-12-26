@@ -353,17 +353,62 @@ struct WeatherRequestTests {
       == .radar(latitude: 30.27, longitude: -97.74, zoom: 1))
   }
 
-  /// The first build of revision 13 logged detail asks at zoom −1. The detail level is gone
-  /// (docs/MESHWX_UI.md §3.1 U-61): such a row still reads, and nothing it could ask again says
-  /// `z-1` — it is the Local ask, on the wire and in what it waits for.
+  /// The first build of revision 13 logged asks at zoom −1 by the coordinate. Such a row still reads,
+  /// as the ask for the 1° tile it was.
   @Test
-  func `a detail ask logged by the first revision 13 build reads as Local`() throws {
+  func `a detail ask logged by the first revision 13 build reads as the 1 degree ask`() throws {
     let logged = Data(#"{"radar":{"latitude":30.27,"longitude":-97.74,"zoom":-1}}"#.utf8)
     let request = try JSONDecoder().decode(WeatherRequest.self, from: logged)
     #expect(request == .radar(latitude: 30.27, longitude: -97.74, zoom: -1))
-    #expect(request.wireText == ">radar 30.270,-97.740")
-    #expect(request.expectedReply == .radar(tile: MeshWXRadarTile(south: 29, west: -99, zoom: 0)))
+    #expect(request.wireText == ">radar 30.270,-97.740 z-1")
+    #expect(request.expectedReply == .radar(
+      tile: MeshWXRadarTile(south: 30, west: -98, zoom: -1), fallback: MeshWXRadarTile(south: 29, west: -99, zoom: 0)))
     #expect(WeatherRequest.radarLoop(latitude: 30.27, longitude: -97.74, zoom: -1, held: []).wireText
-      == ">radar 30.270,-97.740 loop")
+      == ">radar 30.270,-97.740 z-1 loop")
+  }
+
+  // MARK: - The 1 degree tile
+
+  private static func ask(_ south: Double, _ west: Double) -> WeatherRequest {
+    WeatherRadarCard.ask(square: MeshWXRadarTile(south: south, west: west, zoom: -1))
+  }
+
+  @Test
+  func `the 1 degree ask is written with one decimal at most`() {
+    #expect(Self.ask(30, -98).wireText == ">radar 30.5,-97.5 z-1")
+    #expect(Self.ask(29.5, -98.5).wireText == ">radar 30,-98 z-1")
+    #expect(Self.ask(39, -105.5).wireText == ">radar 39.5,-105 z-1")
+    #expect(Self.ask(-0.5, -1).wireText == ">radar 0,-0.5 z-1")
+    #expect(Self.ask(30, -98).asksFineRadar)
+    #expect(WeatherRequest.radarLoop(latitude: 30.5, longitude: -97.5, zoom: -1, held: []).asksFineRadar)
+    #expect(!WeatherRequest.radar(latitude: 30, longitude: -98, zoom: 0).asksFineRadar && !WeatherRequest.digest.asksFineRadar)
+    // Austin's fallback is the tile round the middle of its own, and not the one round Austin.
+    #expect(Self.ask(30, -98).expectedReply == .radar(
+      tile: MeshWXRadarTile(south: 30, west: -98, zoom: -1), fallback: MeshWXRadarTile(south: 30, west: -98, zoom: 0)))
+  }
+
+  @Test
+  func `every 1 degree tile comes back as itself through the request's text`() throws {
+    for south in stride(from: -90.0, through: 89, by: 0.5) {
+      for west in stride(from: -180.0, through: 179, by: 0.5) {
+        let tile = MeshWXRadarTile(south: south, west: west, zoom: -1)
+        let words = WeatherRadarCard.ask(square: tile).wireText.split(separator: " ")
+        let numbers = words[1].split(separator: ",").compactMap { Double($0) }
+        guard words.count == 3, words[2] == "z-1", numbers.count == 2,
+              MeshWXRadarTile.containing(latitude: numbers[0], longitude: numbers[1], zoom: -1) == tile else {
+          Issue.record("\(tile) \(words)")
+          return
+        }
+      }
+    }
+  }
+
+  @Test
+  func `a 1 degree loop fits 40 bytes with two held times, and three on whole degrees`() {
+    let held = (0..<5).map { Self.at2353 - UInt32($0) * 15 }
+    let long = WeatherRequest.radarLoop(latitude: 21.5, longitude: -158.5, zoom: -1, held: held).wireText
+    #expect(long == ">radar 21.5,-158.5 z-1 loop 2353 2338" && long.utf8.count <= MeshWXWire.maxRequestTextBytes)
+    let short = WeatherRequest.radarLoop(latitude: 30, longitude: -98, zoom: -1, held: held).wireText
+    #expect(short == ">radar 30,-98 z-1 loop 2353 2338 2323" && short.utf8.count <= MeshWXWire.maxRequestTextBytes)
   }
 }

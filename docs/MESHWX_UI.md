@@ -251,9 +251,9 @@ spec §13.5; these rows are the screen half, and §18 is the screens.
 | # | Finding | Decision |
 |---|---|---|
 | U-58 | 2026-10-03, the owner: *I would like to improve the radar system in a way that the user can request older radar images and the client presents them in a loop.* On the findings: one hour at 15-minute steps, and the loop on its own button. A picture with one time on it says where the line *is* and nothing about where it is going, which is the question a radar screen is opened to answer | **Adopted.** Every width of the radar screen can play **the last hour of its own square** (§18.2): up to five frames, oldest first, 0.8 s each and 2 s on the newest, round and round until paused. **Nothing plays by itself**, and leaving the screen or changing width stops it — a picture moving on its own is a picture nobody can read the time off. Each frame's drawing is made once, when Play is first pressed, and a step only swaps drawings: the camera never moves under a playing loop. While it plays, or rests on an older frame, the time line is that frame's — "6:08 PM · 2 of 5", in the caution tone whenever the frame is half an hour old — and the summary sentences stay the **newest** picture's, because "dry at Austin" said of a frame forty minutes old would be the one wrong sentence on the screen. **Ask for the last hour** sits under the loop, not in the bar: the bar keeps the single picture's one-packet ask, and a five-packet ask beside it is said as its own cost, "Up to 5 packets", with "Pictures this device already has are not sent again." under it. It lists the frames held, newest first and as many as fit the 40-byte request, so the radio leaves them out; a gap of more than 20 minutes between frames reads "Some pictures from this hour are missing." rather than letting a jump in the storm read as its speed. Update still never asks for radar, loop or picture. *Amended on 24 December 2026, U-69: the loop is on the Map's radar page, its cost follows what is held, the note under the ask is gone, and a hollow mark shows what is missing in place of the 20-minute rule* |
-| U-59 | Same ask: *we should be able to zoom in further into a specific area and be able to request a more detailed picture of an area.* On the findings: one detail level, Local sent instead where there is no regional picture, and picked by zooming the map and asking for detail at a spot | **Built, then removed the same day (U-61).** It was a one-degree tile at twice Local's detail on a message type of its own, shown under a fourth width, Detail, for a spot picked by a tap on the radar map |
+| U-59 | Same ask: *we should be able to zoom in further into a specific area and be able to request a more detailed picture of an area.* On the findings: one detail level, Local sent instead where there is no regional picture, and picked by zooming the map and asking for detail at a spot | **Built, then removed the same day (U-61).** It was a one-degree tile at twice Local's detail on a message type of its own, shown under a fourth width, Detail, for a spot picked by a tap on the radar map *Amended on 25 December 2026, U-76: a 1 degree patch is back, in another form* |
 | U-60 | A tile has a history now. Revision 11 kept one picture per square and threw the older one away, which is exactly what a loop is made of | **Adopted.** State holds **frames**, one per square and minute, forty at most per radio (eighty since U-70; three hours behind the radio's newest picture, as before). A coarse frame still never replaces a fine one of the same minute. **Cached** keeps one row per square, its newest time, and "5 pictures" when it holds more than one; **Channel traffic** and the radio page's history list every frame as the packet it was, with its own time; a loop logs as "Radar, last hour · 30.267,-97.743". One pairing rule follows: an **older** frame off somebody's loop is not "the newest picture the radio has", so it never counts as an answer for the five-minute rule, and a single-picture ask after it still goes out |
-| U-61 | 2026-10-03, the owner, after trying both on the phone: *the loop worked but im not sure I like the detail implementation. let's get rid of that.* | **Removed, before any release**, from the bot and both clients: the Detail width, tap-to-pick and the outlined square, the Local fallback and its line, the `z-1` ask and message type 12, which is free again. The loop stays exactly as U-58 has it, on Local, Regional and Wide. A state saved by the build that had it may hold a zoom −1 tile; such a tile is dropped when the state is read, and every other picture is kept. What was measured for it is in the git history of the app repository (`docs/MESHWX_REV13.md`, deleted 2026-10-19) |
+| U-61 | 2026-10-03, the owner, after trying both on the phone: *the loop worked but im not sure I like the detail implementation. let's get rid of that.* | **Removed, before any release**, from the bot and both clients: the Detail width, tap-to-pick and the outlined square, the Local fallback and its line, the `z-1` ask and message type 12, which is free again. The loop stays exactly as U-58 has it, on Local, Regional and Wide. A state saved by the build that had it may hold a zoom −1 tile; such a tile is dropped when the state is read, and every other picture is kept. What was measured for it is in the git history of the app repository (`docs/MESHWX_REV13.md`, deleted 2026-10-19) *Amended on 25 December 2026, U-76: a 1 degree patch is back, without a width, a tap to pick or an outline, on message type 14; type 12 stays free* |
 
 U-62 is conditions again: the rule U-2 and U-2a set, changed by the owner during NOAA's EMWIN
 backlog of 16 October.
@@ -300,7 +300,13 @@ U-75 is Rafael's answer to that build, on his phone, the same day.
 
 | # | Decision |
 |---|---|
-| U-75 | **Radar is a layer on a free map.** Rafael: *"it's better but panning and zooming is weird, the different stages and how it snaps to specific locations is weird. also when you request a more detailed image it comes in fine but then if you pan a bit to the side in the map it goes back to the coarse version.... I feel like this needs way more thought into the system"*. **His eight decisions**: (1) the map moves freely; (2) Get is one packet, for the sharpest patch that mostly covers the screen; (3) no outline of what a tap will bring; (4) the app alone changes, not the weather radio or the wire; (5) a gray veil over ground with no picture; (6) the newest picture on top, and of the same time the sharper; (7) one time in the panel, and old pictures fainter; (8) Play animates everything on screen that has a history (§18.2, §18.3, §18.5). **Amends U-47, U-64, U-66 and U-68 to U-74.** Sixteen further choices were built as recommended and **await his word**: (1) closing radar takes the rain off the map; (2) the button is off, "Up to date", while the picture is under 15 minutes old and nothing on screen is gray or old; (3) "Zoom in to get radar" from a view about 580 km wide, so no whole state at once; (4) after a small zoom out Get fills the edges with another sharp picture and not with one wider one; (5) Get fills a gray edge without a pan too; (6) home is about 90 to 115 km across, closer than before; (7) the map can be turned and tilted; (8) the sentence about rain is about the screen; (9) a sharp picture gives way to a coarse one more than 10 minutes newer, also one somebody else asked for; (10) during Play faint means "not from this time"; (11) opening radar with an alert open stays on the alert; (12) the round refresh button stays, with no cost beside it; (13) Now and the Map can show different pictures of the place for some minutes: Now keeps the quarter hours of the bot's spec, the Map its own 10 minutes; (14) on the dark map the names of roads and waters lie under the gray and the rain; (15) a quarter of the screen being old is a reason for a newer picture; (16) the color key has "No picture yet" and "Dry". Settled while building: the opened panel keeps its height on a pan and what is new scrolls; the reading is blank during Play; an ask tapped while the map moves has no name once its town has left the screen; the row of a long outcome stays over any ground while the outcome is said; an answer counts as on the air until its picture is on the map. Not yet seen: the veil's strength outdoors, satellite and topographic maps, and Play during a pinch on a phone with many pictures |
+| U-75 | **Radar is a layer on a free map.** Rafael: *"it's better but panning and zooming is weird, the different stages and how it snaps to specific locations is weird. also when you request a more detailed image it comes in fine but then if you pan a bit to the side in the map it goes back to the coarse version.... I feel like this needs way more thought into the system"*. **His eight decisions**: (1) the map moves freely; (2) Get is one packet, for the sharpest patch that mostly covers the screen; (3) no outline of what a tap will bring; (4) the app alone changes, not the weather radio or the wire; (5) a gray veil over ground with no picture; (6) the newest picture on top, and of the same time the sharper; (7) one time in the panel, and old pictures fainter; (8) Play animates everything on screen that has a history (§18.2, §18.3, §18.5). **Amends U-47, U-64, U-66 and U-68 to U-74.** Sixteen further choices were built as recommended and **await his word**: (1) closing radar takes the rain off the map; (2) the button is off, "Up to date", while the picture is under 15 minutes old and nothing on screen is gray or old; (3) "Zoom in to get radar" from a view about 580 km wide, so no whole state at once; (4) after a small zoom out Get fills the edges with another sharp picture and not with one wider one; (5) Get fills a gray edge without a pan too; (6) home is about 90 to 115 km across, closer than before; (7) the map can be turned and tilted; (8) the sentence about rain is about the screen; (9) a sharp picture gives way to a coarse one more than 10 minutes newer, also one somebody else asked for; (10) during Play faint means "not from this time"; (11) opening radar with an alert open stays on the alert; (12) the round refresh button stays, with no cost beside it; (13) Now and the Map can show different pictures of the place for some minutes: Now keeps the quarter hours of the bot's spec, the Map its own 10 minutes; (14) on the dark map the names of roads and waters lie under the gray and the rain; (15) a quarter of the screen being old is a reason for a newer picture; (16) the color key has "No picture yet" and "Dry". Settled while building: the opened panel keeps its height on a pan and what is new scrolls; the reading is blank during Play; an ask tapped while the map moves has no name once its town has left the screen; the row of a long outcome stays over any ground while the outcome is said; an answer counts as on the air until its picture is on the map. Not yet seen: the veil's strength outdoors, satellite and topographic maps, and Play during a pinch on a phone with many pictures *Amended on 25 December 2026, U-76: the weather radio and the wire have a fourth size, 1 degree* |
+
+U-76 is what followed the same day.
+
+| # | Decision |
+|---|---|
+| U-76 | **A 1 degree patch close in.** The owner, on the design: *"Build it"*. Zoomed in to about 0.75 degrees, Get asks for a patch of 1 degree with cells of about 3.5 km, half the size of those of the 2 degree patch, still for one packet. **What came back** of U-59 and U-61: the size, the `z-1` in the request, and that the radio sends the 2 degree patch where it has no picture sharp enough. **What did not**: a fourth width to pick, a tap on the map to pick the spot, an outline, and a sentence about what came instead. The size goes by the zoom like the other three (U-64, U-75), and no word on any screen is new. It is message type 14 (the bot's spec §13.6), and type 12 stays free. The app asks for it only of a weather radio whose Coverage says it can send one. Home and Now stay on the 2 degree patch. Where the radio has no sharper picture the patch is not offered again for 15 minutes. Nothing is pushed in this size, so when the scheduled picture is more than 10 minutes newer it covers the sharp one (U-75, decision 6). **Amends U-59, U-61 and U-75** on decision 4 |
 
 ### 3.1.2 Visual pass against the Human Interface Guidelines, 16 September (afternoon)
 
@@ -1559,7 +1565,7 @@ costs the channel less than a forecast does.
 The owner's ask, 20 September: *can you take a look at what comes down over the GOES satellite
 that we could use to provide some type of radar coverage on the app?* The dish had been receiving
 the mosaics all along and the bot opened none of them. The wire and the lattice are the
-bot's spec §13; this section is the screens, and §3.1 rows U-41 to U-47 and U-64 to U-75 are the
+bot's spec §13; this section is the screens, and §3.1 rows U-41 to U-47 and U-64 to U-76 are the
 decisions behind them.
 
 **Request-only, and never part of Update.** Nothing on any screen asks by itself: not on
@@ -1574,7 +1580,8 @@ and **up to 5 packets** for the last hour (§18.5). The round refresh button alo
 reads it.
 
 **A request names the middle of the square**, in whole degrees: `>radar 30,-98`, with ` z1` or ` z2` for a
-wider one (`WeatherRadarSquare.middle`). The bot's lattice turns the middle back into the same square, and
+wider one (`WeatherRadarSquare.middle`). The middle of a 1 degree patch can be on a half degree, and is written with
+one decimal: `>radar 30.5,-97.5 z-1`. The bot's lattice turns the middle back into the same square, and
 the channel does not hear where in it the place is.
 
 **Tiles are shared.** The lattice is fixed, so a tile somebody three kilometres away asked for is this place's
@@ -1695,10 +1702,41 @@ overlays wait for the map to rest, lie over the names and draw a line wherever t
 `WeatherRadarMapLayer.way` changes to them; that way has been tested only as data and never been on a screen. The
 mosaic is made in the background, and only when something in it changes.
 
-**What a tap on Get brings** (`WeatherRadarAim`). It is always one packet and one patch, of 2, 4 or 8 degrees. The
-size goes by the scale and the latitude alone: the smallest whose span is at least 1.25 times the side of a square
-as large as the view (`reach`, 0.8). At 30° N that is 2 degrees up to a view 1.5 degrees wide, 4 up to 3.0 and 8 up
-to 6.0, about 580 km. The button is the first of these that holds:
+**What a tap on Get brings** (`WeatherRadarAim`). It is always one packet and one patch, of 1, 2, 4 or 8 degrees. The
+size goes by the scale and the latitude: the smallest whose span is at least 1.25 times the side of a square as large
+as the view (`reach`, 0.8). On a phone at 30° N:
+
+| View, wide | Patch | Its cells |
+|---|---|---|
+| up to 0.75° | 1° | 3.5 km, when the weather radio offers it |
+| up to 1.5° | 2° | 7 km |
+| up to 3.0° | 4° | 14 km |
+| up to 6.0°, about 580 km | 8° | 28 km |
+
+**1 degree** has three more conditions, else the size is 2 degrees:
+
+- The radio the page asks has said in its Coverage that it can send the patch (`WeatherBotState.offersFineRadar`).
+  When it refuses one as something it does not know (reason 1), that is forgotten until its next Coverage. The line and
+  VoiceOver say nothing of it, and the next tap asks for 2 degrees.
+- The longer side of the view is at most 0.88 degrees (`fineLongest`). The home view's is never under 0.89, so home
+  stays on the 2 degree patch.
+- The picture in the middle is not a 2 degree one that the radio cut from its Alaska picture, nor one under 30
+  minutes old cut from the national picture. From those a sharper patch cannot be cut.
+
+Without the first two, or with a view too large for it, no tap asks for a 1 degree patch or for its last hour, also
+where one is on the map.
+
+**The radio sends the 2 degree patch in its place** when it has no picture sharp enough (the bot's spec §13.6). That
+is an answer like any other: it is drawn, and the line says only what it says of any picture. The 1 degree patch and
+its last hour are then not offered for 15 minutes. They are not either when the radio refuses because it sent that 2
+degree patch a few minutes ago, which the app tells by holding it: received from that radio in the 6 minutes before,
+and partial or cut from the national or the Alaska picture. When the 1 degree patch comes after all, it is offered as
+before.
+
+**A second weather radio** (§3.1 U-63) gets the same ask when it has announced the 1 degree patch, else the ask for
+the 2 degree patch in its place. A last hour of a 1 degree patch is not passed on to a radio that has not.
+
+The button is the first of these that holds:
 
 | What is on screen | Button | It brings |
 |---|---|---|
@@ -1715,13 +1753,17 @@ to 6.0, about 580 km. The button is the first of these that holds:
   that patch covers 75 % of the view. Gray and old ground is filled in the smallest size with a recent picture on
   screen, if that leaves at most a quarter of the view gray, or gray or old.
 - *Left out* of the sharper, gray and old rows are a patch whose own picture is under 15 minutes old, one being asked
-  for, and one the radio said within 15 minutes that it has no picture of.
+  for, and one the radio said within 15 minutes that it has no picture of, by a refusal or by the 2 degree patch in
+  place of the 1 degree one.
+- *Over an old national picture* the 1 degree patch is asked for as a newer picture and not as a sharper one: the
+  radio may have nothing sharper there.
 - *Out of reach.* Gray inside the patch of a recent partial picture of this size is not offered again: the radar does
-  not reach it.
+  not reach it. Close in a partial 2 degree picture counts too, because no 1 degree patch is ever partial.
 - *Filled or plain.* The button is filled over a gray middle, for a sharper picture, from a quarter gray and from a
   quarter old. With less gray it is plain. For a newer picture of the middle it is filled once the one there arrived
-  15 minutes ago. It is plain when the radio answered or refused an ask for that very patch within 5 minutes. A
-  plain button works.
+  15 minutes ago. It is plain when the radio answered or refused an ask for that very patch within 5 minutes,
+  or, where the ask is for the 2 degree patch in place of a 1 degree one, when it said within 5 minutes that it has
+  no picture of that one. A plain button works.
 - The patch always lies whole within ±180 and ±90 degrees. With the middle past 85 degrees north or south the button
   is off and says "Zoom in to get radar".
 
@@ -1903,7 +1945,8 @@ entirely different things:
 - reason 4, "WX-AUS sent this picture a few minutes ago and has nothing newer yet." — waiting is
   the answer, and it is not the radio being busy. With no picture of the square on the phone it is "WX-AUS
   sent this recently, but it did not arrive here. Try again in 5 minutes.";
-- reason 1 is the forecast's sentence, because it is the same fact.
+- reason 1 is the forecast's sentence, because it is the same fact. To an ask for a 1 degree patch it means that the
+  radio does not know the size, and nothing is said (§18.2).
 
 The refusal comes back under the letter **`x`** and not `r`: `r` is `>rain`, and a refusal that
 could mean either is a refusal nobody can act on.
@@ -1916,6 +1959,7 @@ could mean either is a refusal nobody can act on.
 - **Channel traffic** reads "Radar picture · Local · 214 cells with precipitation". The wet-cell
   count is the one measure of a tile that means the same thing at both grid sizes, so a coarse
   packet's number is comparable with a fine one's.
+- A 1 degree patch has no size name in either list. Its middle stands alone: "30.500,-97.500".
 - **Your requests** logs the ask as "Radar picture · 30,-98": the middle of the square, which is what
   the request carries, and never a place name the radio would have resolved for itself. A loop reads
   "Radar, last hour · 30,-98".
@@ -1928,7 +1972,7 @@ could mean either is a refusal nobody can act on.
 The owner's ask, 3 October: *request older radar images and the client presents them in a
 loop.* The wire is the bot's spec §13.5; §3.1 rows U-58 to U-61 are the
 decisions. A detail level was built beside the loop the same day and removed after the owner
-tried it (U-61); type 12 is free again.
+tried it (U-61); type 12 is free again. The 1 degree patch of U-76 is another message.
 
 **An hour** is one patch's own pictures held from every radio, within the hour before the newest
 and at most two hours old, five at most, the newest kept; two radios' copies of one minute are one picture,
@@ -1942,6 +1986,8 @@ patch's newest. A run begins with a tap on Play or a touch on the strip, and is 
   from it in steps of 15 minutes, at most five in all, beginning with the first that has a picture within 7 minutes.
   That gives two to five marks.
 - *One patch for each piece of ground*, for the whole run: the one with pictures for the most marks, then the smaller.
+  A single 1 degree picture loses to a 2 degree patch with an hour of pictures, so Play has the larger cells there
+  until the last hour of the 1 degree patch is on the phone.
 - *At a mark* the ground shows that patch's newest picture taken up to 7 minutes after the mark, and before its
   first one, the first.
 - *Faint* means "not from this time": more than 7 minutes after the mark, or 30 minutes or more before it. The
@@ -1966,9 +2012,11 @@ back to the newest pictures (§18.2) in one change. A picture that arrives durin
 ends. Leaving the Map or the app pauses. Now always shows the newest picture.
 
 **Get the last hour of pictures** is in the details while the picture in the middle of the view is of 8 degrees or
-less, its patch covers half of the view, and fewer than five of its hour are held. It is for that patch. It sends
+less, its patch covers half of the view, and fewer than five of its hour are held. It is for that patch. Where that is
+a 1 degree patch and one cannot be asked for (§18.2), it is for the 2 degree patch round the middle, at that patch's
+cost. It sends
 `>radar … loop` and lists the pictures held, newest first, as many as fit the 40-byte request: four for the closest
-square, three for the others. The radio leaves those out. The cost beside it, "Up to 4 packets" or "1 packet", is
+square, three for the others, and two or three for a 1 degree patch. The radio leaves those out. The cost beside it, "Up to 4 packets" or "1 packet", is
 five less the pictures the radio is expected to leave out (`WeatherRadarLoop.packetCost`). A held picture counts
 only when it is under an hour old, listed in the request, sent by the radio being asked and cut from the same mosaic
 as that radio's newest. When two held pictures are less than 14 minutes apart none counts, because the radio may
@@ -1980,7 +2028,8 @@ the row changes. The arrival does not start Play.
 held, until 15 seconds after the last one that came, or for a minute after the ask, whichever is first, the button
 stays busy, and every other radar ask waits, the one on Now and the refresh button on the radar page included
 (`WeatherRadarLoopAsk`). An ask from Now in that minute would bring the newest picture twice. A refusal, or no
-answer, ends it at once. When a second radio is asked after the first did not answer (§3.1 U-63), the minute starts
+answer, ends it at once. So does a 2 degree picture in place of the hour of a 1 degree patch, because the radio then
+sends that one and no more. When a second radio is asked after the first did not answer (§3.1 U-63), the minute starts
 again.
 
 ## 19. Reading a report

@@ -238,11 +238,13 @@ public struct WeatherRadarMosaic: Sendable, Equatable {
     guard point.latitude >= -90, point.latitude < 90, point.longitude.isFinite else { return nil }
     let longitude = WeatherRadarMercator.longitude(point.longitude) + 180
     let latitude = 90 - point.latitude
-    let (row, column) = (Self.row(down: latitude), Int(longitude))
-    guard let square = squares[row * 360 + column] else { return nil }
+    // In squares from the north pole and 180 west.
+    let (down, across) = (latitude * 2, longitude * 2)
+    let (row, column) = (Self.row(down: down), Int(across))
+    guard let square = squares[row * Self.squaresAround + column] else { return nil }
     let parts = Double(square.parts)
-    let i = Self.row(down: (latitude - Double(row)) * parts)
-    let j = min(Int((longitude - Double(column)) * parts), square.parts - 1)
+    let i = Self.row(down: (down - Double(row)) * parts)
+    let j = min(Int((across - Double(column)) * parts), square.parts - 1)
     return square.choices[max(i, 0) * square.parts + j]
   }
 
@@ -273,35 +275,53 @@ extension WeatherRadarMosaic {
     var isFaint: Bool
   }
 
-  /// A picture with its geometry in whole cells.
+  /// The merge counts in units of 1/32 degree, the finest cell there is, from the north pole and from 180
+  /// west. Every cell is a whole number of them.
+  private static let units = 32
+  /// The ground is decided in squares of half a degree. Every patch has its edges on them.
+  private static let squareUnits = units / 2
+  private static let squaresAround = 360 * units / squareUnits
+  private static let squaresDown = 180 * units / squareUnits
+  private static let around = squaresAround * squareUnits
+
+  /// A picture with its geometry in units.
   struct Picture: Sendable {
     let stored: WeatherStoredRadarTile
     let isOld: Bool
-    /// Cells to one degree: 16, 8, 4, 2 or 1.
+    /// Cells to one degree: 32, 16, 8, 4, 2 or 1.
     let perDegree: Int
-    /// Rows from the north pole and columns from 180 west, in whole degrees.
+    /// The side of a cell: 1 to 32, the last of them two squares.
+    fileprivate let cell: Int
+    /// The north-western corner of the patch.
     fileprivate let top: Int
     fileprivate let left: Int
     fileprivate let span: Int
-    fileprivate let rows: ClosedRange<Int>
-    fileprivate let columns: ClosedRange<Int>
+    /// The known ground, from that corner.
+    fileprivate let rows: Range<Int>
+    fileprivate let columns: Range<Int>
 
     init(_ stored: WeatherStoredRadarTile, isOld: Bool) {
       self.stored = stored
       self.isOld = isOld
       let radar = stored.radar
-      span = 1 << (stored.tile.zoom + 1)
-      perDegree = max(radar.size / span, 1)
-      top = 90 - Int(stored.tile.north)
-      left = Int(stored.tile.west) + 180
-      rows = radar.bounds.map { Int($0.row0)...Int($0.row1) } ?? 0...radar.size - 1
-      columns = radar.bounds.map { Int($0.col0)...Int($0.col1) } ?? 0...radar.size - 1
+      let degrees = 1 << (stored.tile.zoom + 1)
+      perDegree = max(radar.size / degrees, 1)
+      let cell = units / perDegree
+      self.cell = cell
+      span = degrees * units
+      top = Int((90 - stored.tile.north) * Double(units))
+      left = Int((stored.tile.west + 180) * Double(units))
+      rows = radar.bounds.map { Int($0.row0) * cell..<(Int($0.row1) + 1) * cell } ?? 0..<span
+      columns = radar.bounds.map { Int($0.col0) * cell..<(Int($0.col1) + 1) * cell } ?? 0..<span
     }
+
+    /// Cells to the side of a square; 1 for one that is larger.
+    fileprivate var perSquare: Int { max(squareUnits / cell, 1) }
 
     func level(row: Int, column: Int) -> MeshWXRadarLevel { stored.radar.level(row: row, col: column) }
   }
 
-  /// One degree by one degree: one choice for all of it, or one for each part of a finer grid.
+  /// Half a degree by half a degree: one choice for all of it, or one for each part of a finer grid.
   fileprivate struct Square: Sendable {
     /// Parts to a side.
     var parts: Int
@@ -312,28 +332,27 @@ extension WeatherRadarMosaic {
   /// A picture over a square.
   private struct Candidate {
     var picture: Int
-    /// The square's place on the patch, in degrees from its north-west corner.
+    /// The square's place on the patch, in units from its north-west corner.
     var down: Int
     var across: Int
     /// The picture's known ground ends inside the square.
     var isCut: Bool
   }
 
-  /// Every patch has its edges on whole degrees, so the picture drawn is decided once for a square. Only where
+  /// Every patch has its edges on the squares' own, so the picture drawn is decided once for a square. Only where
   /// a partial picture's known ground ends inside one is it decided part by part, on that picture's own grid.
   private static func squares(of pictures: [Picture], choose: ([Int]) -> Choice?) -> [Int: Square] {
     var over: [Int: [Candidate]] = [:]
     for (index, picture) in pictures.enumerated() {
-      let per = picture.perDegree
-      for down in 0..<picture.span where (0..<180).contains(picture.top + down) {
-        let rows = down * per...(down + 1) * per - 1
-        guard rows.overlaps(picture.rows) else { continue }
-        for across in 0..<picture.span {
-          let columns = across * per...(across + 1) * per - 1
+      for down in stride(from: 0, to: picture.span, by: squareUnits) {
+        let row = (picture.top + down) / squareUnits
+        let rows = down..<down + squareUnits
+        guard (0..<squaresDown).contains(row), rows.overlaps(picture.rows) else { continue }
+        for across in stride(from: 0, to: picture.span, by: squareUnits) {
+          let columns = across..<across + squareUnits
           guard columns.overlaps(picture.columns) else { continue }
-          let isWhole = picture.rows.contains(rows.lowerBound) && picture.rows.contains(rows.upperBound)
-            && picture.columns.contains(columns.lowerBound) && picture.columns.contains(columns.upperBound)
-          let key = (picture.top + down) * 360 + (picture.left + across) % 360
+          let isWhole = rows.clamped(to: picture.rows) == rows && columns.clamped(to: picture.columns) == columns
+          let key = row * squaresAround + (picture.left + across) / squareUnits % squaresAround
           over[key, default: []].append(Candidate(picture: index, down: down, across: across, isCut: !isWhole))
         }
       }
@@ -347,18 +366,16 @@ extension WeatherRadarMosaic {
       return choice
     }
     return over.mapValues { candidates in
-      let parts = candidates.lazy.filter(\.isCut).map { pictures[$0.picture].perDegree }.max() ?? 1
+      let parts = candidates.lazy.filter(\.isCut).map { pictures[$0.picture].perSquare }.max() ?? 1
       guard parts > 1 || candidates.contains(where: \.isCut) else {
         return Square(parts: 1, choices: [chosen(candidates.map(\.picture))])
       }
       let choices = (0..<parts * parts).map { part in
-        let (i, j) = (part / parts, part % parts)
+        let (i, j) = (part / parts * squareUnits / parts, part % parts * squareUnits / parts)
         return chosen(candidates.compactMap { candidate in
           guard candidate.isCut else { return candidate.picture }
           let picture = pictures[candidate.picture]
-          let per = picture.perDegree
-          let isKnown = picture.rows.contains(candidate.down * per + i * per / parts)
-            && picture.columns.contains(candidate.across * per + j * per / parts)
+          let isKnown = picture.rows.contains(candidate.down + i) && picture.columns.contains(candidate.across + j)
           return isKnown ? candidate.picture : nil
         })
       }
@@ -366,8 +383,8 @@ extension WeatherRadarMosaic {
     }
   }
 
-  /// A stretch of one row in one color, from where the color began in a row above. In sixteenths of a degree
-  /// from the north pole and 180 west, the finest cell there is.
+  /// A stretch of one row in one color, from where the color began in a row above. In units from the north
+  /// pole and 180 west.
   private struct Run {
     var left: Int
     var right: Int
@@ -391,9 +408,6 @@ extension WeatherRadarMosaic {
     default: nil
     }
   }
-
-  private static let units = 16
-  private static let around = 360 * units
 
   private static func blocks(of squares: [Int: Square], pictures: [Picture]) -> [Block] {
     var out: [Block] = []
@@ -429,16 +443,16 @@ extension WeatherRadarMosaic {
       start([Run(left: 0, right: around, color: veiled, top: top)], at: top)
     }
 
-    let bands = Dictionary(grouping: squares.keys) { $0 / 360 }.sorted { $0.key < $1.key }
+    let bands = Dictionary(grouping: squares.keys) { $0 / squaresAround }.sorted { $0.key < $1.key }
     var reached = 0
     for (band, keys) in bands {
-      if band * units > reached { veil(from: reached) }
+      if band * squareUnits > reached { veil(from: reached) }
       let row = keys.sorted().compactMap { key in
-        squares[key].map { (left: key % 360 * units, colors: colors(of: $0, key: key, pictures: pictures)) }
+        squares[key].map { (left: key % squaresAround * squareUnits, colors: colors(of: $0, key: key, pictures: pictures)) }
       }
       let lines = row.map(\.colors.side).max() ?? 1
       for line in 0..<lines {
-        let top = band * units + line * units / lines
+        let top = band * squareUnits + line * squareUnits / lines
         var runs: [Run] = []
         func add(_ left: Int, _ right: Int, _ color: Color) {
           if let last = runs.last, last.right == left, last.color == color {
@@ -451,7 +465,7 @@ extension WeatherRadarMosaic {
         for square in row {
           if square.left > cursor { add(cursor, square.left, veiled) }
           let side = square.colors.side
-          let step = units / side
+          let step = squareUnits / side
           let first = line * side / lines * side
           // Cell by cell only where the color changes.
           var column = 0
@@ -461,36 +475,38 @@ extension WeatherRadarMosaic {
             repeat { column += 1 } while column < side && square.colors.cells[first + column] == color
             add(square.left + from * step, square.left + column * step, color)
           }
-          cursor = square.left + units
+          cursor = square.left + squareUnits
         }
         if cursor < around { add(cursor, around, veiled) }
         start(runs, at: top)
       }
-      reached = (band + 1) * units
+      reached = (band + 1) * squareUnits
     }
-    if reached < 180 * units { veil(from: reached) }
-    for run in open { close(run, at: 180 * units) }
+    let bottom = squaresDown * squareUnits
+    if reached < bottom { veil(from: reached) }
+    for run in open { close(run, at: bottom) }
     return out
   }
 
   /// A square's cells in color, on the finest grid it needs.
   private static func colors(of square: Square, key: Int, pictures: [Picture]) -> (side: Int, cells: [Color]) {
     var side = square.parts
-    for choice in square.choices { if let choice { side = max(side, pictures[choice.picture].perDegree) } }
+    for choice in square.choices { if let choice { side = max(side, pictures[choice.picture].perSquare) } }
     var cells = [Color](repeating: veiled, count: side * side)
     let (part, size) = (side / square.parts, square.parts)
     for (index, choice) in square.choices.enumerated() {
       guard let choice else { continue }
       let picture = pictures[choice.picture]
-      let per = picture.perDegree
-      let grid = picture.stored.radar.size
-      let top = (key / 360 - picture.top) * per
-      let left = (key % 360 - picture.left + 360) % 360 * per
+      let (cell, grid) = (picture.cell, picture.stored.radar.size)
+      // The square's place on the patch, and the side of one of its cells here.
+      let down = key / squaresAround * squareUnits - picture.top
+      let across = (key % squaresAround * squareUnits - picture.left + around) % around
+      let step = squareUnits / side
       let (firstRow, firstColumn) = (index / size * part, index % size * part)
       for i in firstRow..<firstRow + part {
-        let row = (top + i * per / side) * grid + left
+        let row = (down + i * step) / cell * grid
         for j in firstColumn..<firstColumn + part {
-          let level = picture.stored.radar.cells[row + j * per / side] & 3
+          let level = picture.stored.radar.cells[row + (across + j * step) / cell] & 3
           cells[i * side + j] = level != 0 && choice.isFaint ? level | faint : level
         }
       }

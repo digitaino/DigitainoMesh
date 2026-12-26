@@ -242,7 +242,8 @@ public enum WeatherTrafficTitle: Sendable, Hashable {
   case radar
   /// Bytes on the weather slot the codec could not read at all.
   case undecodable
-  /// A reserved or third-party type nibble (spec §2.2, nibbles 11-15).
+  /// A reserved or third-party type nibble (spec §2.2, nibbles 12 and 15), or a radar tile of 1°
+  /// whose cells are coded in a way this build does not know (nibble 14, spec §13.6).
   case unknownType(rawType: UInt8)
 }
 
@@ -278,8 +279,8 @@ public enum WeatherTrafficDetail: Sendable, Hashable {
   /// Entries were dropped to fit (sweep) or the tail was dropped (text).
   case cut
   case includesAdvisories
-  /// Which square of earth a radar tile covers: its south-west corner in whole degrees and its
-  /// zoom, which is the width the row names Local, Regional or Wide.
+  /// Which square of earth a radar tile covers: its south-west corner and its zoom, which is the
+  /// width the row names Local, Regional or Wide, and does not name for any other.
   case tile(south: Double, west: Double, zoom: Int)
   /// How many cells of a radar tile carry precipitation. The one measure of a tile that means the
   /// same thing at both grid sizes, so a coarse packet's number is comparable with a fine one's.

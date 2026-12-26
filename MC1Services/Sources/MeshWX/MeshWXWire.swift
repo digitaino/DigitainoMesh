@@ -130,6 +130,9 @@ public enum MeshWXWire {
   /// The widest tile on the wire: `zoom` is two bits of the shape byte, and a tile spans
   /// `2 ^ (zoom + 1)` degrees, so 0 to 3 is 2°, 4°, 8° and 16°.
   public static let maxRadarZoom = 3
+  /// The zoom of a Radar fine tile (type 14, spec §13.6), which spans 1°. The packet carries no
+  /// zoom: the type says it.
+  public static let radarFineZoom = -1
   /// The most frames one `>radar … loop` answer sends (spec revision 13, §13.5): the newest
   /// picture and the older ones of the same product, an hour at 15-minute steps.
   public static let radarLoopMaxFrames = 5
@@ -143,6 +146,8 @@ public enum MeshWXWire {
   /// The largest index of a mosaic the tile was cut from (`protocol.json` `v5.radar.products`):
   /// the shape byte spends six bits on it beside the two the zoom takes.
   public static let maxRadarProduct: UInt8 = 63
+  /// The largest such index in a Radar fine packet, whose shape byte has five bits for it.
+  public static let maxRadarFineProduct: UInt8 = 31
   /// Bytes of quadtree a Radar packet can carry: the packet budget less the fixed fields. A
   /// partial tile spends four of them on its bounds, which is what makes it the tighter fit.
   public static let maxRadarCellsBytes = maxData - radarFixedSize  // 153; 145 from a bot since 1 October 2026
@@ -216,6 +221,9 @@ public enum MeshWXWire {
   static let flagCoverageZonesCut: UInt8 = 0x1
   /// Bit 1: the office list was cut.
   static let flagCoverageOfficesCut: UInt8 = 0x2
+  /// Bit 0 of the byte after the last run of a Coverage message: the bot answers `>radar … z-1`
+  /// with a Radar fine tile (spec §10, §13.6).
+  public static let coverageAbilityRadarFine: UInt8 = 0x01
 
   // MARK: Text flags nibble (spec §8)
 
@@ -307,11 +315,23 @@ public enum MeshWXWire {
   static let radarZoomMask: UInt8 = 0x03
   /// How far up the shape byte the product index sits.
   static let radarProductShift: UInt8 = 2
+
+  // MARK: Radar fine shape byte (spec §13.6)
+
+  /// Bit 0: half a degree is added to `south`.
+  static let radarFineHalfSouth: UInt8 = 0x01
+  /// Bit 1: half a degree is added to `west`, which moves the edge east in the west too.
+  static let radarFineHalfWest: UInt8 = 0x02
+  /// The product index, after ``radarProductShift``.
+  static let radarFineProductMask: UInt8 = 0x1F
+  /// Bit 7: kept for another coding of the cells. A packet with it set is read as a message of an
+  /// unknown type.
+  static let radarFineReservedBit: UInt8 = 0x80
 }
 
 /// The structured message types (spec §2.2, high nibble of the type byte).
 ///
-/// Nibbles 12, 14 and 15 are free for third-party experiments, so this is deliberately not
+/// Nibbles 12 and 15 are free for third-party experiments, so this is deliberately not
 /// exhaustive over the nibble: ``MeshWXHeader/rawType`` keeps the byte and receivers
 /// ignore what they do not know.
 public enum MeshWXMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable {
@@ -336,6 +356,9 @@ public enum MeshWXMessageType: UInt8, Sendable, Hashable, Codable, CaseIterable 
   /// Spec §8.1: a Text whose words are codes of a table both ends hold. Sent only in answer to a
   /// Request whose flags bit 0 is set.
   case packedText = 13
+  /// Spec §13.6: a radar tile of 1° on half degrees, with the body of ``radar``. Sent only in
+  /// answer to `>radar … z-1`.
+  case radarFine = 14
 }
 
 /// Where the weather in a message came from (spec §2.2, revision 7: flags bits 3-2).

@@ -106,8 +106,10 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// of earth. `>radar round rock tx` exists on the wire for people typing in chat; the app never
   /// sends it, because a place the bot resolves comes back as a tile this phone did not choose.
   ///
-  /// `zoom` is 0 to ``MeshWXWire/maxRadarZoom``; the app offers 0, 1 and 2, the closest to
-  /// the widest (`WeatherRadarSquare`). Zoom 0 sends no `z` word at all, which is the form the bot's own vector carries.
+  /// `zoom` is −1 to ``MeshWXWire/maxRadarZoom``; the app offers −1 to 2, the finest to the widest
+  /// (`WeatherRadarSquare`). Zoom 0 sends no `z` word at all, which is the form the bot's own vector
+  /// carries. Zoom −1 is the 1° tile, asked for only of a bot that has said it can send one
+  /// (spec §13.6), which answers with the zoom 0 tile where it has no picture fine enough.
   case radar(latitude: Double, longitude: Double, zoom: Int)
   /// `>radar 30,-98 loop 2353 2338` — the last hour of the tile at that width, as up to
   /// five ordinary Radar packets, oldest first (spec revision 13, §13.5).
@@ -166,12 +168,10 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   /// (spec revision 11, §13) — so a bare `z0` would be read as a request for the place "z0" by
   /// nothing, but it costs three bytes and says nothing.
   ///
-  /// The zoom is clamped to the wire's 0 to 3, as the lattice clamps it (``expectedReply``): a
-  /// request logged by the build that had a detail level may say −1, and the bot reads `z0` to
-  /// `z3` only.
+  /// The zoom is clamped to the wire's −1 to 3, as the lattice clamps it (``expectedReply``).
   static func radarText(latitude: Double, longitude: Double, zoom: Int) -> String {
     let base = ">radar \(radarKey(latitude: latitude, longitude: longitude))"
-    let level = min(max(zoom, 0), MeshWXWire.maxRadarZoom)
+    let level = min(max(zoom, MeshWXWire.radarFineZoom), MeshWXWire.maxRadarZoom)
     return level == 0 ? base : "\(base) z\(level)"
   }
 
@@ -221,12 +221,14 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
   }
 
   /// A coordinate as `>radar` writes it: a whole number of degrees with no decimals, which is what the
-  /// middle of a square always is ("30,-98"), and anything else in the three decimals of
+  /// middle of a square of 2° and up always is ("30,-98"), a half with one decimal, which is all the
+  /// middle of a 1° square has ("30.5,-97.5"), and anything else in the three decimals of
   /// ``coordinateKey(latitude:longitude:)``.
   public static func radarKey(latitude: Double, longitude: Double) -> String {
     func written(_ value: Double) -> String {
       // Through `Int`, so that a negative zero is "0".
-      Int(exactly: value).map(String.init) ?? degrees(value)
+      if let whole = Int(exactly: value) { return String(whole) }
+      return Int(exactly: value * 2) == nil ? degrees(value) : String(format: "%.1f", value)
     }
     return "\(written(latitude)),\(written(longitude))"
   }
@@ -281,7 +283,18 @@ public enum WeatherRequest: Sendable, Hashable, Codable {
     // A loop is settled by the first of its frames, like `>w` by its first warning; the rest keep
     // flowing into state (spec revision 13, §13.5).
     case let .radar(latitude, longitude, zoom), let .radarLoop(latitude, longitude, zoom, _):
-      .radar(tile: MeshWXRadarTile.containing(latitude: latitude, longitude: longitude, zoom: zoom))
+      .radar(
+        tile: MeshWXRadarTile.containing(latitude: latitude, longitude: longitude, zoom: zoom),
+        fallback: asksFineRadar
+          ? MeshWXRadarTile.containing(latitude: latitude, longitude: longitude, zoom: 0) : nil)
+    }
+  }
+
+  /// An ask for the 1° radar tile, or for its last hour (spec §13.6).
+  public var asksFineRadar: Bool {
+    switch self {
+    case let .radar(_, _, zoom), let .radarLoop(_, _, zoom, _): zoom <= MeshWXWire.radarFineZoom
+    default: false
     }
   }
 
@@ -454,9 +467,6 @@ extension WeatherRequest {
       self = .radar(
         latitude: try nested.decode(Double.self, forKey: .latitude),
         longitude: try nested.decode(Double.self, forKey: .longitude),
-        // An `Int` since revision 13. A log written before it holds 0 to 2 here, which read the
-        // same; one written by the build that had a detail level may hold −1, which still reads
-        // and goes on the wire, if ever again, as Local (``radarText(latitude:longitude:zoom:)``).
         zoom: try nested.decode(Int.self, forKey: .zoom))
     case .radarLoop:
       let nested = try container.nestedContainer(keyedBy: RadarLoopKeys.self, forKey: key)
@@ -502,7 +512,10 @@ public enum WeatherReplyKind: Sendable, Hashable {
   /// The tile, not the coordinate, and whatever its `taken`: the lattice is shared, so the answer
   /// to this phone's question and the answer to somebody else's a kilometre away are the same
   /// packet — and a picture from ten minutes ago is still the picture the bot has.
-  case radar(tile: MeshWXRadarTile)
+  ///
+  /// `fallback` is set for a 1° ask alone: the zoom 0 tile of the same coordinate, which the bot asked
+  /// sends when it has no picture fine enough (spec §13.6).
+  case radar(tile: MeshWXRadarTile, fallback: MeshWXRadarTile? = nil)
 }
 
 /// Text subjects on the wire (spec §8), kept as raw codes here so this file needs no

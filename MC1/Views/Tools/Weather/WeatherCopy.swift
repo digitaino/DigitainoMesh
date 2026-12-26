@@ -1007,9 +1007,10 @@ enum WeatherCopy {
   // MARK: - Radar (§18)
 
   /// "Local", "Regional", "Wide": what Channel traffic and Saved weather call a packet's size. **Nil** for
-  /// zoom 3, which exists on the wire and is never asked for (docs/MESHWX_UI.md §3.1 U-44).
+  /// zoom 3, which exists on the wire and is never asked for (docs/MESHWX_UI.md §3.1 U-44), and for
+  /// zoom -1, the 1 degree patch. Both lists then show the tile's middle.
   ///
-  /// Not kilometres: a tile is two degrees, 222 km tall everywhere and a different width at every
+  /// Not kilometres: a zoom 0 tile is two degrees, 222 km tall everywhere and a different width at every
   /// latitude, so a number would be wrong everywhere but one parallel.
   static func radarWidthName(_ zoom: Int) -> String? {
     switch zoom {

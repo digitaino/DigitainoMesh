@@ -13,7 +13,7 @@ struct MeshWXTablesTests {
   let tables = MeshWXTables.shared
 
   @Test func bundleLoads() {
-    #expect(tables.protocolVersion == 19, "protocol.json version 19: the alert count")
+    #expect(tables.protocolVersion == 20, "protocol.json version 20: the 1 degree radar tile")
     #expect(tables.offices.count == 127, "125 WFOs, then NHC and WNS (spec §16)")
     #expect(tables.stations.count == 2237)
     #expect(tables.states.count == 78)

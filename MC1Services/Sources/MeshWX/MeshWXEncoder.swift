@@ -565,7 +565,8 @@ public enum MeshWXEncoder {
     officeIndices: [UInt8],
     areas: [MeshWXAreaRun],
     areasCut: Bool = false,
-    officesCut: Bool = false
+    officesCut: Bool = false,
+    abilities: UInt8? = nil
   ) throws -> Data {
     guard officeIndices.count <= MeshWXWire.maxCoverageOffices else {
       throw MeshWXEncodeError.badCount(
@@ -584,6 +585,7 @@ public enum MeshWXEncoder {
     out.append(UInt8(officeIndices.count))
     out.append(contentsOf: officeIndices)
     out.append(try encodeAreas(areas, what: "coverage runs", allowingEmpty: true))
+    if let abilities { out.append(abilities) }
     return try checkSize(out, "coverage")
   }
 
@@ -598,7 +600,8 @@ public enum MeshWXEncoder {
       officeIndices: coverage.officeIndices,
       areas: coverage.areas,
       areasCut: coverage.areasCut,
-      officesCut: coverage.officesCut
+      officesCut: coverage.officesCut,
+      abilities: coverage.abilities
     )
   }
 
@@ -763,10 +766,10 @@ public enum MeshWXEncoder {
   /// set the wrong way. A caller whose fine grid does not fit catches ``MeshWXEncodeError/oversize(what:bytes:)``
   /// and sends ``MeshWXRadar/coarsened(cells:size:)``, which always does.
   ///
-  /// The edges are whole degrees, an i8 and an i16 on the wire. They are `Double` here only
-  /// because ``MeshWXRadar``'s are (a state saved by the build that had a detail level must still
-  /// load); a fraction is refused as out of range rather than truncated, which would send a
-  /// picture of a different square.
+  /// The edges are whole degrees, an i8 and an i16 on the wire; a fraction is refused as out of
+  /// range rather than truncated, which would send a picture of a different square. Zoom −1 is a
+  /// tile of 1° and goes out as type 14 (spec §13.6): its edges may be half degrees, its product
+  /// is at most 31, and it has to lie on the map.
   ///
   /// - Parameter bounds: the part of the tile the picture reaches, when it does not reach all of
   ///   it. Every cell outside it must already be level 0, because that is what "unknown" is on the
@@ -793,16 +796,19 @@ public enum MeshWXEncoder {
     if let bad = cells.firstIndex(where: { $0 > 3 }) {
       throw MeshWXEncodeError.outOfRange(field: "radar level", value: Int(cells[bad]))
     }
-    guard zoom >= 0, zoom <= MeshWXWire.maxRadarZoom else {
+    let isFine = zoom == MeshWXWire.radarFineZoom
+    guard isFine || zoom >= 0, zoom <= MeshWXWire.maxRadarZoom else {
       throw MeshWXEncodeError.outOfRange(field: "radar zoom", value: zoom)
     }
-    guard product <= MeshWXWire.maxRadarProduct else {
+    guard product <= (isFine ? MeshWXWire.maxRadarFineProduct : MeshWXWire.maxRadarProduct) else {
       throw MeshWXEncodeError.outOfRange(field: "radar product", value: Int(product))
     }
-    guard south >= -90, south <= 90, south.rounded() == south else {
+    // Edges in steps of 1, or of a half.
+    let steps: Double = isFine ? 2 : 1
+    guard south >= -90, south <= (isFine ? 89 : 90), (south * steps).rounded() == south * steps else {
       throw MeshWXEncodeError.outOfRange(field: "radar south", value: errorValue(south))
     }
-    guard west >= -180, west <= 179, west.rounded() == west else {
+    guard west >= -180, west <= 179, (west * steps).rounded() == west * steps else {
       throw MeshWXEncodeError.outOfRange(field: "radar west", value: errorValue(west))
     }
 
@@ -810,11 +816,18 @@ public enum MeshWXEncoder {
     if bounds != nil { flags |= MeshWXWire.radarPartialBit }
     flags |= source.flagBits
 
-    var out = try header(seq: seq, bot: bot, type: .radar, flags: flags)
+    var out = try header(seq: seq, bot: bot, type: isFine ? .radarFine : .radar, flags: flags)
     out.appendU32(takenMinutes)
-    out.append(UInt8(bitPattern: Int8(south)))
-    out.appendI16(Int16(west))
-    out.append((product << MeshWXWire.radarProductShift) | UInt8(zoom))
+    out.append(UInt8(bitPattern: Int8(south.rounded(.down))))
+    out.appendI16(Int16(west.rounded(.down)))
+    var shape = product << MeshWXWire.radarProductShift
+    if isFine {
+      if south.rounded(.down) != south { shape |= MeshWXWire.radarFineHalfSouth }
+      if west.rounded(.down) != west { shape |= MeshWXWire.radarFineHalfWest }
+    } else {
+      shape |= UInt8(zoom)
+    }
+    out.append(shape)
     if let bounds {
       guard bounds.isInside(size: size) else {
         throw MeshWXEncodeError.radarBoundsOutsideGrid(

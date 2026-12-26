@@ -39,10 +39,26 @@ public struct WeatherRadarAsked: Sendable, Hashable {
   /// screen without the middle.
   public static let leastView = 0.25
   public static let leastPatch = 0.5
+  /// Minutes before a refusal for asking again so soon within which the picture it speaks of was heard: the
+  /// weather radio's five, and the time on the way.
+  public static let fallbackHeardMinutes = 6
 
-  /// A picture of the patch has come since the ask went out.
+  /// What the weather radio sends when it has no picture of the finest patch. Nil for any other size.
+  public var fallback: MeshWXRadarTile? { WeatherRadarSquare.fallback(of: tile) }
+
+  /// A picture of this patch answers the ask.
+  public func isAnswered(by patch: MeshWXRadarTile) -> Bool { patch == tile || patch == fallback }
+
+  /// A picture that answers it has come since the ask went out.
   public func hasCome(in tiles: [WeatherStoredRadarTile]) -> Bool {
-    tiles.contains { $0.tile == tile && $0.receivedAt >= sentAt }
+    tiles.contains { isAnswered(by: $0.tile) && $0.receivedAt >= sentAt }
+  }
+
+  /// The weather radio had no picture of the finest patch and sent the closest one.
+  public func fellBack(in tiles: [WeatherStoredRadarTile]) -> Bool {
+    guard request.asksFineRadar else { return false }
+    let come = tiles.filter { $0.receivedAt >= sentAt }
+    return come.contains { $0.tile == fallback } && !come.contains { $0.tile == tile }
   }
 
   /// The ground asked for is on screen, so that a small move of the map while waiting changes nothing.
@@ -148,9 +164,11 @@ public enum WeatherRadarAskLine: Sendable, Hashable {
     mosaic: WeatherRadarMosaic, on ground: WeatherRadarGround
   ) -> Brought? {
     guard case .settled(.answered, _)? = status, !isUnchanged, let asked else { return nil }
-    let came = tiles.filter { $0.tile == asked.tile && $0.receivedAt >= asked.sentAt }
-      .min { WeatherRadarMosaic.isNewer($0, than: $1) }
-    guard let came else { return nil }
+    /// The newest picture of a patch that has come since the ask.
+    func newest(of patch: MeshWXRadarTile) -> WeatherStoredRadarTile? {
+      tiles.filter { $0.tile == patch && $0.receivedAt >= asked.sentAt }.min { WeatherRadarMosaic.isNewer($0, than: $1) }
+    }
+    guard let came = newest(of: asked.tile) ?? asked.fallback.flatMap(newest) else { return nil }
     let there = ground.points.filter { came.knownGround.holds($0) }.compactMap(mosaic.picture(at:))
     let drawn = there.count { $0 == came }
     let isCovered = !there.isEmpty && Double(drawn) < leastDrawn * Double(there.count)
@@ -235,6 +253,9 @@ public enum WeatherRadarAskLine: Sendable, Hashable {
         case (.answered, .fresh?): break
         case (.answered, .newest?): return .newest
         case (.answered, .behind?): return .behind
+        // The weather radio does not know the finest patch any more. It knows the place, and the next tap asks
+        // for a patch it can send.
+        case (.notAvailable(.unknownLocation), _) where asked.request.asksFineRadar: break
         default: return .own(status)
         }
       } else if !asked.isSeen {
